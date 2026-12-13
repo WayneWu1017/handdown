@@ -113,7 +113,7 @@ WARNING: screenshot check still reports broken screens (1 of 10); look before ac
 screens: 10 checked, 8 unchanged, 1 changed and look fine (ready.png), 1 broken (library.png)
 ```
 
-模型和推論伺服器要能收圖片（Basalt 要開 vision）。不能收的話，報告寫 `screens: not checked (...)`，任務不受影響。
+模型和推論伺服器要能收圖片（Basalt 要開 vision）。不能收的話，報告寫 `screens: not checked (...)`，任務不受影響。畫面檢查只在 Basalt 上測過；其他引擎看不了圖時，可能改成每張有變的畫面列 `not judged`。
 
 指令要做到：
 

@@ -113,7 +113,7 @@ WARNING: screenshot check still reports broken screens (1 of 10); look before ac
 screens: 10 checked, 8 unchanged, 1 changed and look fine (ready.png), 1 broken (library.png)
 ```
 
-It needs a model and server that accept images (for Basalt, turn vision on). Without that the report says `screens: not checked (...)` and the task is not affected.
+It needs a model and server that accept images (for Basalt, turn vision on). Without that the report says `screens: not checked (...)` and the task is not affected. The screenshot check has only been tested with Basalt; another engine that cannot read images may list each changed screen as `not judged` instead.
 
 What the command must do:
 
