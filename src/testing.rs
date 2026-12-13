@@ -120,6 +120,8 @@ pub struct ScriptedBackend {
     /// Every `look`'s `reasoning_effort`, in call order.
     pub look_efforts: Mutex<Vec<Option<String>>>,
     looks: Mutex<VecDeque<Result<ChatOutcome, LlmError>>>,
+    /// Cancelled by the next `look`, which then never answers (to cancel "mid-check").
+    pub cancel_on_look: Mutex<Option<tokio_util::sync::CancellationToken>>,
     /// What `models()` answers; None = it fails.
     model_list: Mutex<Option<Vec<String>>>,
     /// What `context_length()` answers; None = unknown.
@@ -237,6 +239,11 @@ impl ChatBackend for ScriptedBackend {
                 .lock()
                 .unwrap()
                 .push(req.reasoning_effort.map(String::from));
+            let cancel = self.cancel_on_look.lock().unwrap().clone();
+            if let Some(token) = cancel {
+                token.cancel();
+                std::future::pending::<()>().await;
+            }
             self.looks
                 .lock()
                 .unwrap()

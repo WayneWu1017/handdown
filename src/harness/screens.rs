@@ -7,7 +7,7 @@
 //! verdicts are kept per screen name together with the picture bytes, so a picture that did not
 //! change is not asked about twice. Judging requests are not model turns and count no tokens.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -46,6 +46,15 @@ for, leave it and say so in finish's summary.",
     );
     truncate_output(text)
 }
+
+/// True when the "after" command was killed by a timeout that was shortened because the task
+/// had little time left.
+fn ran_out_of_time(error: &str, timeout: Duration, full: Duration) -> bool {
+    timeout < full && error.starts_with("screenshot command timed out")
+}
+
+/// The files the task has touched, with what they hold now.
+pub type FileState = BTreeMap<PathBuf, Option<Vec<u8>>>;
 
 /// Why `judge` gives no report.
 enum Judged {
@@ -91,6 +100,10 @@ pub struct Screens {
     fed_back: bool,
     /// The report of the last check that ran.
     report: Option<ScreenReport>,
+    /// The files as they were when `report` was made.
+    checked_files: FileState,
+    /// The server has answered an image request in this run, so it can read images.
+    answered: bool,
 }
 
 impl Screens {
@@ -108,13 +121,19 @@ impl Screens {
         stats.screens = self.report.clone();
     }
 
-    /// The task ends with broken screens and is not a success: keep the last report and say
-    /// that it is older than the final code.
-    pub fn mark_stale_if_broken(&mut self, status: TaskStatus) {
-        if status != TaskStatus::Success
-            && self.report.as_mut().is_some_and(|r| !r.broken.is_empty())
-        {
-            self.report.as_mut().unwrap().stale = true;
+    /// Remember what the files held when the check just made was done.
+    pub fn checked(&mut self, files: FileState) {
+        self.checked_files = files;
+    }
+
+    /// The task ends with broken screens, is not a success and files changed after the check:
+    /// keep the last report and say that it is older than the final code.
+    pub fn mark_stale_if_broken(&mut self, status: TaskStatus, files: &FileState) {
+        if status == TaskStatus::Success || *files == self.checked_files {
+            return;
+        }
+        if let Some(r) = self.report.as_mut().filter(|r| !r.broken.is_empty()) {
+            r.stale = true;
         }
     }
 
@@ -211,6 +230,19 @@ impl Screens {
         }
         let after = match after {
             Ok(shots) => shots,
+            // Killed for lack of time, not broken: an earlier finding stays, marked as old.
+            Err(e) if ran_out_of_time(&e, timeout, Duration::from_secs(check_timeout_secs)) => {
+                match self.report.as_mut().filter(|r| !r.broken.is_empty()) {
+                    Some(earlier) => earlier.stale = true,
+                    None => {
+                        self.report = Some(ScreenReport {
+                            not_checked: Some(format!("{NO_TIME} for the screenshot command")),
+                            ..Default::default()
+                        })
+                    }
+                }
+                return Some(Vec::new());
+            }
             // The command failed, but a baseline exists: report it as one broken screen.
             Err(e) => {
                 let problem = ScreenProblem {
@@ -352,10 +384,11 @@ impl Screens {
             }
             judged += 1;
             progress.update(|p| p.phase = Phase::JudgingScreen(name.clone()));
-            match self
+            let answer = self
                 .ask(backend, input, before, name, &new, left, cancel)
-                .await
-            {
+                .await;
+            self.answered |= matches!(answer, Some(Ok(_)));
+            match answer {
                 // Cancelled: stop at once, the task ends Cancelled and the report is dropped.
                 None => return Judged::Cancelled,
                 Some(Ok(Verdict::Ok)) => {
@@ -370,7 +403,7 @@ impl Screens {
                 Some(Err(e)) => match e {
                     // The first request rejected with 4xx: the server cannot read images at
                     // all, so the whole check is skipped from now on.
-                    LookError::Rejected(reason) if judged == 1 => {
+                    LookError::Rejected(reason) if judged == 1 && !self.answered => {
                         self.not_checked =
                             Some(format!("the model server rejected the images: {reason}"));
                         return Judged::Rejected;
@@ -468,5 +501,21 @@ impl Screens {
 
     fn after_dir(&self) -> Option<PathBuf> {
         self.dir.as_ref().map(|d| d.join("after"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A command killed only because the task had little time left says nothing about the
+    /// screens.
+    #[test]
+    fn only_a_shortened_timeout_is_running_out_of_time() {
+        let (short, full) = (Duration::from_secs(60), Duration::from_secs(300));
+        let timed_out = "screenshot command timed out after 60s";
+        assert!(ran_out_of_time(timed_out, short, full));
+        assert!(!ran_out_of_time(timed_out, full, full));
+        assert!(!ran_out_of_time("error: build failed", short, full));
     }
 }

@@ -19,7 +19,7 @@ use crate::store::{TaskRecorder, TaskStatus, TaskStore, now_secs};
 use crate::tools::truncate_output;
 
 use super::guard::{Repeat, RepeatGuard};
-use super::screens::Screens;
+use super::screens::{FileState, Screens};
 use super::todo::{Todo, render_todos, restore_from_history, unfinished_summary};
 use super::tools::{ask_cloud_tool_def, check_tool_def, local_tool_defs, tool_label};
 use super::{ACCOUNT_REQUEST, HarnessOutcome, NUDGE, TaskInput};
@@ -151,7 +151,8 @@ pub async fn run_task(
     ) && status == TaskStatus::Success;
     if after_limit && input.screenshot.is_some() {
         let budget = Duration::from_secs(input.timeout_secs);
-        run.screens
+        let checked = run
+            .screens
             .check(
                 backend,
                 &input,
@@ -163,8 +164,12 @@ pub async fn run_task(
                 &run.progress,
             )
             .await;
+        if checked.is_none() {
+            status = TaskStatus::Cancelled;
+        }
     }
-    run.screens.mark_stale_if_broken(status);
+    let files = run.file_state();
+    run.screens.mark_stale_if_broken(status, &files);
     run.screens.publish(&mut run.stats);
     run.stats.elapsed = started.elapsed();
     let _ = run.rec.finalize();
@@ -227,6 +232,8 @@ pub(super) struct Run {
 
 /// The tool result of an accepted `ask_cloud` call. Saved conversations are read back by this
 /// exact text (`questions_in`, `awaits_answer`): changing it forgets the questions of old tasks.
+/// The least time left for screen problems to be worth sending back to the model.
+const MIN_FIX_ROUND: Duration = Duration::from_secs(30);
 const QUESTION_SENT: &str =
     "Question sent. The task pauses now; the answer arrives in the next message.";
 const MAX_QUESTION_CHARS: usize = 1000;
@@ -681,6 +688,15 @@ Stop exploring: make the remaining edits now and call finish.",
         text.trim().chars().take(ACCOUNT_MAX_CHARS).collect()
     }
 
+    /// What the files touched so far hold now.
+    fn file_state(&self) -> FileState {
+        self.rec
+            .touched()
+            .iter()
+            .map(|(path, ..)| (path.clone(), std::fs::read(path).ok()))
+            .collect()
+    }
+
     #[allow(clippy::too_many_arguments)] // each is a distinct input of one finish
     async fn finish(
         &mut self,
@@ -733,7 +749,15 @@ Stop exploring: make the remaining edits now and call finish.",
                     "cancelled before the screen check finished".into(),
                 );
             }
-            return match self.screens.take_feedback() {
+            let files = self.file_state();
+            self.screens.checked(files);
+            // With too little time for another round the task ends as the success it is,
+            // and the report carries the warning.
+            let another_round = budget.saturating_sub(started.elapsed()) >= MIN_FIX_ROUND;
+            return match another_round
+                .then(|| self.screens.take_feedback())
+                .flatten()
+            {
                 Some(text) => FinishOutcome::Retry(text),
                 None => FinishOutcome::Done(TaskStatus::Success, "finished".into()),
             };

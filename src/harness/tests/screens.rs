@@ -405,3 +405,93 @@ async fn short_check_timeout_still_checks() {
         out.report
     );
 }
+
+/// "The server cannot read images" is only concluded while it has never answered one: a
+/// later rejection skips that screen and must not hide what is known to be broken.
+#[tokio::test]
+async fn rejection_in_a_later_check_keeps_checking() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("edit_file", edit()),
+        tool_turn("finish", json!({"summary": "done"})),
+        tool_turn("edit_file", edit2()),
+        tool_turn("finish", json!({"summary": "done"})),
+    ])
+    .with_looks(vec![
+        answer("BROKEN: extra is blank"),
+        answer("OK"),
+        rejected(),
+        answer("BROKEN: the header is gone"),
+    ]);
+    let out = run_shots(&e, &b, shot_task(&e, None, changed_pair())).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    assert_eq!(looks(&b).len(), 4, "{:?}", looks(&b));
+    let lines = screen_lines(&out.report);
+    assert!(lines.contains("not judged: extra.png"), "{}", out.report);
+    assert!(lines.contains("WARNING"), "{}", out.report);
+    assert!(!lines.contains("not checked"), "{}", out.report);
+}
+
+/// With the task's time nearly gone another round cannot finish: the task succeeded, so it
+/// ends as a success with the warning instead of running into the time limit.
+#[tokio::test]
+async fn no_feedback_when_time_is_nearly_up() {
+    let e = env();
+    let mut l = limits();
+    l.task_timeout_secs = 15;
+    let mut b = ScriptedBackend::new(vec![
+        tool_turn("edit_file", edit()),
+        tool_turn("finish", json!({"summary": "done"})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ])
+    .with_looks(vec![answer("BROKEN: the header is gone")]);
+    b.delay = Duration::from_millis(6500);
+    let (out, _) = run_input(&e, &b, shot_task(&e, None, shots_cmd()), l).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    assert!(
+        out.report
+            .contains("WARNING: screenshot check still reports broken screens"),
+        "{}",
+        out.report
+    );
+}
+
+#[tokio::test]
+async fn cancel_during_the_check_after_a_limit_is_cancelled() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![tool_turn("edit_file", edit())]);
+    let cancel = CancellationToken::new();
+    *b.cancel_on_look.lock().unwrap() = Some(cancel.clone());
+    let mut inp = shot_task(&e, Some("exit 0"), shots_cmd());
+    inp.max_tool_calls = 1;
+    let (sink, _rx) = ProgressSink::new(Progress::default());
+    let out = run_task(&b, inp, &limits(), None, &e.store, &e.log, cancel, sink).await;
+    assert_eq!(out.status, TaskStatus::Cancelled, "{}", out.report);
+}
+
+/// A warning is "before the latest edits" only when files really changed after the check.
+#[tokio::test]
+async fn report_is_stale_only_after_more_edits() {
+    for (more_edits, stale) in [(false, false), (true, true)] {
+        let e = env();
+        let mut script = vec![
+            tool_turn("edit_file", edit()),
+            tool_turn("finish", json!({"summary": "done"})),
+        ];
+        if more_edits {
+            script.push(tool_turn("edit_file", edit2()));
+        }
+        let mut l = limits();
+        l.max_tool_calls = script.len() as u32;
+        let b = ScriptedBackend::new(script).with_looks(vec![answer("BROKEN: gone")]);
+        let (out, _) = run_input(&e, &b, shot_task(&e, None, shots_cmd()), l).await;
+        assert_eq!(out.status, TaskStatus::GaveUp, "{}", out.report);
+        assert!(out.report.contains("WARNING"), "{}", out.report);
+        assert_eq!(
+            out.report.contains("before the latest edits"),
+            stale,
+            "{}",
+            out.report
+        );
+    }
+}

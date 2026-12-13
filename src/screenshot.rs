@@ -42,7 +42,15 @@ pub async fn capture(
     full.push((SHOTS_ENV.to_string(), dir.display().to_string()));
     let result = run_verify_cancellable(cmd, root, timeout, cancel, &full).await;
     if !result.passed {
-        return Err(result.tail);
+        // The runner is verify's; its own messages must not send anyone looking at verify.
+        return Err(match result.tail.strip_prefix("verify command") {
+            Some(rest) => format!("screenshot command{rest}"),
+            None => result.tail.replacen(
+                "failed to start verify command",
+                "failed to start screenshot command",
+                1,
+            ),
+        });
     }
     let shots = read_shots(&dir);
     if shots.is_empty() {
@@ -401,7 +409,8 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(e.contains("timed out"), "{e}");
+        // The model reads this: it must not be sent looking at the verify command.
+        assert!(e.contains("screenshot command timed out"), "{e}");
         tokio::time::sleep(Duration::from_secs(4)).await;
         assert!(
             !d.path().join("after.txt").exists(),
