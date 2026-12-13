@@ -17,6 +17,7 @@ mod guard;
 mod history;
 mod limits;
 mod run_check;
+mod screens;
 mod todo;
 mod web;
 
@@ -59,6 +60,7 @@ fn input(e: &Env, verify: Option<&str>) -> TaskInput {
         resume: None,
         context_window: None,
         web: None,
+        screenshot: None,
     }
 }
 

@@ -106,6 +106,7 @@ impl TaskManager {
             resume: None,
             context_window: None,
             web: crate::web::access(&self.inner.config.web, limits, project.web),
+            screenshot: None,
         };
         self.start(state, input);
         Ok(id)
@@ -246,6 +247,7 @@ set `model` in the llm-bridge config back to '{started_on}' and restart the clie
             }),
             context_window: None,
             web: crate::web::access(&self.inner.config.web, limits, project.web),
+            screenshot: None,
         };
         self.start(state, input);
         Ok(id)

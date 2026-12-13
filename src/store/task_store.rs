@@ -252,6 +252,11 @@ Changes made so far are kept; use revert_task to undo them.",
         })
     }
 
+    /// `<task dir>/shots`, where a task's screenshots live; None for an id that is not a path.
+    pub fn shots_dir(&self, id: &str) -> Option<PathBuf> {
+        self.locate(id).map(|dir| dir.join("shots"))
+    }
+
     pub fn revert(&self, id: &str, force: bool) -> io::Result<RevertReport> {
         let mut report = RevertReport::default();
         let Some(task_dir) = self.locate(id) else {

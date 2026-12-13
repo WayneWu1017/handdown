@@ -22,6 +22,10 @@ pub enum Phase {
     /// Running a tool; the detail is its label, e.g. `edit_file src/a.rs`.
     Tool(String),
     Verify,
+    /// Running the project's screenshot command.
+    Screenshot,
+    /// Asking the model about one screen; the detail is its file name.
+    JudgingScreen(String),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,6 +134,8 @@ fn now_text(p: &Progress) -> String {
         Phase::ModelWriting => format!("model writing ({tokens} tokens this turn)"),
         Phase::Tool(label) => format!("running tool {label}"),
         Phase::Verify => format!("running verify (attempt {})", p.verify_attempts + 1),
+        Phase::Screenshot => "taking screenshots".into(),
+        Phase::JudgingScreen(name) => format!("checking screen {name}"),
     }
 }
 

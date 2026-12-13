@@ -15,6 +15,19 @@ Reply in plain text, at most 10 short lines, in two parts: `Done:` the requireme
 checked, then `Not done:` the requirements you did not finish or are not sure about. Name the file or behaviour \
 for each. Do not claim anything you did not do.";
 
+/// The project's screenshot command and what to say about the task when judging its screens.
+#[derive(Debug, Clone)]
+pub struct ScreenshotSetup {
+    /// Run in the project root with `LLM_BRIDGE_SHOTS` set to a fresh folder.
+    pub command: String,
+    /// Sent as `reasoning_effort` with every judging request; None = the server default.
+    pub effort: Option<String>,
+    /// Sent with every judging request (only with low/medium effort), under the key the server kind uses.
+    pub thinking_budget: Option<u32>,
+    /// The task's later instructions, shown to the model with the task.
+    pub instructions: Vec<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct TaskInput {
     pub id: TaskId,
@@ -45,6 +58,8 @@ pub struct TaskInput {
     pub context_window: Option<u64>,
     /// Set when this task may search the web; None = the web tools are not offered.
     pub web: Option<crate::web::WebAccess>,
+    /// Set when the project has a screenshot command; None = no screen check.
+    pub screenshot: Option<ScreenshotSetup>,
 }
 
 /// An earlier run's conversation, to be continued with a new instruction.
@@ -68,6 +83,7 @@ pub struct HarnessOutcome {
 
 mod guard;
 mod run;
+mod screens;
 mod todo;
 mod tools;
 mod web;
