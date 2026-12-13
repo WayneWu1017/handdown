@@ -125,12 +125,54 @@ impl LlmClient {
             body["tools"] = serde_json::to_value(req.tools)
                 .map_err(|e| LlmError::BadResponse(e.to_string()))?;
         }
-        if let Some(effort) = req.reasoning_effort {
+        self.add_reasoning(&mut body, req.reasoning_effort, req.thinking_budget);
+        self.send(body, progress).await
+    }
+
+    async fn complete_images(&self, req: ImageRequest<'_>) -> Result<ChatOutcome, LlmError> {
+        let content = req
+            .parts
+            .iter()
+            .map(|p| match p {
+                ContentPart::Text(t) => serde_json::json!({"type": "text", "text": t}),
+                ContentPart::Png(bytes) => serde_json::json!({
+                    "type": "image_url",
+                    "image_url": {
+                        "url": format!("data:image/png;base64,{}", base64_encode(bytes)),
+                    }
+                }),
+            })
+            .collect::<Vec<_>>();
+        let mut body = serde_json::json!({
+            "model": req.model,
+            "messages": [{"role": "user", "content": content}],
+            "stream": true,
+            "stream_options": {"include_usage": true},
+        });
+        self.add_reasoning(&mut body, req.reasoning_effort, req.thinking_budget);
+        self.send(body, &|_| {}).await
+    }
+
+    fn add_reasoning(
+        &self,
+        body: &mut serde_json::Value,
+        effort: Option<&str>,
+        budget: Option<u32>,
+    ) {
+        if let Some(effort) = effort {
             body["reasoning_effort"] = effort.into();
         }
-        if let Some(budget) = req.thinking_budget {
+        if let Some(budget) = budget {
             body[self.budget_key] = budget.into();
         }
+    }
+
+    /// Send the body and read the (possibly streamed) response.
+    async fn send(
+        &self,
+        body: serde_json::Value,
+        progress: ProgressFn<'_>,
+    ) -> Result<ChatOutcome, LlmError> {
         let http = self.auth(
             self.http
                 .post(format!("{}/chat/completions", self.base_url))
@@ -250,9 +292,19 @@ fn plain_outcome(resp: CompletionResponse) -> Result<ChatOutcome, LlmError> {
     })
 }
 
+/// Standard base64 (with padding), as the `data:image/png;base64,...` URL expects.
+fn base64_encode(bytes: &[u8]) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
 impl ChatBackend for LlmClient {
     fn chat<'a>(&'a self, req: ChatRequest<'a>, progress: ProgressFn<'a>) -> ChatFuture<'a> {
         Box::pin(self.complete(req, progress))
+    }
+
+    fn look<'a>(&'a self, req: ImageRequest<'a>) -> ChatFuture<'a> {
+        Box::pin(self.complete_images(req))
     }
 
     fn models<'a>(&'a self) -> ModelsFuture<'a> {

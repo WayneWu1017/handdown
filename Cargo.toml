@@ -7,6 +7,7 @@ repository = "https://github.com/WayneWu1017/llm-bridge"
 
 [dependencies]
 anyhow = "1.0.105"
+base64 = "0.22"
 clap = { version = "4.6.10", features = ["derive"] }
 directories = "6.0.0"
 dunce = "1.0.5"

@@ -13,6 +13,8 @@ cloud agent ──MCP(stdio)──▶ llm-bridge ──OpenAI API──▶ local
 
 The cloud agent only has to describe the task. The local model finds its own context, edits the files, runs verification and returns a compact report: status, changed files, verify result and a short note. The cloud agent never has to read the code in and write it back out.
 
+**Screenshot check (optional).** Give a project a command that takes screenshots, and llm-bridge compares them before and after a task, so a broken layout goes back to the local model to fix. It needs a model server that accepts images. See [Screenshot check](docs/usage.md#screenshot-check-optional).
+
 ## Why
 
 Much of a cloud agent's cost goes into the loop of reading files, editing, hitting a compile error and editing again, and every turn of that loop re-reads the whole conversation. With the loop handed to a local model, the cloud agent only writes the task, reads the report and spot-checks the diff.

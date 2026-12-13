@@ -364,6 +364,7 @@ fn input_roundtrip() {
         model: Some("qwen4".into()),
         max_tool_calls: 15,
         timeout_secs: 600,
+        instructions: vec!["keep the header".into()],
     };
     store.save_input("i1", &input).unwrap();
     assert_eq!(store.load_input("i1").unwrap(), Some(input));

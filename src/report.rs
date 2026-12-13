@@ -97,6 +97,36 @@ pub struct RunStats {
     pub question: Option<String>,
     /// Every web request of this run, in order.
     pub web: Vec<WebUse>,
+    /// What the screenshot check found, when one ran and was kept.
+    pub screens: Option<ScreenReport>,
+}
+
+/// One screen the screenshot check calls broken, with where its pictures are.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScreenProblem {
+    pub name: String,
+    pub reason: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+/// What the screenshot check reported about this run's screens.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScreenReport {
+    /// Distinct screen names the check saw.
+    pub total: usize,
+    pub unchanged: usize,
+    /// Changed screens the model judged fine, by name.
+    pub fine: Vec<String>,
+    pub broken: Vec<ScreenProblem>,
+    /// (file name, path) of screens only in AFTER, not judged.
+    pub added: Vec<(String, String)>,
+    /// (file name, reason) of screens the model did not judge.
+    pub unjudged: Vec<(String, String)>,
+    /// Why the whole check did not run.
+    pub not_checked: Option<String>,
+    /// The check ran, then more edits came and it never ran again.
+    pub stale: bool,
 }
 
 /// Compare each touched file's original content with what is on disk now.
@@ -210,6 +240,97 @@ fn web_lines(web: &[WebUse], lines: &mut Vec<String>) {
     }
 }
 
+/// A reason from the model or the script must not fill the report or end a line of its own.
+const MAX_SCREEN_REASON_CHARS: usize = 300;
+
+fn short(s: String) -> String {
+    let mut s = one_line(&s);
+    if let Some((end, _)) = s.char_indices().nth(MAX_SCREEN_REASON_CHARS) {
+        s.truncate(end);
+        s.push('…');
+    }
+    s
+}
+
+/// The WARNING right after the `status:` line, when the check still calls screens broken.
+fn screen_warning(r: &ScreenReport, lines: &mut Vec<String>) {
+    let n = r.broken.len();
+    if n == 0 {
+        return;
+    }
+    let head = if r.stale {
+        format!(
+            "WARNING: the last screenshot check reported broken screens ({n} of {}), before the latest edits",
+            r.total
+        )
+    } else {
+        format!(
+            "WARNING: screenshot check still reports broken screens ({n} of {}); look before accepting",
+            r.total
+        )
+    };
+    lines.push(head);
+    for p in &r.broken {
+        // The name, the reason and the paths come from the model or the script.
+        lines.push(format!(
+            "  {}: {}",
+            one_line(&p.name),
+            short(p.reason.clone())
+        ));
+        if let Some(path) = &p.before {
+            lines.push(format!("    before: {}", one_line(path)));
+        }
+        if let Some(path) = &p.after {
+            lines.push(format!("    after: {}", one_line(path)));
+        }
+    }
+}
+
+/// The `screens:` line after `checks:`, with what was left unjudged under it.
+fn screens_line(r: &ScreenReport, lines: &mut Vec<String>) {
+    if let Some(reason) = &r.not_checked {
+        lines.push(format!("screens: not checked ({})", short(reason.clone())));
+        return;
+    }
+    let mut parts = vec![format!("{} checked", r.total)];
+    if r.unchanged > 0 {
+        parts.push(format!("{} unchanged", r.unchanged));
+    }
+    if !r.fine.is_empty() {
+        let names = r
+            .fine
+            .iter()
+            .map(|n| one_line(n))
+            .collect::<Vec<_>>()
+            .join(", ");
+        parts.push(format!("{} changed and look fine ({names})", r.fine.len()));
+    }
+    if !r.broken.is_empty() {
+        let names = r
+            .broken
+            .iter()
+            .map(|p| one_line(&p.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        parts.push(format!("{} broken ({names})", r.broken.len()));
+    }
+    lines.push(format!("screens: {}", parts.join(", ")));
+    for (name, path) in &r.added {
+        lines.push(format!(
+            "  new, not judged: {} {}",
+            one_line(name),
+            one_line(path)
+        ));
+    }
+    for (name, reason) in &r.unjudged {
+        lines.push(format!(
+            "  not judged: {} ({})",
+            one_line(name),
+            short(reason.clone())
+        ));
+    }
+}
+
 pub fn render(
     task_id: &str,
     status: TaskStatus,
@@ -223,6 +344,9 @@ pub fn render(
         format!("task: {task_id}"),
         format!("status: {}", status.as_str()),
     ];
+    if let Some(r) = &stats.screens {
+        screen_warning(r, &mut lines);
+    }
     if let Some(q) = &stats.question {
         // Indented, so no line of the question reads as another field of the report.
         let q = q.lines().collect::<Vec<_>>().join("\n  ");
@@ -275,6 +399,9 @@ pub fn render(
             None => "not run",
         };
         lines.push(format!("checks: {} (last: {last})", stats.check_calls));
+    }
+    if let Some(r) = &stats.screens {
+        screens_line(r, &mut lines);
     }
     web_lines(&stats.web, &mut lines);
     if let (true, Some(prev)) = (stats.run >= 2, stats.continued_from) {
@@ -814,5 +941,150 @@ b
             out.contains("FAILED (exit 1) (earlier attempt; the final code was not verified: task time limit reached)"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn screen_warning_follows_the_status_line() {
+        let s = RunStats {
+            screens: Some(ScreenReport {
+                total: 10,
+                unchanged: 9,
+                broken: vec![ScreenProblem {
+                    name: "library.png".into(),
+                    reason: "the button is cut off".into(),
+                    before: Some("shots/before/library.png".into()),
+                    after: Some("shots/after/library.png".into()),
+                }],
+                ..ScreenReport::default()
+            }),
+            ..stats()
+        };
+        let out = render_with(&s);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines[0], "task: t1");
+        assert_eq!(lines[1], "status: success");
+        assert_eq!(
+            lines[2],
+            "WARNING: screenshot check still reports broken screens (1 of 10); look before accepting"
+        );
+        assert_eq!(lines[3], "  library.png: the button is cut off");
+        assert_eq!(lines[4], "    before: shots/before/library.png");
+        assert_eq!(lines[5], "    after: shots/after/library.png");
+    }
+
+    #[test]
+    fn screens_line_without_problems() {
+        let s = RunStats {
+            screens: Some(ScreenReport {
+                total: 3,
+                unchanged: 2,
+                fine: vec!["a.png".into()],
+                ..ScreenReport::default()
+            }),
+            ..stats()
+        };
+        let out = render_with(&s);
+        assert!(
+            out.contains("screens: 3 checked, 2 unchanged, 1 changed and look fine (a.png)"),
+            "{out}"
+        );
+        assert!(!out.contains("WARNING"), "{out}");
+    }
+
+    #[test]
+    fn screens_not_checked_line() {
+        let s = RunStats {
+            screens: Some(ScreenReport {
+                not_checked: Some("the screenshot command is not configured".into()),
+                ..ScreenReport::default()
+            }),
+            ..stats()
+        };
+        let out = render_with(&s);
+        assert!(
+            out.contains("screens: not checked (the screenshot command is not configured)"),
+            "{out}"
+        );
+        assert!(!out.contains("screens: 0 checked"), "{out}");
+        assert!(!out.contains("unchanged"), "{out}");
+        assert!(!out.contains("broken"), "{out}");
+        assert!(!out.contains("WARNING"), "{out}");
+    }
+
+    #[test]
+    fn screen_reason_and_names_stay_on_one_line() {
+        let reason = format!("bad\nstatus: fake {}", "r".repeat(400));
+        let s = RunStats {
+            screens: Some(ScreenReport {
+                total: 1,
+                broken: vec![ScreenProblem {
+                    name: "a.png\nfake".into(),
+                    reason,
+                    before: Some("shots/a\nb.png".into()),
+                    after: None,
+                }],
+                ..ScreenReport::default()
+            }),
+            ..stats()
+        };
+        let out = render_with(&s);
+        assert!(!out.contains("status: fake\n"), "{out}");
+        assert!(!out.contains("a.png\n"), "{out}");
+        let line = out
+            .lines()
+            .find(|l| l.starts_with("  a.png fake: "))
+            .unwrap_or_else(|| panic!("{out}"));
+        assert!(
+            line.starts_with("  a.png fake: bad status: fake "),
+            "{line}"
+        );
+        // Over 300 characters: cut to 300 and ended with ….
+        assert!(line.ends_with('…'), "{line}");
+        assert_eq!(line.chars().count(), "  a.png fake: ".chars().count() + 301);
+        assert!(!out.contains(&"r".repeat(301)), "{out}");
+        assert_eq!(
+            line.chars().filter(|c| *c == 'r').count(),
+            300 - "bad status: fake ".chars().count()
+        );
+        // A path without a line break of its own stays, the missing `after` is left out.
+        assert!(out.contains("    before: shots/a b.png"), "{out}");
+        assert!(!out.contains("    after:"), "{out}");
+    }
+
+    #[test]
+    fn stale_warning_wording() {
+        let s = RunStats {
+            screens: Some(ScreenReport {
+                total: 10,
+                broken: vec![ScreenProblem {
+                    name: "library.png".into(),
+                    reason: "the button is cut off".into(),
+                    ..ScreenProblem::default()
+                }],
+                stale: true,
+                ..ScreenReport::default()
+            }),
+            ..stats()
+        };
+        let out = render_with(&s);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines[1], "status: success");
+        assert_eq!(
+            lines[2],
+            "WARNING: the last screenshot check reported broken screens (1 of 10), before the latest edits"
+        );
+        assert_eq!(lines[3], "  library.png: the button is cut off");
+        assert!(!out.contains("    before:"), "{out}");
+        assert!(!out.contains("    after:"), "{out}");
+    }
+
+    #[test]
+    fn no_screens_no_lines() {
+        let out = render_with(&stats());
+        let mut s = stats();
+        s.screens = None;
+        assert_eq!(render_with(&s), out);
+        assert!(!out.contains("WARNING"), "{out}");
+        assert!(!out.contains("screens:"), "{out}");
     }
 }

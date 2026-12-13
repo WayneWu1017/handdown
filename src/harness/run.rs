@@ -19,6 +19,7 @@ use crate::store::{TaskRecorder, TaskStatus, TaskStore, now_secs};
 use crate::tools::truncate_output;
 
 use super::guard::{Repeat, RepeatGuard};
+use super::screens::{FileState, Screens};
 use super::todo::{Todo, render_todos, restore_from_history, unfinished_summary};
 use super::tools::{ask_cloud_tool_def, check_tool_def, local_tool_defs, tool_label};
 use super::{ACCOUNT_REQUEST, HarnessOutcome, NUDGE, TaskInput};
@@ -100,8 +101,17 @@ pub async fn run_task(
             .resume
             .as_ref()
             .map_or(0, |r| questions_in(&r.history)),
+        screens: Screens::new(store.shots_dir(&input.id), input.project_root.clone()),
     };
     let started = Instant::now();
+    // The baseline is part of the task's time budget, so it is taken before the loop starts.
+    if input.screenshot.is_some() {
+        let budget = Duration::from_secs(input.timeout_secs);
+        let timeout = budget.min(Duration::from_secs(limits.check_timeout_secs));
+        run.screens
+            .capture_baseline(&input, run.sb.root(), timeout, &cancel, &run.progress)
+            .await;
+    }
     let mut status = run.drive(backend, &input, limits, &cancel, started).await;
     run.stats.verify_context = match run.stop {
         Some(StopReason::TimeLimit) => VerifyContext::TimeLimit,
@@ -133,6 +143,34 @@ pub async fn run_task(
         }
         None => VerifyContext::Normal,
     };
+    // A task stopped at a limit: its screens are checked once when the verify after the stop
+    // passed, and the result never goes back to the model.
+    let after_limit = matches!(
+        run.stop,
+        Some(StopReason::ToolLimit | StopReason::Repeat | StopReason::ContextFull)
+    ) && status == TaskStatus::Success;
+    if after_limit && input.screenshot.is_some() {
+        let budget = Duration::from_secs(input.timeout_secs);
+        let checked = run
+            .screens
+            .check(
+                backend,
+                &input,
+                run.sb.root(),
+                budget,
+                limits.check_timeout_secs,
+                started,
+                &cancel,
+                &run.progress,
+            )
+            .await;
+        if checked.is_none() {
+            status = TaskStatus::Cancelled;
+        }
+    }
+    let files = run.file_state();
+    run.screens.mark_stale_if_broken(status, &files);
+    run.screens.publish(&mut run.stats);
     run.stats.elapsed = started.elapsed();
     let _ = run.rec.finalize();
     let changes = compute_changes(&run.sb, &run.rec.touched());
@@ -188,10 +226,14 @@ pub(super) struct Run {
     pending_question: Option<String>,
     /// Questions earlier runs of this task asked.
     questions_asked: u32,
+    /// The screenshot check of this task.
+    screens: Screens,
 }
 
 /// The tool result of an accepted `ask_cloud` call. Saved conversations are read back by this
 /// exact text (`questions_in`, `awaits_answer`): changing it forgets the questions of old tasks.
+/// The least time left for screen problems to be worth sending back to the model.
+const MIN_FIX_ROUND: Duration = Duration::from_secs(30);
 const QUESTION_SENT: &str =
     "Question sent. The task pauses now; the answer arrives in the next message.";
 const MAX_QUESTION_CHARS: usize = 1000;
@@ -407,7 +449,14 @@ impl Run {
                         "ignored: waiting for the answer to your question".to_string()
                     } else {
                         match self
-                            .finish(&call.function.arguments, input, limits, started, cancel)
+                            .finish(
+                                backend,
+                                &call.function.arguments,
+                                input,
+                                limits,
+                                started,
+                                cancel,
+                            )
                             .await
                         {
                             FinishOutcome::Done(status, text) => {
@@ -639,8 +688,19 @@ Stop exploring: make the remaining edits now and call finish.",
         text.trim().chars().take(ACCOUNT_MAX_CHARS).collect()
     }
 
+    /// What the files touched so far hold now.
+    fn file_state(&self) -> FileState {
+        self.rec
+            .touched()
+            .iter()
+            .map(|(path, ..)| (path.clone(), std::fs::read(path).ok()))
+            .collect()
+    }
+
+    #[allow(clippy::too_many_arguments)] // each is a distinct input of one finish
     async fn finish(
         &mut self,
+        backend: &dyn ChatBackend,
         raw_args: &str,
         input: &TaskInput,
         limits: &Limits,
@@ -651,25 +711,63 @@ Stop exploring: make the remaining edits now and call finish.",
             .ok()
             .and_then(|v| v.get("summary").and_then(|s| s.as_str()).map(String::from))
             .unwrap_or_default();
-        let Some(cmd) = input.verify.as_deref() else {
-            return FinishOutcome::Done(TaskStatus::Success, "finished".into());
+        let budget = Duration::from_secs(input.timeout_secs);
+        let passed = match input.verify.as_deref() {
+            // Nothing to verify: the screens still decide whether the model hears about them.
+            None => true,
+            Some(cmd) => {
+                let remaining = budget
+                    .saturating_sub(started.elapsed())
+                    .max(Duration::from_secs(10));
+                let Some(result) = self.run_verify(cmd, input, remaining, cancel).await else {
+                    return FinishOutcome::Done(
+                        TaskStatus::Cancelled,
+                        "cancelled before verification finished".into(),
+                    );
+                };
+                result.passed
+            }
         };
-        let remaining = Duration::from_secs(input.timeout_secs)
-            .saturating_sub(started.elapsed())
-            .max(Duration::from_secs(10));
-        let Some(result) = self.run_verify(cmd, input, remaining, cancel).await else {
-            return FinishOutcome::Done(
-                TaskStatus::Cancelled,
-                "cancelled before verification finished".into(),
-            );
-        };
+        if passed {
+            // The verify passed: check the screens, then tell the model what is broken.
+            let checked = self
+                .screens
+                .check(
+                    backend,
+                    input,
+                    self.sb.root(),
+                    budget,
+                    limits.check_timeout_secs,
+                    started,
+                    cancel,
+                    &self.progress,
+                )
+                .await;
+            if checked.is_none() {
+                return FinishOutcome::Done(
+                    TaskStatus::Cancelled,
+                    "cancelled before the screen check finished".into(),
+                );
+            }
+            let files = self.file_state();
+            self.screens.checked(files);
+            // With too little time for another round the task ends as the success it is,
+            // and the report carries the warning.
+            let another_round = budget.saturating_sub(started.elapsed()) >= MIN_FIX_ROUND;
+            return match another_round
+                .then(|| self.screens.take_feedback())
+                .flatten()
+            {
+                Some(text) => FinishOutcome::Retry(text),
+                None => FinishOutcome::Done(TaskStatus::Success, "finished".into()),
+            };
+        }
         let feedback = format!(
-            "Verification `{cmd}` failed. Fix the problem, then call finish again.\n{}",
-            result.tail
+            "Verification `{}` failed. Fix the problem, then call finish again.\n{}",
+            input.verify.as_deref().unwrap_or_default(),
+            self.last_verify.as_ref().map_or("", |v| v.tail.as_str())
         );
-        if result.passed {
-            FinishOutcome::Done(TaskStatus::Success, "finished".into())
-        } else if self.stats.verify_attempts >= limits.max_verify_attempts {
+        if self.stats.verify_attempts >= limits.max_verify_attempts {
             FinishOutcome::Done(TaskStatus::VerifyFailed, truncate_output(feedback))
         } else {
             FinishOutcome::Retry(truncate_output(feedback))

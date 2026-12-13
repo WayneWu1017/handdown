@@ -7,11 +7,11 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::ProjectConfig;
 use crate::deps::DepRoots;
-use crate::harness::{Resume, TaskInput, awaits_answer, run_task};
+use crate::harness::{Resume, ScreenshotSetup, TaskInput, awaits_answer, run_task};
 use crate::progress::{Phase, Progress, ProgressSink};
 use crate::sandbox::Sandbox;
 use crate::store::{SavedInput, TaskId, TaskState, TaskStatus, new_task_id, now_secs};
-use crate::verify::{resolve_check, resolve_env, resolve_verify};
+use crate::verify::{resolve_check, resolve_env, resolve_screenshot, resolve_verify};
 
 use super::request::*;
 use super::*;
@@ -65,6 +65,7 @@ impl TaskManager {
         };
         self.inner.store.save(&state).map_err(|e| e.to_string())?;
         let limits = &self.inner.config.limits;
+        let screenshot = self.screenshot_setup(&project, Vec::new());
         let (max_tool_calls, timeout_secs) =
             effective_limits(req.max_tool_calls, req.timeout_secs, limits);
         let reasoning_effort = effective_reasoning(
@@ -83,6 +84,7 @@ impl TaskManager {
                     model: Some(model.clone()),
                     max_tool_calls,
                     timeout_secs,
+                    instructions: vec![],
                 },
             )
             .map_err(|e| e.to_string())?;
@@ -106,6 +108,7 @@ impl TaskManager {
             resume: None,
             context_window: None,
             web: crate::web::access(&self.inner.config.web, limits, project.web),
+            screenshot,
         };
         self.start(state, input);
         Ok(id)
@@ -158,14 +161,22 @@ call continue_task with instruction=<your answer>"
                 "Answer to your question:\n{a}\nFiles may have changed while you were stopped: \
 re-read a file before you edit it."
             ),
-            _ => req.instruction.unwrap_or_else(|| DEFAULT_CONTINUE.into()),
+            _ => req
+                .instruction
+                .clone()
+                .unwrap_or_else(|| DEFAULT_CONTINUE.into()),
         };
-        let saved = self
+        let mut saved = self
             .inner
             .store
             .load_input(&id)
             .map_err(|e| e.to_string())?
             .ok_or_else(nothing)?;
+        // What the caller said (an answer included) goes to the judge of the screens with the
+        // task; the default continue text does not.
+        if let Some(text) = answer {
+            saved.instructions.push(text.to_string());
+        }
         // The task keeps the model it started on; refuse before anything is changed.
         if plan_model(&self.inner.config.llm, saved.model.as_deref()).is_err() {
             let started_on = saved.model.as_deref().unwrap_or_default().trim();
@@ -180,6 +191,7 @@ set `model` in the llm-bridge config back to '{started_on}' and restart the clie
         Sandbox::new(&root).map_err(|e| e.to_string())?;
         let project = ProjectConfig::load(&root).map_err(|e| e.to_string())?;
         let limits = &self.inner.config.limits;
+        let screenshot = self.screenshot_setup(&project, saved.instructions.clone());
         let (max_tool_calls, timeout_secs) = effective_limits(
             Some(req.extra_tool_calls.unwrap_or(saved.max_tool_calls)),
             Some(saved.timeout_secs),
@@ -246,9 +258,26 @@ set `model` in the llm-bridge config back to '{started_on}' and restart the clie
             }),
             context_window: None,
             web: crate::web::access(&self.inner.config.web, limits, project.web),
+            screenshot,
         };
         self.start(state, input);
         Ok(id)
+    }
+
+    /// The task's screen check, when the project has a `screenshot` command. The model judges
+    /// at `medium` whatever level the task itself runs at: that is what was measured.
+    fn screenshot_setup(
+        &self,
+        project: &ProjectConfig,
+        instructions: Vec<String>,
+    ) -> Option<ScreenshotSetup> {
+        let (effort, thinking_budget) = request_fields(&self.inner.config.llm, Some("medium"));
+        resolve_screenshot(project).map(|command| ScreenshotSetup {
+            command,
+            effort,
+            thinking_budget,
+            instructions,
+        })
     }
 
     /// The model a task runs on: the configured one, or a requested one this server may switch

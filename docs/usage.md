@@ -93,6 +93,75 @@ To turn it off for one project, put `web = false` in that project's `.llm-bridge
 
 **The risk that stays.** Anyone can post on Stack Overflow and GitHub, and text there can try to steer the model (prompt injection). llm-bridge marks everything from the web as untrusted and keeps the model away from files that run commands or instruct agents, but code the model writes is still run by `verify` and `check` (build scripts and tests included) with your own permissions. Turn web search off for projects where that is not acceptable.
 
+## Screenshot check (optional)
+
+For front-end work llm-bridge can notice that a change broke a screen. Give the project a command that takes screenshots:
+
+```toml
+screenshot = "node scripts/shot.mjs"
+```
+
+llm-bridge runs it before the local model starts and again when the task is about to succeed (after verify passes). Screens whose picture changed are shown to the local model, before and after, together with the task, in a separate request. If it finds something broken, the model gets one chance to fix it; if the second check still finds it, the task still succeeds and the report starts with a warning:
+
+```
+status: success
+WARNING: screenshot check still reports broken screens (1 of 10); look before accepting
+  library.png: the size column and download buttons are no longer visible
+    before: .llm-bridge/tasks/<task_id>/shots/before/library.png
+    after: .llm-bridge/tasks/<task_id>/shots/after/library.png
+...
+screens: 10 checked, 8 unchanged, 1 changed and look fine (ready.png), 1 broken (library.png)
+```
+
+It needs a model and server that accept images (for Basalt, turn vision on). Without that the report says `screens: not checked (...)` and the task is not affected. The screenshot check has only been tested with Basalt; another engine that cannot read images may list each changed screen as `not judged` instead.
+
+What the command must do:
+
+- Write `.png` files straight into the folder in the environment variable `LLM_BRIDGE_SHOTS`. The same file name means the same screen.
+- Fix the window size and the data. A screen with a clock, random content or animation counts as changed every time, which costs time and adds false alarms.
+- Stop whatever it starts, such as a dev server.
+
+It runs like verify (same shell, same `[env]`, project root) and is limited by `check_timeout_secs`. A screen can be anything the script can capture: a page, a dialog, a scrolled view, a desktop app with a fake backend. A minimal script for static pages:
+
+```js
+// scripts/shot.mjs: one PNG per page, into the folder llm-bridge gives
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const out = process.env.LLM_BRIDGE_SHOTS;
+if (!out) throw new Error("LLM_BRIDGE_SHOTS is not set");
+const browser = [
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+].find(existsSync);
+if (!browser) throw new Error("no Edge or Chrome found");
+
+const pages = { home: "index.html" }; // screenshot name -> page
+const profile = mkdtempSync(join(tmpdir(), "shot-"));
+for (const [name, page] of Object.entries(pages)) {
+  const png = join(out, `${name}.png`);
+  spawnSync(browser, [
+    "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
+    `--user-data-dir=${profile}`, "--window-size=1280,800",
+    `--screenshot=${png}`, pathToFileURL(resolve(page)).href,
+  ], { timeout: 60000 });
+  if (!existsSync(png)) throw new Error(`no screenshot of ${page}`);
+}
+try { rmSync(profile, { recursive: true, force: true }); } catch {}
+```
+
+Good to know:
+
+- It catches obvious breakage (missing content, overlaps, cut-off text, lost styling), not differences from a design. In tests with Qwen4-35B it caught 8 to 10 of 10 planted defects and raised at most 1 false alarm per 10 good screens.
+- A screen that is new in this change has nothing to compare with: the report lists it without judging it.
+- The command runs code the local model may have edited, like verify, and the model can edit the script too. Check the changed files in the report.
+- If the command already fails before the change, the screens are not checked. If it fails only after the change, that counts as a broken screen.
+
 ## Connecting other servers
 
 llm-bridge speaks the OpenAI-compatible API, so servers other than Strata work too. Choosing a server type in `llm-bridge config` applies that type's default address and decides whether `reasoning_effort` and `thinking_budget` are sent (see the next section). **Only Strata and Basalt have been tested**; the behavior of the other types is marked "untested" in the table.
@@ -190,7 +259,7 @@ Running it from a subdirectory works too; it walks up to the git repository root
   | Antigravity | `.agents/rules/llm-bridge.md` (`trigger: always_on`; init owns the whole file) |
 
   Files already tracked by git (for example an existing `.mcp.json`) cannot be excluded; init warns and writes them anyway. Switching `init` between `--local` and normal mode removes the other form of the guidance, so it is never loaded twice; `uninit` needs no flag and cleans both forms (including the exclude block). The Claude Code hook needs `llm-bridge` on PATH. If guidance from normal mode was already committed to `CLAUDE.md` / `AGENTS.md`, `--local` does not edit those tracked files; it reminds you to remove that section yourself, otherwise the guidance loads twice. Codex project settings override global ones, so if you set your own `developer_instructions` in `~/.codex/config.toml`, the project value may replace it in a local-mode project (untested).
-- **Proactive delegation:** the guidance tells the cloud agent to hand to `delegate_task` any work bigger than a small edit whose completion a command can check, even across many files, and to keep for itself what no command can judge (requirements, design, how a screen looks, the final review). The section is wrapped in `<!-- llm-bridge:start -->` / `<!-- llm-bridge:end -->`, and running `init` again updates only that section.
+- **Proactive delegation:** the guidance tells the cloud agent to hand to `delegate_task` any work bigger than a small edit whose completion a command can check, even across many files, and to keep for itself what no command can judge (requirements, design, how a screen compares with a design, the final review). The section is wrapped in `<!-- llm-bridge:start -->` / `<!-- llm-bridge:end -->`, and running `init` again updates only that section.
 - **Existing content is preserved:** other servers in existing settings, TOML comments and the original text of instruction files are kept. If any file fails to parse, the whole run aborts and nothing is written. After `uninit` the project is back to its pre-init state, with one exception: a JSON file that was not 2-space indented gets reformatted.
 - **Verify auto-detection:** `Cargo.toml` → `cargo check && cargo test --quiet`; `package.json` with a test script → `npm test`; Python → `pytest -q`; Go → `go build ./... && go test ./...`. An existing `.llm-bridge.toml` is not overwritten unless you add `--force`.
 - **Codex:** mark the project as trusted in Codex, or `.codex/config.toml` has no effect.

@@ -93,6 +93,75 @@ max_web_fetches = 5    # 每次執行；0 = 沒有讀網頁工具
 
 **消不掉的風險。** Stack Overflow 和 GitHub 任何人都能發文，裡面的文字可能試圖操縱模型（prompt injection）。llm-bridge 把網路內容標示為不可信、不讓模型改能執行指令或指揮 agent 的檔案，但模型寫的程式仍會被 `verify`、`check`（含建置腳本和測試）用你自己的權限執行。不能接受的專案請關掉上網。
 
+## 畫面檢查（選配）
+
+做前端時，llm-bridge 可以發現「這次改動把畫面弄壞了」。在專案裡給一行會截圖的指令：
+
+```toml
+screenshot = "node scripts/shot.mjs"
+```
+
+llm-bridge 在地端模型動手前跑一次，任務即將成功時（`verify` 通過後）再跑一次。圖有變的畫面，會把改之前、改之後和任務說明另外發一次請求給地端模型看。判定壞掉時給地端一次修的機會；第二次仍壞，任務照樣算成功，但報告開頭放警告：
+
+```
+status: success
+WARNING: screenshot check still reports broken screens (1 of 10); look before accepting
+  library.png: the size column and download buttons are no longer visible
+    before: .llm-bridge/tasks/<task_id>/shots/before/library.png
+    after: .llm-bridge/tasks/<task_id>/shots/after/library.png
+...
+screens: 10 checked, 8 unchanged, 1 changed and look fine (ready.png), 1 broken (library.png)
+```
+
+模型和推論伺服器要能收圖片（Basalt 要開 vision）。不能收的話，報告寫 `screens: not checked (...)`，任務不受影響。畫面檢查只在 Basalt 上測過；其他引擎看不了圖時，可能改成每張有變的畫面列 `not judged`。
+
+指令要做到：
+
+- 把 `.png` 直接寫進環境變數 `LLM_BRIDGE_SHOTS` 指的資料夾。同檔名代表同一個畫面。
+- 固定視窗大小和資料。畫面上有時間、亂數或動畫，每次都會算「有變」，多花時間，誤報也變多。
+- 自己啟動的東西（例如 dev server）要自己關掉。
+
+執行方式和 `verify` 相同（同一套 shell、同樣的 `[env]`、在專案根目錄），時間上限是 `check_timeout_secs`。腳本截得到什麼就能檢查什麼：網頁、對話框、捲到下面的畫面、接假後端的桌面程式。靜態網頁的最小範例：
+
+```js
+// scripts/shot.mjs: one PNG per page, into the folder llm-bridge gives
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const out = process.env.LLM_BRIDGE_SHOTS;
+if (!out) throw new Error("LLM_BRIDGE_SHOTS is not set");
+const browser = [
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+].find(existsSync);
+if (!browser) throw new Error("no Edge or Chrome found");
+
+const pages = { home: "index.html" }; // screenshot name -> page
+const profile = mkdtempSync(join(tmpdir(), "shot-"));
+for (const [name, page] of Object.entries(pages)) {
+  const png = join(out, `${name}.png`);
+  spawnSync(browser, [
+    "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
+    `--user-data-dir=${profile}`, "--window-size=1280,800",
+    `--screenshot=${png}`, pathToFileURL(resolve(page)).href,
+  ], { timeout: 60000 });
+  if (!existsSync(png)) throw new Error(`no screenshot of ${page}`);
+}
+try { rmSync(profile, { recursive: true, force: true }); } catch {}
+```
+
+要知道的事：
+
+- 它抓的是明顯壞掉（內容不見、重疊、文字被切、樣式掉了），不是和設計稿的差異。用 Qwen4-35B 實測，故意弄壞的 10 張抓到 8 到 10 張，10 張好的最多誤報 1 張。
+- 這次新增的畫面沒有東西可比，報告只列出、不判斷。
+- 這個指令會執行地端可能改過的程式（和 `verify` 一樣），地端也改得到腳本本身。要看報告裡改了哪些檔案。
+- 改之前指令就失敗的話，不檢查畫面；只在改之後才失敗，算畫面壞掉。
+
 ## 接其他 server
 
 llm-bridge 講的是 OpenAI 相容 API，Strata 以外的 server 也可以接：`llm-bridge config` 選 server 類型就會套用該類型的預設位址，並決定要不要送 `reasoning_effort` 和 `thinking_budget`（見下一節）。**只有 Strata 和 Basalt 是實測過的**；其他類型的行為都還沒測，表裡寫「待測」。
@@ -190,7 +259,7 @@ llm-bridge uninit                            # 移除 init 加過的所有東西
   | Antigravity | `.agents/rules/llm-bridge.md`（`trigger: always_on`，整份檔案由 init 擁有） |
 
   已經被 git 追蹤的檔案（例如專案原本就有 `.mcp.json`）exclude 擋不住，init 會警告但照常寫入。`init` 在 `--local` 和一般模式之間切換時，會自動移走另一種形式的說明，不會載入兩份；`uninit` 不需要旗標，兩種形式都清（包含 exclude 區塊）。Claude Code 的 hook 要 `llm-bridge` 在 PATH 上。如果一般模式留下的說明已經被 commit 進 `CLAUDE.md` / `AGENTS.md`，`--local` 不會去改這些已追蹤的檔案，只會提醒你自己移除那段，否則說明會載入兩次。Codex 的專案設定會蓋過全域設定，所以如果你在 `~/.codex/config.toml` 設了自己的 `developer_instructions`，在 local 模式的專案裡它可能被專案的值取代（這點沒有實測）。
-- **主動委派：** 說明段落會告訴雲端 agent，超過小修改、又有指令能檢查完成與否的工作，就算跨很多檔案也主動交給 `delegate_task`；指令判斷不了的（需求、設計、畫面好不好、最後審查）留給自己做。段落用 `<!-- llm-bridge:start -->` / `<!-- llm-bridge:end -->` 包住，重跑 `init` 只會更新這一段。
+- **主動委派：** 說明段落會告訴雲端 agent，超過小修改、又有指令能檢查完成與否的工作，就算跨很多檔案也主動交給 `delegate_task`；指令判斷不了的（需求、設計、畫面像不像設計稿、最後審查）留給自己做。段落用 `<!-- llm-bridge:start -->` / `<!-- llm-bridge:end -->` 包住，重跑 `init` 只會更新這一段。
 - **不破壞既有內容：** 既有設定裡的其他 server、TOML 註解、說明檔原本的文字都會保留。任何一個檔案解析失敗，就整個中止，一個檔案都不寫。`uninit` 後專案會回到 init 前的狀態，只有一個例外：JSON 檔如果原本不是 2 格縮排，會被重新排版。
 - **verify 自動偵測：** `Cargo.toml` → `cargo check && cargo test --quiet`；有 test script 的 `package.json` → `npm test`；Python → `pytest -q`；Go → `go build ./... && go test ./...`。已經有 `.llm-bridge.toml` 時不會覆蓋，要覆蓋就加 `--force`。
 - **Codex：** 要在 Codex 把這個專案設為 trusted，`.codex/config.toml` 才會生效。
