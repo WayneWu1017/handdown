@@ -19,6 +19,7 @@
 | `basalt-0.7.1` | Basalt v0.7.1（Strata 的分支，Blackwell 專用引擎） | 是（依請求的 `model` 欄位；2026-12-07 已用 llm-bridge 實測） | Windows 上無法把模型停放在 RAM，每次換模型都重新載入：qwen4 → flash-next 約 35 秒，反向約 27 秒 |
 | `basalt-0.7.1-effortend` | Basalt v0.7.1 加一個本機 patch：`serve/service.py` 讓 `effort_end`（非預設的思考等級改成放在 prompt 最後的 system 輪，與 Strata 的 `effort_position: end` 相同）由環境變數 `BASALT_EFFORT_END=1` 開啟 | 是（同 `basalt-0.7.1`） | **必須以 `BASALT_EFFORT_END=1` 啟動才有效；沒帶就等於 `basalt-0.7.1`，而 llm-bridge 與報告都看不出差別。** 發行檔沒有這個設定，透過本機 patch 套用；已向上游提 [issue #1881](https://github.com/jesdga95/basalt/issues/1881)。原因與驗證見 [2026-12-08 報告](model-comparison/2026-12-08-isolating-version-engine-quant.md) §2.6、§2.7 |
 | `basalt-0.7.2-effortend` | Basalt v0.7.2 加同一個 `effort_end` 本機 patch（`BASALT_EFFORT_END=1`） | 是（同 `basalt-0.7.1`） | 2026-12-09 至 2026-12-10 現場實測使用；需自行套用本機 patch 並以 `BASALT_EFFORT_END=1` 啟動 |
+| `basalt-0.7.3` | Basalt v0.7.3（檔案套過本機 `effort_end` patch；啟動是否帶 `BASALT_EFFORT_END=1` 未確認） | 是（同 `basalt-0.7.1`） | 2026-12-12 至 2026-12-13 現場實測使用；`v0.7.0` 批次執行時未確認是否啟用 `BASALT_EFFORT_END=1` |
 
 ## 模型設定
 
