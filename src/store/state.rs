@@ -80,6 +80,11 @@ pub struct SavedInput {
     pub model: Option<String>,
     pub max_tool_calls: u32,
     pub timeout_secs: u64,
+    /// The caller's instructions the task was continued with (answers included), in the
+    /// order they arrived; files from before this existed have none. The default continue
+    /// text is never stored.
+    #[serde(default)]
+    pub instructions: Vec<String>,
 }
 
 /// The owning process rewrites an unfinished task's state this often.

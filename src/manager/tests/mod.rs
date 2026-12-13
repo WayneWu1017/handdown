@@ -14,6 +14,7 @@ mod foreign;
 mod lifecycle;
 mod model;
 mod request;
+mod screens;
 
 struct Env {
     _data: tempfile::TempDir,
