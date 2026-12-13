@@ -485,7 +485,9 @@ impl Screens {
     /// A shot path for the report: relative to the project root with `/` when inside it,
     /// else absolute.
     fn path_of(&self, p: &Path) -> String {
-        if let Ok(rest) = p.strip_prefix(&self.root) {
+        // Compare the real locations: the two may spell the same folder differently.
+        let real = |x: &Path| dunce::canonicalize(x).unwrap_or_else(|_| x.to_path_buf());
+        if let Ok(rest) = real(p).strip_prefix(real(&self.root)) {
             return rest
                 .components()
                 .map(|c| c.as_os_str().to_string_lossy().into_owned())
@@ -517,5 +519,17 @@ mod tests {
         assert!(ran_out_of_time(timed_out, short, full));
         assert!(!ran_out_of_time(timed_out, full, full));
         assert!(!ran_out_of_time("error: build failed", short, full));
+    }
+
+    /// The task folder and the project root can name the same place differently (a Windows
+    /// short name, a junction, a symlink); the report still gives a path in the project.
+    #[test]
+    fn paths_are_relative_when_the_root_is_spelled_differently() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("sub")).unwrap();
+        let file = d.path().join("shot.png");
+        std::fs::write(&file, b"x").unwrap();
+        let screens = Screens::new(None, d.path().join("sub").join(".."));
+        assert_eq!(screens.path_of(&file), "shot.png");
     }
 }
