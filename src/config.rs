@@ -209,6 +209,8 @@ pub struct ProjectConfig {
     pub env: BTreeMap<String, String>,
     /// `false` = no web tools for tasks in this project.
     pub web: Option<bool>,
+    /// Command that captures screenshots; blank or unset means no screenshots.
+    pub screenshot: Option<String>,
 }
 
 impl ProjectConfig {

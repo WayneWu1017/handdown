@@ -11,6 +11,7 @@ pub mod progress;
 pub mod prompt;
 pub mod report;
 pub mod sandbox;
+pub mod screenshot;
 pub mod server;
 pub mod server_kind;
 pub mod store;

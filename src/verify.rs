@@ -25,6 +25,11 @@ pub fn resolve_check(project: &ProjectConfig, verify: Option<&str>) -> Option<St
         .or_else(|| verify.and_then(non_blank))
 }
 
+/// `screenshot` from `.llm-bridge.toml`; blank means none.
+pub fn resolve_screenshot(project: &ProjectConfig) -> Option<String> {
+    project.screenshot.as_deref().and_then(non_blank)
+}
+
 fn non_blank(s: &str) -> Option<String> {
     (!s.trim().is_empty()).then(|| s.trim().to_string())
 }
@@ -257,6 +262,27 @@ mod tests {
             Some("x")
         );
         assert_eq!(resolve_check(&project_with_check(None), Some("  ")), None);
+    }
+
+    #[test]
+    fn resolve_screenshot_ignores_blank() {
+        assert_eq!(resolve_screenshot(&project(None)), None);
+        assert_eq!(resolve_screenshot(&project_with_screenshot(None)), None);
+        assert_eq!(
+            resolve_screenshot(&project_with_screenshot(Some("  "))),
+            None
+        );
+        assert_eq!(
+            resolve_screenshot(&project_with_screenshot(Some(" snap.sh "))).as_deref(),
+            Some("snap.sh")
+        );
+    }
+
+    fn project_with_screenshot(screenshot: Option<&str>) -> ProjectConfig {
+        ProjectConfig {
+            screenshot: screenshot.map(String::from),
+            ..Default::default()
+        }
     }
 
     #[test]
