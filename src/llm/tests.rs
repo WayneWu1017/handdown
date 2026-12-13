@@ -548,6 +548,80 @@ async fn http_error_status_is_reported() {
     assert!(matches!(err, LlmError::Http(500, ref b) if b.contains("boom")));
 }
 
+fn look_response() -> serde_json::Value {
+    serde_json::json!({
+        "id": "chatcmpl-look", "object": "chat.completion", "model": "iq3_s",
+        "choices": [{"index": 0, "finish_reason": "stop", "message": {
+            "role": "assistant", "content": "There is a cat."}}],
+        "usage": {"prompt_tokens": 30, "completion_tokens": 5, "total_tokens": 35}
+    })
+}
+
+#[tokio::test]
+async fn look_sends_text_and_png_as_content_parts() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(body_partial_json(serde_json::json!({
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "q"},
+                    {"type": "image_url", "image_url": {"url": "data:image/png;base64,YWJj"}}
+                ]
+            }],
+            "stream": true
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(look_response()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = LlmClient::new(
+        &cfg(&format!("{}/v1", server.uri())),
+        Duration::from_secs(5),
+    );
+    let parts = [ContentPart::Text("q"), ContentPart::Png(b"abc")];
+    let out = client
+        .look(ImageRequest {
+            model: "iq3_s",
+            parts: &parts,
+            reasoning_effort: None,
+            thinking_budget: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(out.message.content.as_deref(), Some("There is a cat."));
+}
+
+#[tokio::test]
+async fn look_sends_effort_and_budget_like_chat() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(body_partial_json(serde_json::json!({
+            "reasoning_effort": "medium",
+            "reasoning_budget_tokens": 4096
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(look_response()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let url = format!("{}/v1", server.uri());
+    let client = LlmClient::new(
+        &server_cfg(&url, crate::server_kind::ServerKind::Basalt),
+        Duration::from_secs(5),
+    );
+    let parts = [ContentPart::Text("q")];
+    client
+        .look(ImageRequest {
+            model: "iq3_s",
+            parts: &parts,
+            reasoning_effort: Some("medium"),
+            thinking_budget: Some(4096),
+        })
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn list_models_reads_ids() {
     let server = MockServer::start().await;

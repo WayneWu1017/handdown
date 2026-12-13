@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use crate::llm::{
-    ChatBackend, ChatFuture, ChatMessage, ChatOutcome, ChatRequest, ContextFuture, FunctionCall,
-    LlmError, ModelsFuture, ProgressFn, StreamPhase, ToolCall,
+    ChatBackend, ChatFuture, ChatMessage, ChatOutcome, ChatRequest, ContentPart, ContextFuture,
+    FunctionCall, ImageRequest, LlmError, ModelsFuture, ProgressFn, StreamPhase, ToolCall,
 };
 
 static CALL_ID: AtomicUsize = AtomicUsize::new(0);
@@ -93,6 +93,13 @@ pub fn text_turn(text: &str) -> Result<ChatOutcome, LlmError> {
     })
 }
 
+/// One part of the parts a `look` call received.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Looked {
+    Text(String),
+    Png(Vec<u8>),
+}
+
 #[derive(Default)]
 pub struct ScriptedBackend {
     script: Mutex<VecDeque<Result<ChatOutcome, LlmError>>>,
@@ -108,6 +115,11 @@ pub struct ScriptedBackend {
     pub budgets: Mutex<Vec<Option<u32>>>,
     /// Every request's `model`, in call order.
     pub models_used: Mutex<Vec<String>>,
+    /// Every `look`'s parts, in call order.
+    pub looked: Mutex<Vec<Vec<Looked>>>,
+    /// Every `look`'s `reasoning_effort`, in call order.
+    pub look_efforts: Mutex<Vec<Option<String>>>,
+    looks: Mutex<VecDeque<Result<ChatOutcome, LlmError>>>,
     /// What `models()` answers; None = it fails.
     model_list: Mutex<Option<Vec<String>>>,
     /// What `context_length()` answers; None = unknown.
@@ -127,6 +139,12 @@ impl ScriptedBackend {
             script: Mutex::new(script.into()),
             ..Default::default()
         }
+    }
+
+    /// The answers `look` gives, one per call; the queue must be filled before `look` is called.
+    pub fn with_looks(self, looks: Vec<Result<ChatOutcome, LlmError>>) -> Self {
+        *self.looks.lock().unwrap() = looks.into();
+        self
     }
 
     pub fn with_models(self, models: Vec<String>) -> Self {
@@ -197,6 +215,29 @@ impl ChatBackend for ScriptedBackend {
                 token.cancel();
             }
             self.script
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or_else(|| Err(LlmError::BadResponse("script exhausted".into())))
+        })
+    }
+
+    fn look<'a>(&'a self, req: ImageRequest<'a>) -> ChatFuture<'a> {
+        Box::pin(async move {
+            self.looked.lock().unwrap().push(
+                req.parts
+                    .iter()
+                    .map(|p| match p {
+                        ContentPart::Text(t) => Looked::Text((*t).to_string()),
+                        ContentPart::Png(b) => Looked::Png(b.to_vec()),
+                    })
+                    .collect(),
+            );
+            self.look_efforts
+                .lock()
+                .unwrap()
+                .push(req.reasoning_effort.map(String::from));
+            self.looks
                 .lock()
                 .unwrap()
                 .pop_front()

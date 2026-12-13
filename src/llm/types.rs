@@ -97,6 +97,24 @@ pub struct ChatRequest<'a> {
     pub thinking_budget: Option<u32>,
 }
 
+/// One part of an image request's single user message: text or raw PNG bytes.
+#[derive(Debug)]
+pub enum ContentPart<'a> {
+    Text(&'a str),
+    Png(&'a [u8]),
+}
+
+/// A one-off request that carries text and PNG images to the model.
+#[derive(Debug, Clone, Copy)]
+pub struct ImageRequest<'a> {
+    pub model: &'a str,
+    pub parts: &'a [ContentPart<'a>],
+    /// Sent as `reasoning_effort` when set.
+    pub reasoning_effort: Option<&'a str>,
+    /// Sent under the server-kind-specific budget key when set.
+    pub thinking_budget: Option<u32>,
+}
+
 /// What the model is producing right now, reported once per streamed delta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamPhase {
@@ -163,6 +181,15 @@ pub fn context_length_of(body: &[u8], model: &str) -> Option<u64> {
 /// Anything that can run one chat completion. Object-safe so tasks can hold `Arc<dyn ChatBackend>`.
 pub trait ChatBackend: Send + Sync {
     fn chat<'a>(&'a self, req: ChatRequest<'a>, progress: ProgressFn<'a>) -> ChatFuture<'a>;
+
+    /// One request carrying text and PNG images; no tools, no progress callback.
+    fn look<'a>(&'a self, _req: ImageRequest<'a>) -> ChatFuture<'a> {
+        Box::pin(async {
+            Err(LlmError::BadResponse(
+                "this backend cannot read images".into(),
+            ))
+        })
+    }
 
     /// The model names the server offers (`GET /models`).
     fn models<'a>(&'a self) -> ModelsFuture<'a> {
