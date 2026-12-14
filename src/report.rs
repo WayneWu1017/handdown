@@ -529,6 +529,7 @@ mod tests {
         VerifyResult {
             passed: true,
             exit_code: Some(0),
+            detail: String::new(),
             tail: String::new(),
             timed_out: false,
         }
@@ -897,6 +898,7 @@ b
         let v = VerifyResult {
             passed: false,
             exit_code: Some(101),
+            detail: String::new(),
             tail: "error[E0308]: mismatched types".into(),
             timed_out: false,
         };
@@ -921,6 +923,7 @@ b
         let failed = VerifyResult {
             passed: false,
             exit_code: Some(1),
+            detail: String::new(),
             tail: "boom".into(),
             timed_out: false,
         };

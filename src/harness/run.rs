@@ -84,6 +84,7 @@ pub async fn run_task(
             ..RunStats::default()
         },
         last_verify: None,
+        unchanged_since_failure: false,
         note: String::new(),
         account: String::new(),
         progress,
@@ -209,6 +210,9 @@ pub(super) struct Run {
     log_path: PathBuf,
     pub(super) stats: RunStats,
     last_verify: Option<VerifyResult>,
+    /// The last verify failed and nothing was edited since: the next `finish` is refused,
+    /// once, without running verify.
+    unchanged_since_failure: bool,
     note: String,
     /// What the model says it finished and did not, asked for once when it is stopped.
     account: String,
@@ -514,6 +518,14 @@ impl Run {
                     let args = one_line(&args);
                     stuck = Some(format!("{} {args}", call.function.name));
                 }
+                // A successful file edit changes the code since the last verify.
+                if matches!(
+                    call.function.name.as_str(),
+                    "edit_file" | "create_file" | "delete_file" | "move_file"
+                ) && !result.starts_with("Error:")
+                {
+                    self.unchanged_since_failure = false;
+                }
                 logged.push(json!({
                     "name": call.function.name,
                     "arguments": call.function.arguments,
@@ -712,6 +724,15 @@ Stop exploring: make the remaining edits now and call finish.",
             .and_then(|v| v.get("summary").and_then(|s| s.as_str()).map(String::from))
             .unwrap_or_default();
         let budget = Duration::from_secs(input.timeout_secs);
+        // A failed verify the model has not acted on: the first unchanged `finish` is
+        // refused without running verify, so no attempt is wasted on it.
+        if std::mem::take(&mut self.unchanged_since_failure) {
+            return FinishOutcome::Retry(
+                "Nothing changed since the failed verification. Edit the files the errors point \
+                 at, then call finish again; calling finish again runs the verification anyway."
+                    .to_string(),
+            );
+        }
         let passed = match input.verify.as_deref() {
             // Nothing to verify: the screens still decide whether the model hears about them.
             None => true,
@@ -765,7 +786,7 @@ Stop exploring: make the remaining edits now and call finish.",
         let feedback = format!(
             "Verification `{}` failed. Fix the problem, then call finish again.\n{}",
             input.verify.as_deref().unwrap_or_default(),
-            self.last_verify.as_ref().map_or("", |v| v.tail.as_str())
+            self.last_verify.as_ref().map_or("", |v| v.detail.as_str())
         );
         if self.stats.verify_attempts >= limits.max_verify_attempts {
             FinishOutcome::Done(TaskStatus::VerifyFailed, truncate_output(feedback))
@@ -844,6 +865,7 @@ the assumption in finish's summary"
         self.stats.verify_attempts += 1;
         let attempts = self.stats.verify_attempts;
         self.progress.update(|p| p.verify_attempts = attempts);
+        self.unchanged_since_failure = !result.passed;
         self.last_verify = Some(result.clone());
         Some(result)
     }
@@ -889,7 +911,7 @@ fn check_result_text(r: &VerifyResult) -> String {
             Some(code) => format!("exit {code}"),
             None => "no exit code".to_string(),
         };
-        format!("check failed ({why}):\n{}", r.tail)
+        format!("check failed ({why}):\n{}", r.detail)
     };
     truncate_output(text)
 }
