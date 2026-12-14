@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::config::CommandsConfig;
 use crate::deps::DepRoots;
 use crate::llm::ChatMessage;
 use crate::store::{TaskId, TaskStatus};
@@ -39,6 +40,8 @@ pub struct TaskInput {
     pub verify_env: Vec<(String, String)>,
     /// Command behind the `run_check` tool; None = the tool is not offered.
     pub check: Option<String>,
+    /// `[commands]` of the project's config; the named commands are detected once the run starts.
+    pub commands: CommandsConfig,
     /// Dependency sources the model may read through `dep:` paths; empty = none.
     pub deps: Arc<DepRoots>,
     /// The model every request of this run names.
@@ -90,7 +93,7 @@ mod web;
 
 pub(crate) use run::awaits_answer;
 pub use run::{limit_reminder, run_task};
-pub use tools::{check_tool_def, local_tool_defs};
+pub use tools::{check_tool_def, command_tool_def, local_tool_defs};
 
 #[cfg(test)]
 mod tests;

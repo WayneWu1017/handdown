@@ -135,6 +135,8 @@ pub struct Limits {
     pub max_verify_attempts: u32,
     /// How many times one task may call `run_check`.
     pub max_check_calls: u32,
+    /// How many times one task may call `run_command` (counted apart from `run_check`).
+    pub max_command_calls: u32,
     /// How often one task may pause to ask the cloud agent with `ask_cloud`; 0 = never.
     pub max_questions: u32,
     /// Searches one run may send with `web_search`; 0 = the tool is not offered.
@@ -177,6 +179,7 @@ impl Default for Limits {
             max_tool_calls: 120,
             max_verify_attempts: 3,
             max_check_calls: 6,
+            max_command_calls: 12,
             max_questions: 1,
             max_web_searches: 5,
             max_web_fetches: 5,
@@ -211,11 +214,66 @@ pub struct ProjectConfig {
     pub web: Option<bool>,
     /// Command that captures screenshots; blank or unset means no screenshots.
     pub screenshot: Option<String>,
+    /// `false` = no named commands for tasks in this project; a table overrides or
+    /// removes single command names.
+    pub commands: CommandsConfig,
+}
+
+/// `[commands]`: `false` turns named commands off, a table replaces single names.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum CommandsConfig {
+    Enabled(bool),
+    Table(BTreeMap<String, CommandEntry>),
+}
+
+impl Default for CommandsConfig {
+    fn default() -> Self {
+        CommandsConfig::Enabled(true)
+    }
+}
+
+/// One `[commands.<name>]` entry: a bare string, or a table with an optional `filter`
+/// template that must contain `{filter}`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum CommandEntry {
+    Run(String),
+    Full(CommandEntryFull),
+}
+
+/// `{ run = "…", filter = "… with {filter} …" }`; an unknown key is an error.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommandEntryFull {
+    pub run: String,
+    #[serde(default)]
+    pub filter: Option<String>,
 }
 
 impl ProjectConfig {
     pub fn load(project_root: &Path) -> anyhow::Result<ProjectConfig> {
-        read_toml_or_default(&project_root.join(".llm-bridge.toml"))
+        let path = project_root.join(".llm-bridge.toml");
+        let cfg: ProjectConfig = read_toml_or_default(&path)?;
+        cfg.check_commands()?;
+        Ok(cfg)
+    }
+
+    /// Every `filter` template must contain `{filter}`.
+    fn check_commands(&self) -> anyhow::Result<()> {
+        if let CommandsConfig::Table(table) = &self.commands {
+            for (name, entry) in table {
+                if let CommandEntry::Full(CommandEntryFull {
+                    filter: Some(filter),
+                    ..
+                }) = entry
+                    && !filter.contains("{filter}")
+                {
+                    anyhow::bail!("commands.{name}: filter must contain {{filter}}: {filter}");
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -456,8 +514,69 @@ thinking_budget = 0\n",
         assert_eq!(ProjectConfig::load(dir.path()).unwrap().check, None);
         let c = Config::load_from(&dir.path().join("none.toml")).unwrap();
         assert_eq!(c.limits.max_check_calls, 6);
+        assert_eq!(c.limits.max_command_calls, 12);
         assert_eq!(c.limits.check_timeout_secs, 300);
         assert_eq!(c.limits.max_questions, 1);
+    }
+
+    #[test]
+    fn commands_default_to_enabled() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            ProjectConfig::load(dir.path()).unwrap().commands,
+            CommandsConfig::Enabled(true)
+        ));
+        let p: ProjectConfig = toml::from_str("commands = false\n").unwrap();
+        assert!(matches!(p.commands, CommandsConfig::Enabled(false)));
+    }
+
+    #[test]
+    fn commands_table_reads_run_and_filter() {
+        let p: ProjectConfig = toml::from_str(
+            "[commands]\ntest = \"cargo test --workspace\"\n\n[commands.lint]\nrun = \"cargo clippy\"\nfilter = \"cargo clippy {filter}\"\n",
+        )
+        .unwrap();
+        match p.commands {
+            CommandsConfig::Table(t) => {
+                assert_eq!(
+                    t["test"],
+                    CommandEntry::Run("cargo test --workspace".into())
+                );
+                match &t["lint"] {
+                    CommandEntry::Full(CommandEntryFull { run, filter }) => {
+                        assert_eq!(run, "cargo clippy");
+                        assert_eq!(filter.as_deref(), Some("cargo clippy {filter}"));
+                    }
+                    other => panic!("{other:?}"),
+                }
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn commands_filter_without_placeholder_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(".llm-bridge.toml"),
+            "[commands.test]\nrun = \"cargo test\"\nfilter = \"--exact\"\n",
+        )
+        .unwrap();
+        let err = ProjectConfig::load(dir.path()).unwrap_err().to_string();
+        assert!(err.contains("test"), "{err}");
+        assert!(err.contains("{filter}"), "{err}");
+    }
+
+    #[test]
+    fn commands_unknown_key_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(".llm-bridge.toml"),
+            "[commands.test]\nrun = \"cargo test\"\nextra = 1\n",
+        )
+        .unwrap();
+        // An untagged enum cannot name the offending key; the load must fail.
+        assert!(ProjectConfig::load(dir.path()).is_err());
     }
 
     #[test]

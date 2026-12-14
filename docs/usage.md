@@ -36,7 +36,7 @@ verify = "cargo check && cargo test --quiet"
 
 The verify command is chosen in this order: the `verify` parameter of `delegate_task` → `.llm-bridge.toml` → none (the report says unverified).
 
-**Quick checks during a task (optional).** The local model has a `run_check` tool that runs a check at any time before `finish`, so it sees compile or type errors right away. The command is `check` from `.llm-bridge.toml`; if unset, it falls back to the task's verify command, and with neither the tool is not offered. The model cannot choose the command. `check` should only compile or type-check and must not modify files; put the full test suite in `verify`:
+**Quick checks during a task (optional).** The local model has a `run_check` tool that runs a check at any time before `finish`, so it sees compile or type errors right away. The command is `check` from `.llm-bridge.toml`; if unset, it falls back to the task's verify command, and with neither the tool is not offered. The model cannot choose the command. `check` should only compile or type-check and is not meant to modify files (if it does, the change is tracked like that of a named command, see below); put the full test suite in `verify`:
 
 ```toml
 verify = "cargo check && cargo test --quiet"
@@ -44,6 +44,39 @@ check = "cargo check --message-format short"
 ```
 
 `run_check` does not count as a verify attempt, and verify still runs after `finish`. A task can call it at most `max_check_calls` times (default 6), each limited to `check_timeout_secs` (default 300 seconds); both are under `[limits]` in the global config. Each call counts as one tool call. If the model used it, the report gains a line such as `checks: 3 (last: passed)`.
+
+**Named commands.** Besides `run_check`, the local model has a `run_command` tool that runs fixed commands by name, so it can format, lint, run one test or build while it works. Nothing needs to be configured: the commands are detected from the project root and one directory below it (ignored and hidden directories are skipped) when a task starts.
+
+| Marker file | `format` | `lint` | `test` (with `filter`) | `build` |
+|---|---|---|---|---|
+| `Cargo.toml` | `cargo fmt` | `cargo clippy --all-targets -- -D warnings` | `cargo test` (`cargo test {filter}`) | `cargo build` |
+| `go.mod` | `gofmt -w .` | `go vet ./...` | `go test ./...` (`go test ./... -run {filter}`) | `go build ./...` |
+| `pubspec.yaml` with `sdk: flutter` | `dart format .` | `flutter analyze` | `flutter test` (`flutter test --name {filter}`) | — |
+| `pyproject.toml`, `setup.py`, `pytest.ini` | `ruff format .`\* | `ruff check .`\* | `pytest -q` (`pytest -q -k {filter}`) | — |
+| `*.sln`, `*.slnx`, `*.csproj` | `dotnet format` | `dotnet format --verify-no-changes` | `dotnet test` (`dotnet test --filter {filter}`) | `dotnet build` |
+| `pom.xml` | — | — | `mvn test` (`mvn test -Dtest={filter}`) | `mvn compile` |
+| `build.gradle`, `build.gradle.kts` | — | — | `gradle test` (`gradle test --tests {filter}`) | `gradle build` |
+| `package.json` | the `format`, `lint`, `test`, `build`, `check`, `typecheck` scripts it has: `<pm> run <name>`; `test` also takes a filter (`<pm> run test -- {filter}`) ||||
+
+\* only when `pyproject.toml` has a `[tool.ruff` section. `<pm>` is pnpm, yarn or bun according to the lock file, otherwise npm. A Maven or Gradle wrapper (`mvnw`, `gradlew`) is used when there is one. Other languages (C/C++, PHP, Ruby, Swift …) are not detected; add them under `[commands]`.
+
+The model can only pick a name, a directory and, where the command has one, a `filter`: 1–100 characters, starting with an ASCII letter, digit or `_`, followed by those and `_ : . / -`. To change or add commands, use `.llm-bridge.toml`:
+
+```toml
+[commands]
+test = "cargo test --workspace"
+gen-types = "node scripts/gen.mjs"                            # your own name
+e2e = { run = "npm run e2e", filter = "npm run e2e -- {filter}" }
+lint = ""                                                     # turns this name off
+```
+
+A name set here replaces the detected command of that name in every directory and runs in the project root. `commands = false` (at the top of the file, not inside a table) turns `run_command` off.
+
+A command runs like verify (same shell, same `[env]`), in its own directory, limited by `check_timeout_secs`. A task can run at most `max_command_calls` commands (default 12, under `[limits]`, counted apart from `run_check`). A `package.json` command is refused if the task changed that script (or its `pre…` / `post…` scripts). The report lists what ran, e.g. `commands: format (passed), test parser (failed)`.
+
+**Files a command changes.** `run_command` and `run_check` compare the project's files before and after. Changed, new and deleted files are part of the task: they appear under `changed` and `revert_task` undoes them. Files that run commands or instruct agents are put back, ignored ones included (the inside of ignored directories is not looked at). Ignored files are otherwise not tracked. If a command changes what is ignored, new files are not recorded, so that `revert_task` never deletes a file that was already there. When the files that are not ignored are over 100 MB, `run_command` is not offered and `run_check` runs without this tracking. A file you or another client edits while a command runs counts as the task's change.
+
+Named commands are not a security boundary: they run code the model may have written (build scripts, tests, `package.json` scripts) with your permissions.
 
 When verify or a check fails, what the model and the report get is an excerpt of the output, not the last lines: ANSI colour codes are stripped, the blocks around each error line (a line such as `FAIL`, `error:`, `--- FAIL`, `panicked at`, `✕` …, with 8 lines on either side) come first, then the end of the output; gaps are marked `… (N lines omitted)` and every line is cut at 300 characters. The model gets up to 120 lines, the report to the cloud a compact 40.
 
@@ -265,7 +298,7 @@ Running it from a subdirectory works too; it walks up to the git repository root
   Files already tracked by git (for example an existing `.mcp.json`) cannot be excluded; init warns and writes them anyway. Switching `init` between `--local` and normal mode removes the other form of the guidance, so it is never loaded twice; `uninit` needs no flag and cleans both forms (including the exclude block). The Claude Code hook needs `llm-bridge` on PATH. If guidance from normal mode was already committed to `CLAUDE.md` / `AGENTS.md`, `--local` does not edit those tracked files; it reminds you to remove that section yourself, otherwise the guidance loads twice. Codex project settings override global ones, so if you set your own `developer_instructions` in `~/.codex/config.toml`, the project value may replace it in a local-mode project (untested).
 - **Proactive delegation:** the guidance tells the cloud agent to hand to `delegate_task` any work bigger than a small edit whose completion a command can check, even across many files, and to keep for itself what no command can judge (requirements, design, how a screen compares with a design, the final review). The section is wrapped in `<!-- llm-bridge:start -->` / `<!-- llm-bridge:end -->`, and running `init` again updates only that section.
 - **Existing content is preserved:** other servers in existing settings, TOML comments and the original text of instruction files are kept. If any file fails to parse, the whole run aborts and nothing is written. After `uninit` the project is back to its pre-init state, with one exception: a JSON file that was not 2-space indented gets reformatted.
-- **Verify auto-detection:** `Cargo.toml` → `cargo check && cargo test --quiet`; `package.json` with a test script → `npm test`; Python → `pytest -q`; Go → `go build ./... && go test ./...`. An existing `.llm-bridge.toml` is not overwritten unless you add `--force`.
+- **Verify auto-detection:** `Cargo.toml` → `cargo check && cargo test --quiet`; `package.json` with a test script → `npm test`; Python → `pytest -q`; Go → `go build ./... && go test ./...`; .NET (a solution or project file in the root) → `dotnet build && dotnet test`; `pom.xml` → `mvn test`; Gradle → `gradle test` (Maven and Gradle use the wrapper when there is one). An existing `.llm-bridge.toml` is not overwritten unless you add `--force`.
 - **Codex:** mark the project as trusted in Codex, or `.codex/config.toml` has no effect.
 - **Claude Code:** the project must also be trusted (open Claude Code interactively in it once and accept the trust dialog), or the allow rules in `.claude/settings.local.json` have no effect.
 - **Antigravity CLI:** tested; llm-bridge's tools are visible inside the project and not outside it. Whether the **Antigravity IDE** also reads `.agents/plugins/` has not been verified.
@@ -382,7 +415,7 @@ These tips come from one measured session of 11 delegated tasks, in which the lo
 - Read dependency sources: these tools also accept `dep:<package>/<path>` (for example `dep:windows-sys/src/lib.rs`), so the model can confirm a package's real API instead of guessing module paths. `list_dir` on `dep:` lists the available packages; when a package has several versions, write `dep:package@version`. The scope is only Rust registry packages that are listed in the project's `Cargo.lock` and already present in `$CARGO_HOME/registry/src` (`~/.cargo` if unset): git and path dependencies are not listed, packages never built are not found, and nothing is downloaded. Searches under `dep:` ignore `.gitignore`, and a `grep` or `glob` running over 10 seconds is stopped with a hint to narrow the scope. All write tools refuse `dep:`.
 - Edit: `edit_file` (exact search/replace; CRLF/LF line endings are preserved; `old_text` must occur exactly once, unless `replace_all` is set, which replaces every occurrence of it in that file, substrings included, and is an error on zero matches; it can also take `edits` to change several places in one or more files at once, each item may have its own `path` (without one the top-level `path` is used), up to 50 items, applied in order, all or nothing: nothing is written until every item matched), `create_file`, `delete_file` (deletes one file), `move_file` (moves or renames one file; the destination must not exist; imports and references are not updated). Delete and move handle single files only, not directories or symlinks, and both can be undone with `revert_task`.
 - Checklist: `todo_write` (the model's own list of steps, replaced as a whole; it changes no files and verifies nothing).
-- **It cannot run any command.** Only the server runs the verify and `check` commands from your configuration (the model's `run_check` tool can trigger the latter but cannot change it); on timeout the whole process tree is killed.
+- **It has no shell.** The server runs the verify and `check` commands from your configuration and the [named commands](#configuration) (the model can trigger `check` and the named ones but cannot change them); on timeout the whole process tree is killed.
 - Each task has limits on tool calls, verify attempts and total time. Whatever the outcome, changes are kept and nothing is committed automatically.
 
 ## codegraph (optional)

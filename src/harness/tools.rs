@@ -141,6 +141,24 @@ Use it after a batch of edits, before finish. It does not replace finish."
     }
 }
 
+/// Definition of the `run_command` tool: a named command detected from the project,
+/// `listing` is what [`crate::commands::listing`] shows.
+pub fn command_tool_def(listing: &str) -> ToolDef {
+    ToolDef {
+        name: "run_command".into(),
+        description: format!(
+            "Run one of the project's named commands and show its output. Use it after you \
+changed files, for example to format or to test. You cannot run any other command. \
+Available:\n{listing}"
+        ),
+        parameters: json!({"type": "object", "properties": {
+            "name": {"type": "string", "description": "The command's name"},
+            "dir": {"type": "string", "description": "Directory of the command; default ."},
+            "filter": {"type": "string", "description": "Filter for commands that have a filter version"}
+        }, "required": ["name"]}),
+    }
+}
+
 impl Run {
     /// Run one non-finish tool; every failure becomes an `Error: …` string for the model.
     pub(super) async fn dispatch(&mut self, name: &str, raw_args: &str) -> String {

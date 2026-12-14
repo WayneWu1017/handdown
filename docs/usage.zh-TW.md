@@ -36,7 +36,7 @@ verify = "cargo check && cargo test --quiet"
 
 驗證指令的優先順序：`delegate_task` 的 `verify` 參數 → `.llm-bridge.toml` → 不驗證（報告會標示 unverified）。
 
-**任務中途的快速檢查（選配）。** 地端模型有一個 `run_check` 工具，可以在 `finish` 之前隨時跑一次檢查，馬上看到編譯或型別錯誤，不必等到 `finish`。檢查指令用 `.llm-bridge.toml` 的 `check`，沒設就退回這個任務的 verify 指令，兩者都沒有就不提供這個工具。模型不能自己指定指令。`check` 只該做編譯或型別檢查、不要修改檔案；完整測試放在 `verify`：
+**任務中途的快速檢查（選配）。** 地端模型有一個 `run_check` 工具，可以在 `finish` 之前隨時跑一次檢查，馬上看到編譯或型別錯誤，不必等到 `finish`。檢查指令用 `.llm-bridge.toml` 的 `check`，沒設就退回這個任務的 verify 指令，兩者都沒有就不提供這個工具。模型不能自己指定指令。`check` 只該做編譯或型別檢查、不該修改檔案（改了的話，會和具名指令一樣被追蹤，見下文）；完整測試放在 `verify`：
 
 ```toml
 verify = "cargo check && cargo test --quiet"
@@ -44,6 +44,39 @@ check = "cargo check --message-format short"
 ```
 
 `run_check` 不算驗證次數，`finish` 之後仍然照常跑 verify。每個任務最多呼叫 `max_check_calls`（預設 6）次，單次逾時 `check_timeout_secs`（預設 300 秒），兩者都在全域設定的 `[limits]`。每次呼叫算一次工具呼叫。模型用過的話，報告會多一行 `checks: 3 (last: passed)`。
+
+**具名指令。** 除了 `run_check`，地端模型還有一個 `run_command` 工具，按名字執行固定指令，做任務時就能格式化、lint、跑單一測試或建置。不用寫任何設定：任務開始時從專案根目錄和下一層目錄偵測（被忽略和隱藏的目錄不看）。
+
+| 標記檔 | `format` | `lint` | `test` （有 `filter` 時） | `build` |
+|---|---|---|---|---|
+| `Cargo.toml` | `cargo fmt` | `cargo clippy --all-targets -- -D warnings` | `cargo test` (`cargo test {filter}`) | `cargo build` |
+| `go.mod` | `gofmt -w .` | `go vet ./...` | `go test ./...` (`go test ./... -run {filter}`) | `go build ./...` |
+| `pubspec.yaml` 含 `sdk: flutter` | `dart format .` | `flutter analyze` | `flutter test` (`flutter test --name {filter}`) | — |
+| `pyproject.toml`, `setup.py`, `pytest.ini` | `ruff format .`\* | `ruff check .`\* | `pytest -q` (`pytest -q -k {filter}`) | — |
+| `*.sln`, `*.slnx`, `*.csproj` | `dotnet format` | `dotnet format --verify-no-changes` | `dotnet test` (`dotnet test --filter {filter}`) | `dotnet build` |
+| `pom.xml` | — | — | `mvn test` (`mvn test -Dtest={filter}`) | `mvn compile` |
+| `build.gradle`, `build.gradle.kts` | — | — | `gradle test` (`gradle test --tests {filter}`) | `gradle build` |
+| `package.json` | 只提供 scripts 裡有的 `format`、`lint`、`test`、`build`、`check`、`typecheck`：`<pm> run <名字>`；`test` 另有 filter（`<pm> run test -- {filter}`） ||||
+
+\* 只有 `pyproject.toml` 有 `[tool.ruff` 區段時。`<pm>` 依 lock 檔決定是 pnpm、yarn 或 bun，其他用 npm。Maven、Gradle 有 wrapper（`mvnw`、`gradlew`）就用 wrapper。其他語言（C/C++、PHP、Ruby、Swift 等）不自動偵測，用 `[commands]` 設定。
+
+模型只能選名字、目錄，以及有支援時的 `filter`：1–100 個字元，首字是 ASCII 英數或 `_`，其餘只能是英數和 `_ : . / -`。要改或新增指令就寫在 `.llm-bridge.toml`：
+
+```toml
+[commands]
+test = "cargo test --workspace"
+gen-types = "node scripts/gen.mjs"                            # 自訂名稱
+e2e = { run = "npm run e2e", filter = "npm run e2e -- {filter}" }
+lint = ""                                                     # 關掉這個名稱
+```
+
+這裡設定的名稱會取代所有目錄裡同名的偵測結果，在專案根目錄執行。`commands = false`（寫在檔案最上層，不要放進任何表格裡）整個關掉 `run_command`。
+
+執行方式和 `verify` 相同（同一套 shell、同樣的 `[env]`），在指令自己的目錄執行，時間上限是 `check_timeout_secs`。每個任務最多執行 `max_command_calls` 次（預設 12，在 `[limits]`，和 `run_check` 分開算）。任務改過某個 `package.json` script（或它的 `pre…`／`post…`）之後，該指令拒絕執行。報告會列出跑過哪些，例如 `commands: format (passed), test parser (failed)`。
+
+**指令改到的檔案。** `run_command` 和 `run_check` 會比對執行前後的專案檔案。被改、新增、刪除的檔案算這個任務的改動：列在 `changed`，`revert_task` 還原得了。能執行指令或指揮 agent 的檔案會直接寫回，被忽略的也一樣（被忽略的目錄內部不看）。其他被忽略的檔案不追蹤。指令如果改變了忽略規則，新檔案不記錄，避免 `revert_task` 刪掉本來就在的檔案。未忽略的檔案超過 100 MB 時，不提供 `run_command`，`run_check` 照常執行但不追蹤。指令執行期間你或另一個 client 改的檔案，會算成這個任務的改動。
+
+具名指令不是安全邊界：它用你的權限執行模型可能改過的程式（建置腳本、測試、`package.json` scripts）。
 
 verify 或 check 失敗時，給模型和報告的是輸出的摘要，不是最後幾行：先去掉 ANSI 彩色碼，失敗行（`FAIL`、`error:`、`--- FAIL`、`panicked at`、`✕` 等，前後各留 8 行）的區塊排在最前面，最後再放輸出的結尾；跳過的地方標成 `… (N lines omitted)`，每行截到 300 字元。模型拿最多 120 行，給雲端的報告拿精簡的 40 行。
 
@@ -265,7 +298,7 @@ llm-bridge uninit                            # 移除 init 加過的所有東西
   已經被 git 追蹤的檔案（例如專案原本就有 `.mcp.json`）exclude 擋不住，init 會警告但照常寫入。`init` 在 `--local` 和一般模式之間切換時，會自動移走另一種形式的說明，不會載入兩份；`uninit` 不需要旗標，兩種形式都清（包含 exclude 區塊）。Claude Code 的 hook 要 `llm-bridge` 在 PATH 上。如果一般模式留下的說明已經被 commit 進 `CLAUDE.md` / `AGENTS.md`，`--local` 不會去改這些已追蹤的檔案，只會提醒你自己移除那段，否則說明會載入兩次。Codex 的專案設定會蓋過全域設定，所以如果你在 `~/.codex/config.toml` 設了自己的 `developer_instructions`，在 local 模式的專案裡它可能被專案的值取代（這點沒有實測）。
 - **主動委派：** 說明段落會告訴雲端 agent，超過小修改、又有指令能檢查完成與否的工作，就算跨很多檔案也主動交給 `delegate_task`；指令判斷不了的（需求、設計、畫面像不像設計稿、最後審查）留給自己做。段落用 `<!-- llm-bridge:start -->` / `<!-- llm-bridge:end -->` 包住，重跑 `init` 只會更新這一段。
 - **不破壞既有內容：** 既有設定裡的其他 server、TOML 註解、說明檔原本的文字都會保留。任何一個檔案解析失敗，就整個中止，一個檔案都不寫。`uninit` 後專案會回到 init 前的狀態，只有一個例外：JSON 檔如果原本不是 2 格縮排，會被重新排版。
-- **verify 自動偵測：** `Cargo.toml` → `cargo check && cargo test --quiet`；有 test script 的 `package.json` → `npm test`；Python → `pytest -q`；Go → `go build ./... && go test ./...`。已經有 `.llm-bridge.toml` 時不會覆蓋，要覆蓋就加 `--force`。
+- **verify 自動偵測：** `Cargo.toml` → `cargo check && cargo test --quiet`；有 test script 的 `package.json` → `npm test`；Python → `pytest -q`；Go → `go build ./... && go test ./...`；.NET（根目錄有 solution 或 project 檔）→ `dotnet build && dotnet test`；`pom.xml` → `mvn test`；Gradle → `gradle test`（Maven、Gradle 有 wrapper 就用 wrapper）。已經有 `.llm-bridge.toml` 時不會覆蓋，要覆蓋就加 `--force`。
 - **Codex：** 要在 Codex 把這個專案設為 trusted，`.codex/config.toml` 才會生效。
 - **Claude Code：** 專案也要先被信任（在專案裡以互動模式開一次 Claude Code，接受信任對話框），`.claude/settings.local.json` 裡的允許規則才會生效。
 - **Antigravity CLI：** 實測過，在專案裡看得到 llm-bridge 的工具，專案外看不到。**Antigravity IDE** 是否也會讀 `.agents/plugins/` 還沒驗證。
@@ -382,7 +415,7 @@ note: parse_percent now returns Result ...
 - 唯讀查看相依套件原始碼：這幾個工具也接受 `dep:<套件>/<路徑>`（例如 `dep:windows-sys/src/lib.rs`），讓模型確認套件實際的 API，不用猜 module path。`list_dir` 的 `dep:` 會列出可用的套件；同一套件有多個版本時要寫 `dep:套件@版本`。範圍只有專案 `Cargo.lock` 列出、而且本機 `$CARGO_HOME/registry/src`（沒設就是 `~/.cargo`）裡已經有的 Rust registry 套件：git 與 path 依賴不列，沒 build 過的套件找不到，也不會下載。`dep:` 的搜尋不套用 `.gitignore`，`grep` 與 `glob` 超過 10 秒會中止並提示縮小範圍。寫入類工具碰到 `dep:` 一律拒絕。
 - 改檔：`edit_file`（精確 search/replace，保留 CRLF/LF 換行；`old_text` 必須只出現一次，除非設了 `replace_all`：那會把這個字串在該檔案全部換掉，子字串也算，零次則回錯誤；也可以帶 `edits` 一次改一個或多個檔案的多個地方，每個項目可以有自己的 `path`（沒帶就用最外層的 `path`），上限 50 項，依序套用、全有或全無：每一項都比對成功後才會寫入）、`create_file`、`delete_file`（刪一個檔案）、`move_file`（搬移或改名一個檔案，目的地不能已存在，不會更新 import 或引用）。刪除與搬移只處理單一檔案，不處理目錄與符號連結，都能被 `revert_task` 還原。
 - 清單：`todo_write`（模型自己的步驟清單，整份取代；不改檔案，也不會替它驗證）。
-- **不能執行任何指令。** 只有 server 依設定執行 verify 指令和 `check` 指令（模型的 `run_check` 工具只能觸發後者，不能改指令內容）；逾時會殺掉整個程序樹。
+- **沒有 shell。** 只有 server 會執行指令：設定裡的 verify、`check`，以及[具名指令](#設定)（模型只能觸發 `check` 和具名指令，不能改內容）；逾時會殺掉整個程序樹。
 - 每個任務的工具呼叫輪數、驗證次數、總時間都有上限。不論結果如何，修改都會保留，不自動 commit。
 
 ## codegraph（選配）

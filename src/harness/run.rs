@@ -9,19 +9,23 @@ use tokio_util::sync::CancellationToken;
 
 use super::web::web_tool_defs;
 use crate::codegraph::{self, CodegraphClient};
-use crate::config::Limits;
+use crate::commands::{self, NamedCommand};
+use crate::config::{CommandsConfig, Limits};
 use crate::llm::{ChatBackend, ChatMessage, ChatOutcome, ChatRequest, StreamPhase};
 use crate::progress::{Phase, ProgressSink};
 use crate::prompt::{system_prompt, task_message};
 use crate::report::{RunStats, VerifyContext, compute_changes, one_line, render};
 use crate::sandbox::Sandbox;
+use crate::snapshot::{self, CommandChanges, MAX_SNAPSHOT_BYTES, Snapshot};
 use crate::store::{TaskRecorder, TaskStatus, TaskStore, now_secs};
 use crate::tools::truncate_output;
 
 use super::guard::{Repeat, RepeatGuard};
 use super::screens::{FileState, Screens};
 use super::todo::{Todo, render_todos, restore_from_history, unfinished_summary};
-use super::tools::{ask_cloud_tool_def, check_tool_def, local_tool_defs, tool_label};
+use super::tools::{
+    ask_cloud_tool_def, check_tool_def, command_tool_def, local_tool_defs, tool_label,
+};
 use super::{ACCOUNT_REQUEST, HarnessOutcome, NUDGE, TaskInput};
 use crate::verify::{VerifyResult, run_verify_cancellable};
 
@@ -66,7 +70,16 @@ pub async fn run_task(
             };
         }
     };
+    // Detection happens once the task really starts, and only while a snapshot still fits.
+    let commands = if !matches!(input.commands, CommandsConfig::Enabled(false))
+        && snapshot::within_limit(sb.root(), MAX_SNAPSHOT_BYTES)
+    {
+        commands::resolve(sb.root(), &input.commands)
+    } else {
+        Vec::new()
+    };
     let mut run = Run {
+        commands,
         sb,
         rec,
         codegraph,
@@ -203,6 +216,8 @@ pub async fn run_task(
 }
 
 pub(super) struct Run {
+    /// The named commands of the project, resolved when the run started; empty = none.
+    commands: Vec<NamedCommand>,
     store: TaskStore,
     pub(super) sb: Sandbox,
     pub(super) rec: TaskRecorder,
@@ -321,6 +336,9 @@ impl Run {
         if input.check.is_some() {
             tools.push(check_tool_def());
         }
+        if !self.commands.is_empty() {
+            tools.push(command_tool_def(&commands::listing(&self.commands)));
+        }
         if self.codegraph.is_some() {
             tools.extend(codegraph::tool_defs());
         }
@@ -342,6 +360,7 @@ impl Run {
                     input.check.is_some(),
                     !input.deps.is_empty(),
                     input.web.is_some(),
+                    !self.commands.is_empty(),
                 )),
                 ChatMessage::user(task_message(&input.task, &input.files)),
             ],
@@ -427,13 +446,22 @@ impl Run {
             let mut repeats = None;
             // The call that reached the stop count, if one did.
             let mut stuck = None;
-            // `run_check` and then `finish` run after the other calls of the same batch, so
-            // the check and the verify command see their edits.
-            let ordered = calls
-                .iter()
-                .filter(|c| !matches!(c.function.name.as_str(), "run_check" | "finish"))
-                .chain(calls.iter().filter(|c| c.function.name == "run_check"))
-                .chain(calls.iter().filter(|c| c.function.name == "finish"));
+            // `run_check` and `run_command` (in call order) and then `finish` run after the
+            // other calls of the same batch, so the checks and the verify command see their
+            // edits.
+            let ordered =
+                calls
+                    .iter()
+                    .filter(|c| {
+                        !matches!(
+                            c.function.name.as_str(),
+                            "run_check" | "run_command" | "finish"
+                        )
+                    })
+                    .chain(calls.iter().filter(|c| {
+                        matches!(c.function.name.as_str(), "run_check" | "run_command")
+                    }))
+                    .chain(calls.iter().filter(|c| c.function.name == "finish"));
             for call in ordered {
                 if finished.is_some() {
                     // A second `finish` in the same batch: answer it, so the saved
@@ -481,6 +509,27 @@ impl Run {
                         Some(text) => text,
                         None => return TaskStatus::Cancelled,
                     }
+                } else if call.function.name == "run_command" {
+                    let name = serde_json::from_str::<serde_json::Value>(&call.function.arguments)
+                        .ok()
+                        .and_then(|v| v.get("name").and_then(|n| n.as_str()).map(String::from))
+                        .unwrap_or_default();
+                    let label = if name.is_empty() {
+                        "run_command".to_string()
+                    } else {
+                        format!("run_command {name}")
+                    };
+                    self.progress.update(|p| {
+                        p.phase = Phase::Tool(label.clone());
+                        p.last_tool = Some(label);
+                    });
+                    match self
+                        .run_command(input, limits, started, cancel, &call.function.arguments)
+                        .await
+                    {
+                        Some(text) => text,
+                        None => return TaskStatus::Cancelled,
+                    }
                 } else if matches!(call.function.name.as_str(), "web_search" | "web_fetch") {
                     let name = &call.function.name;
                     self.progress.update(|p| {
@@ -518,7 +567,8 @@ impl Run {
                     let args = one_line(&args);
                     stuck = Some(format!("{} {args}", call.function.name));
                 }
-                // A successful file edit changes the code since the last verify.
+                // A successful file edit changes the code since the last verify (a command
+                // that changed files is noted where its snapshot is settled).
                 if matches!(
                     call.function.name.as_str(),
                     "edit_file" | "create_file" | "delete_file" | "move_file"
@@ -835,17 +885,175 @@ the assumption in finish's summary"
                 limits.max_check_calls
             ));
         }
+        let cwd = self.sb.root().to_path_buf();
+        let snapshot = Snapshot::take(&self.sb, MAX_SNAPSHOT_BYTES);
+        let (result, changes) = self
+            .snapshot_run(cmd, cwd, snapshot, limits, started, cancel, input)
+            .await?;
+        self.stats.last_check_passed = Some(result.passed);
+        Some(command_result_text(
+            "check",
+            &result,
+            changes.as_ref(),
+            "check",
+            "narrow what you changed, or call finish",
+        ))
+    }
+
+    /// One `run_command` call: find the command, check its scripts and the call limit, then
+    /// run it. A refused call (`Error: …`) does not count towards the limit. None when
+    /// cancelled meanwhile; the changes it made are settled before that.
+    async fn run_command(
+        &mut self,
+        input: &TaskInput,
+        limits: &Limits,
+        started: Instant,
+        cancel: &CancellationToken,
+        raw_args: &str,
+    ) -> Option<String> {
+        let refused = |e: String| Some(truncate_output(format!("Error: {e}")));
+        let args = match serde_json::from_str::<serde_json::Value>(raw_args) {
+            Ok(v @ serde_json::Value::Object(_)) => v,
+            Ok(_) => return refused("arguments must be a JSON object".into()),
+            Err(e) => return refused(format!("arguments are not valid JSON ({e})")),
+        };
+        let Some(name) = arg_str(&args, "name") else {
+            return refused("missing required string argument 'name'".into());
+        };
+        let dir = arg_str(&args, "dir").unwrap_or_else(|| ".".to_string());
+        let filter = arg_str(&args, "filter");
+        if self.commands.is_empty() {
+            return refused(format!(
+                "no command {name} in {dir}; no named commands were detected for this project"
+            ));
+        }
+        let cmd = match commands::find(&self.commands, &dir, &name) {
+            Ok(c) => c.clone(),
+            Err(e) => return refused(e),
+        };
+        let line = match commands::command_line(&cmd, filter.as_deref()) {
+            Ok(line) => line,
+            Err(e) => return refused(e),
+        };
+        // A `package.json` script the task changed since the detection: refused.
+        if let Some(detect) = &cmd.package_script
+            && let Some(err) = self.script_changed(&cmd, detect)
+        {
+            return refused(err);
+        }
+        // The label of the result: `backend: lint`, or `test foo` with a filter.
+        let mut label = match cmd.dir.as_str() {
+            "." => cmd.name.clone(),
+            dir => format!("{dir}: {}", cmd.name),
+        };
+        if let Some(f) = &filter {
+            label = format!("{label} {f}");
+        }
+        // The count only grows when a command really runs; a refused call does not count.
+        if self.stats.commands.len() >= limits.max_command_calls as usize {
+            return refused(format!(
+                "command limit reached ({}); fix what you know and call finish",
+                limits.max_command_calls
+            ));
+        }
+        let cwd = if cmd.dir == "." {
+            self.sb.root().to_path_buf()
+        } else {
+            self.sb.root().join(&cmd.dir)
+        };
+        // Without a snapshot its changes could not be undone, so nothing runs.
+        let Some(snapshot) = Snapshot::take(&self.sb, MAX_SNAPSHOT_BYTES) else {
+            return refused(
+                "the project's files are now over 100 MB, so run_command cannot track what \
+a command changes; finish without it"
+                    .into(),
+            );
+        };
+        let (result, changes) = self
+            .snapshot_run(&line, cwd, Some(snapshot), limits, started, cancel, input)
+            .await?;
+        let passed = result.passed;
+        self.stats.commands.push(format!(
+            "{label} ({})",
+            if passed {
+                "passed"
+            } else if result.timed_out {
+                "timed out"
+            } else {
+                "failed"
+            }
+        ));
+        Some(command_result_text(
+            &label,
+            &result,
+            changes.as_ref(),
+            "command",
+            "narrow it with filter, or call finish",
+        ))
+    }
+
+    /// Run `cmd` in `cwd` and settle the snapshot taken just before; None when cancelled meanwhile.
+    /// The settle always happens, cancelled or timed out, before the cancellation is looked at.
+    /// The changes are None when no snapshot was taken (the project is over the limit).
+    #[allow(clippy::too_many_arguments)] // each is a distinct input of one command run
+    async fn snapshot_run(
+        &mut self,
+        cmd: &str,
+        cwd: PathBuf,
+        snapshot: Option<Snapshot>,
+        limits: &Limits,
+        started: Instant,
+        cancel: &CancellationToken,
+        input: &TaskInput,
+    ) -> Option<(VerifyResult, Option<CommandChanges>)> {
         let remaining = Duration::from_secs(input.timeout_secs)
             .saturating_sub(started.elapsed())
             .max(Duration::from_secs(10));
         let timeout = remaining.min(Duration::from_secs(limits.check_timeout_secs));
-        let result =
-            run_verify_cancellable(cmd, self.sb.root(), timeout, cancel, &input.verify_env).await;
+        let result = run_verify_cancellable(cmd, &cwd, timeout, cancel, &input.verify_env).await;
+        let changes = snapshot.map(|s| s.settle(&self.sb, &self.rec));
+        if changes.as_ref().is_some_and(|c| !c.changed.is_empty()) {
+            self.unchanged_since_failure = false;
+        }
         if cancel.is_cancelled() {
             return None;
         }
-        self.stats.last_check_passed = Some(result.passed);
-        Some(check_result_text(&result))
+        Some((result, changes))
+    }
+
+    /// Why the `package.json` scripts behind `cmd` are not the ones it was detected with,
+    /// or None when they still are. The baseline is the content the recorder kept when the
+    /// task first changed the file, else the content at detection time.
+    fn script_changed(&self, cmd: &NamedCommand, detect: &[Option<String>; 3]) -> Option<String> {
+        let rel = if cmd.dir == "." {
+            "package.json".to_string()
+        } else {
+            format!("{}/package.json", cmd.dir)
+        };
+        let abs = self.sb.root().join(&rel);
+        // The recorder's original content when the task already changed the file (a file
+        // the task created has no scripts to trust), else the detected ones.
+        let baseline = self
+            .rec
+            .touched()
+            .into_iter()
+            .find(|(p, _, _)| p == &abs)
+            .map(|(_, _, original)| {
+                original.map_or_else(Default::default, |b| {
+                    commands::script_of(&String::from_utf8_lossy(&b), &cmd.name)
+                })
+            })
+            .unwrap_or_else(|| detect.clone());
+        // Unreadable or gone: the package manager might take a file further up instead.
+        let now = std::fs::read_to_string(&abs).ok();
+        if now.is_some_and(|now| baseline == commands::script_of(&now, &cmd.name)) {
+            return None;
+        }
+        Some(format!(
+            "the {} scripts of {rel} changed during this task, so run_command refuses them: \
+revert the change, or edit the files instead",
+            cmd.name
+        ))
     }
 
     /// Run the verify command once and record it; None when cancelled meanwhile.
@@ -900,18 +1108,70 @@ enum FinishOutcome {
     Retry(String),
 }
 
-/// What the model sees after `run_check`.
-fn check_result_text(r: &VerifyResult) -> String {
-    let text = if r.passed {
-        "check passed".to_string()
+/// A string argument of a tool call; `null` and non-strings are absent.
+fn arg_str(args: &serde_json::Value, key: &str) -> Option<String> {
+    args.get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+}
+
+/// What the model sees after `run_check` or one named command ran: the outcome line and,
+/// when the command touched files, one line per kind of change (at most 20 paths each).
+/// `name` is `check` or, for a command, its label; `changed_word` is `command` or `check`.
+fn command_result_text(
+    name: &str,
+    r: &VerifyResult,
+    changes: Option<&CommandChanges>,
+    changed_word: &str,
+    timeout_advice: &str,
+) -> String {
+    let mut text = if r.passed {
+        format!("{name} passed")
     } else if r.timed_out {
-        "check timed out; narrow what you changed, or call finish".to_string()
+        format!("{name} timed out; {timeout_advice}")
     } else {
         let why = match r.exit_code {
             Some(code) => format!("exit {code}"),
             None => "no exit code".to_string(),
         };
-        format!("check failed ({why}):\n{}", r.detail)
+        format!("{name} failed ({why}):\n{}", r.detail)
     };
+    let Some(c) = changes else {
+        return truncate_output(text);
+    };
+    let list = |paths: &[String]| {
+        let mut paths = paths.iter().map(|p| format!("`{p}`")).collect::<Vec<_>>();
+        if let Some(more) = paths.len().checked_sub(20).filter(|n| *n > 0) {
+            paths.truncate(20);
+            paths.push(format!("… and {more} more"));
+        }
+        paths.join(", ")
+    };
+    if !c.changed.is_empty() {
+        text.push_str(&format!(
+            "\nfiles changed by this {changed_word}: {}",
+            list(&c.changed)
+        ));
+    }
+    if !c.restored.is_empty() {
+        text.push_str(&format!(
+            "\nprotected files restored: {}",
+            list(&c.restored)
+        ));
+    }
+    if !c.unrecorded.is_empty() {
+        text.push_str(&format!(
+            "\nnot recorded (ignore rules changed; revert_task will leave them): {}",
+            list(&c.unrecorded)
+        ));
+    }
+    if !c.failed.is_empty() {
+        text.push_str(&format!(
+            "\ncould not restore or record: {}",
+            list(&c.failed)
+        ));
+    }
     truncate_output(text)
 }
