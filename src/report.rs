@@ -9,6 +9,10 @@ use crate::verify::VerifyResult;
 
 /// Diffs are attached only when all of them together fit in this many lines.
 pub const MAX_INLINE_DIFF_LINES: usize = 40;
+/// Binary or larger content gets no diff; the report only says which file it was.
+pub const MAX_DIFF_BYTES: usize = 1024 * 1024;
+/// The `changed:` line lists at most this many files.
+pub const MAX_CHANGED_LISTED: usize = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangeKind {
@@ -25,6 +29,8 @@ pub struct FileChange {
     pub removed: usize,
     /// Unified diff with 3 lines of context.
     pub diff: String,
+    /// Binary or over [`MAX_DIFF_BYTES`]: no diff, `added` and `removed` are 0.
+    pub binary: bool,
 }
 
 /// Why the verify line reads the way it does when the task stopped at a limit.
@@ -93,6 +99,8 @@ pub struct RunStats {
     pub check_calls: u32,
     /// Whether the last `run_check` that ran passed; None when none ran.
     pub last_check_passed: Option<bool>,
+    /// Every named command that ran, in order, e.g. "test foo (failed)", "backend: lint (passed)".
+    pub commands: Vec<String>,
     /// The question the task paused on; set when the task ends NeedsInput.
     pub question: Option<String>,
     /// Every web request of this run, in order.
@@ -140,9 +148,8 @@ pub fn compute_changes(
     for (abs, existed, original) in touched {
         let before = String::from_utf8_lossy(original.as_deref().unwrap_or_default()).into_owned();
         let exists_now = abs.symlink_metadata().is_ok();
-        let after = std::fs::read(abs)
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-            .unwrap_or_default();
+        let after_bytes = std::fs::read(abs).unwrap_or_default();
+        let after = String::from_utf8_lossy(&after_bytes).into_owned();
         let kind = match (*existed, exists_now) {
             (true, false) => ChangeKind::Deleted,
             (false, true) => ChangeKind::Created,
@@ -152,6 +159,24 @@ pub fn compute_changes(
             (true, true) => ChangeKind::Modified,
         };
         let rel = sb.relative(abs);
+        // Binary or large content (before or after) gets no diff: it would only bloat
+        // the report and could carry control characters into it.
+        let binary = original
+            .as_deref()
+            .is_some_and(|b| b.len() > MAX_DIFF_BYTES || crate::tools::looks_binary(b))
+            || after_bytes.len() > MAX_DIFF_BYTES
+            || crate::tools::looks_binary(&after_bytes);
+        if binary {
+            out.push(FileChange {
+                rel,
+                kind,
+                added: 0,
+                removed: 0,
+                diff: String::new(),
+                binary: true,
+            });
+            continue;
+        }
         let diff = TextDiff::from_lines(&before, &after);
         let (mut added, mut removed) = (0, 0);
         for change in diff.iter_all_changes() {
@@ -180,6 +205,7 @@ pub fn compute_changes(
             added,
             removed,
             diff: unified,
+            binary: false,
         });
     }
     out
@@ -355,13 +381,27 @@ pub fn render(
     if changes.is_empty() {
         lines.push("changed: (none)".into());
     } else {
-        let list: Vec<String> = changes
+        // One command may change a great many files; the line lists at most 50 of them.
+        let (shown, rest) = changes.split_at(MAX_CHANGED_LISTED.min(changes.len()));
+        let list: Vec<String> = shown
             .iter()
-            .map(|c| match c.kind {
-                ChangeKind::Modified => format!("{} (+{} -{})", c.rel, c.added, c.removed),
-                ChangeKind::Created => format!("{} (new, +{})", c.rel, c.added),
-                ChangeKind::Deleted => format!("{} (deleted, -{})", c.rel, c.removed),
+            .map(|c| {
+                let state = if c.binary {
+                    match c.kind {
+                        ChangeKind::Modified => "binary".to_string(),
+                        ChangeKind::Created => "new, binary".to_string(),
+                        ChangeKind::Deleted => "deleted, binary".to_string(),
+                    }
+                } else {
+                    match c.kind {
+                        ChangeKind::Modified => format!("+{} -{}", c.added, c.removed),
+                        ChangeKind::Created => format!("new, +{}", c.added),
+                        ChangeKind::Deleted => format!("deleted, -{}", c.removed),
+                    }
+                };
+                format!("{} ({})", c.rel, state)
             })
+            .chain((!rest.is_empty()).then(|| format!("… and {} more", rest.len())))
             .collect();
         lines.push(format!("changed: {}", list.join(", ")));
     }
@@ -399,6 +439,10 @@ pub fn render(
             None => "not run",
         };
         lines.push(format!("checks: {} (last: {last})", stats.check_calls));
+    }
+    if !stats.commands.is_empty() {
+        let list: Vec<String> = stats.commands.iter().map(|c| one_line(c)).collect();
+        lines.push(format!("commands: {}", list.join(", ")));
     }
     if let Some(r) = &stats.screens {
         screens_line(r, &mut lines);
@@ -455,7 +499,9 @@ pub fn render(
         lines.push(format!("note: {}", note.trim()));
     }
     let diff_lines: usize = changes.iter().map(|c| c.diff.lines().count()).sum();
-    if !changes.is_empty() && diff_lines <= MAX_INLINE_DIFF_LINES {
+    // A binary change has no diff; a report of only binary files shows no diff section.
+    let has_diff = changes.iter().any(|c| !c.diff.is_empty());
+    if has_diff && diff_lines <= MAX_INLINE_DIFF_LINES {
         lines.push("diff:".into());
         for c in changes {
             lines.push(c.diff.trim_end().to_string());
@@ -493,6 +539,7 @@ mod tests {
             added: diff_lines,
             removed: 0,
             diff: (0..diff_lines).map(|i| format!("+l{i}\n")).collect(),
+            binary: false,
         }
     }
 
@@ -657,6 +704,7 @@ b
             added,
             removed,
             diff: String::new(),
+            binary: false,
         };
         let changes = [
             mk("n.rs", ChangeKind::Created, 40, 0),
@@ -676,6 +724,89 @@ b
             out.contains("changed: n.rs (new, +40), d.rs (deleted, -30), m.rs (+3 -1)"),
             "{out}"
         );
+    }
+
+    /// `go build` and the like leave binaries behind: the report lists them without a
+    /// diff and does not get stuck.
+    #[test]
+    fn binary_files_are_listed_without_a_diff() {
+        let (d, sb) = project();
+        let bin = d.path().join("bin/app.exe");
+        std::fs::create_dir(bin.parent().unwrap()).unwrap();
+        std::fs::write(&bin, b"MZ\x00\x01\x02\x03").unwrap();
+        let abs = sb.resolve("bin/app.exe").unwrap();
+        let changes = compute_changes(&sb, &[(abs, false, None)]);
+        assert_eq!(changes.len(), 1);
+        assert!(changes[0].binary);
+        assert_eq!(changes[0].kind, ChangeKind::Created);
+        assert_eq!((changes[0].added, changes[0].removed), (0, 0));
+        assert_eq!(changes[0].diff, "");
+
+        let out = render(
+            "t1",
+            TaskStatus::Success,
+            &changes,
+            None,
+            None,
+            &stats(),
+            "",
+        );
+        assert!(out.contains("changed: bin/app.exe (new, binary)"), "{out}");
+        assert!(!out.contains("\ndiff:"), "{out}");
+
+        // Unchanged content is still left out.
+        std::fs::write(d.path().join("src/a.txt"), "hello\n").unwrap();
+        let abs = sb.resolve("src/a.txt").unwrap();
+        let changes = compute_changes(&sb, &[(abs, true, Some(b"hello\n".to_vec()))]);
+        assert!(changes.is_empty());
+    }
+
+    /// One command may change a great many files; the `changed:` line lists at most 50.
+    #[test]
+    fn changed_line_is_capped_at_fifty() {
+        let changes: Vec<FileChange> = (0..60)
+            .map(|i| FileChange {
+                rel: format!("f{i:02}.rs"),
+                kind: ChangeKind::Modified,
+                added: 1,
+                removed: 0,
+                diff: String::new(),
+                binary: false,
+            })
+            .collect();
+        let out = render(
+            "t1",
+            TaskStatus::Success,
+            &changes,
+            None,
+            None,
+            &stats(),
+            "",
+        );
+        let line = out
+            .lines()
+            .find(|l| l.starts_with("changed:"))
+            .unwrap_or_else(|| panic!("{out}"));
+        assert!(line.contains("f49.rs (+1 -0)"), "{line}");
+        assert!(!line.contains("f50.rs"), "{line}");
+        assert!(line.ends_with("… and 10 more"), "{line}");
+
+        // Exactly 50: no suffix.
+        let out = render(
+            "t1",
+            TaskStatus::Success,
+            &changes[..50],
+            None,
+            None,
+            &stats(),
+            "",
+        );
+        let line = out
+            .lines()
+            .find(|l| l.starts_with("changed:"))
+            .unwrap_or_else(|| panic!("{out}"));
+        assert!(line.ends_with("f49.rs (+1 -0)"), "{line}");
+        assert!(!line.contains("more"), "{line}");
     }
 
     #[test]

@@ -17,6 +17,7 @@ mod guard;
 mod history;
 mod limits;
 mod run_check;
+mod run_command;
 mod screens;
 mod todo;
 mod web;
@@ -50,6 +51,7 @@ fn input(e: &Env, verify: Option<&str>) -> TaskInput {
         verify: verify.map(String::from),
         verify_env: Vec::new(),
         check: None,
+        commands: Default::default(),
         deps: Default::default(),
         reasoning_effort: None,
         thinking_budget: None,
@@ -101,6 +103,7 @@ fn limits() -> Limits {
         max_tool_calls: 40,
         max_verify_attempts: 3,
         max_check_calls: 6,
+        max_command_calls: 12,
         max_questions: 1,
         max_web_searches: 5,
         max_web_fetches: 5,

@@ -78,6 +78,41 @@ impl TaskRecorder {
         inner.save_manifest()
     }
 
+    /// After a command has already changed the file, register it with the content left
+    /// from before the command; a file already in the manifest keeps its first original.
+    /// `original` is None when the file did not exist (or its content could not be read)
+    /// before the command.
+    pub fn record_original(&self, abs: &Path, original: Option<&[u8]>) -> io::Result<()> {
+        let mut inner = self.inner.lock().expect("recorder lock");
+        if inner.manifest.entries.iter().any(|e| e.abs == abs) {
+            return Ok(());
+        }
+        let (existed, snapshot) = match original {
+            Some(bytes) => {
+                let name = inner.manifest.entries.len().to_string();
+                std::fs::write(inner.task_dir.join("snapshots").join(&name), bytes)?;
+                (true, Some(name))
+            }
+            None => (false, None),
+        };
+        let rel = abs
+            .strip_prefix(&inner.root)
+            .unwrap_or(abs)
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        inner.manifest.entries.push(ManifestEntry {
+            rel,
+            abs: abs.to_path_buf(),
+            existed,
+            snapshot,
+            final_hash: None,
+            outside_edit: false,
+        });
+        inner.save_manifest()
+    }
+
     pub fn finalize(&self) -> io::Result<()> {
         let mut inner = self.inner.lock().expect("recorder lock");
         for e in inner.manifest.entries.iter_mut() {

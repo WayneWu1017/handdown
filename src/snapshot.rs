@@ -1,0 +1,701 @@
+//! The bytes of every file a named command (or `run_check`) may change, taken before the
+//! command runs and settled afterwards: what changed goes to the task's recorder so
+//! `revert_task` can undo it, and what happened to a protected file is put back.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::sandbox::Sandbox;
+use crate::store::TaskRecorder;
+
+/// The most bytes of non-ignored files a snapshot holds.
+pub const MAX_SNAPSHOT_BYTES: u64 = 100 * 1024 * 1024;
+
+/// The agent directories a nested checkout (`.claude/worktrees/<w>/.git`) lives in.
+const AGENT_DIRS: [&str; 3] = [".claude", ".codex", ".agents"];
+
+/// One file the snapshot knows about. `original` is None when the file existed but its
+/// content could not be read at snapshot time; such a file is never recorded, rewritten
+/// or deleted.
+#[derive(Debug)]
+struct Entry {
+    /// The path as shown to the model, `/`-separated.
+    rel: String,
+    abs: PathBuf,
+    protected: bool,
+    original: Option<Vec<u8>>,
+}
+
+/// The files of the project as they were before a command ran.
+#[derive(Debug)]
+pub struct Snapshot {
+    /// Every snapshotted file, sorted by path.
+    entries: Vec<Entry>,
+    /// Every directory the ignore rules let the walk into ("" is the root).
+    dirs: BTreeSet<String>,
+    /// The bytes of every `.gitignore` in those directories, ignored ones included.
+    rules: BTreeMap<String, Option<Vec<u8>>>,
+    /// The bytes of `<root>/.git/info/exclude`, if it could be read.
+    exclude: Option<Vec<u8>>,
+    /// False when some directory could not be listed: a file may then only look new.
+    complete: bool,
+}
+
+/// What a command did to the files it was allowed to touch.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CommandChanges {
+    /// Changed, created or deleted, recorded in the task's recorder (sorted).
+    pub changed: Vec<String>,
+    /// Protected files, put back (sorted).
+    pub restored: Vec<String>,
+    /// New files left alone because an ignore rule changed (sorted).
+    pub unrecorded: Vec<String>,
+    /// Recording or restoring failed (sorted).
+    pub failed: Vec<String>,
+}
+
+/// One file seen by [`list`].
+#[derive(Debug)]
+struct Found {
+    abs: PathBuf,
+    protected: bool,
+    len: u64,
+}
+
+/// One look at the project.
+#[derive(Debug, Default)]
+struct Listing {
+    /// Every file that is not ignored, plus every protected file in a directory of `dirs`.
+    files: BTreeMap<String, Found>,
+    /// The directories the ignore rules let the walk into ("" is the root).
+    dirs: BTreeSet<String>,
+    /// Every `.gitignore` in those directories.
+    rules: BTreeMap<String, PathBuf>,
+    complete: bool,
+}
+
+impl Listing {
+    /// The bytes the snapshot would hold; protected files do not count.
+    fn size(&self) -> u64 {
+        self.files
+            .values()
+            .filter(|f| !f.protected)
+            .map(|f| f.len)
+            .sum()
+    }
+
+    fn add(&mut self, sb: &Sandbox, rel: String, abs: PathBuf, len: u64) {
+        let protected = sb.check_writable(&rel, &abs).is_err();
+        self.files.insert(
+            rel,
+            Found {
+                abs,
+                protected,
+                len,
+            },
+        );
+    }
+
+    /// Every file under a protected folder.
+    fn add_tree(&mut self, sb: &Sandbox, dir: &Path) {
+        let Ok(items) = std::fs::read_dir(dir) else {
+            self.complete = false;
+            return;
+        };
+        for item in items.flatten() {
+            let path = item.path();
+            let Ok(kind) = item.file_type() else { continue };
+            if skipped(sb.root(), &path, kind.is_dir()) {
+                continue;
+            }
+            if kind.is_dir() {
+                self.add_tree(sb, &path);
+            } else if kind.is_file()
+                && let Some(rel) = relative_to(sb.root(), &path)
+            {
+                let len = item.metadata().map(|m| m.len()).unwrap_or(0);
+                self.add(sb, rel, path, len);
+            }
+        }
+    }
+}
+
+/// The non-ignored files (git's ignore rules only, symlinks not followed), then what those
+/// rules skip but still matters: protected files and `.gitignore` files in the directories
+/// the walk visited. The inside of an ignored directory is never looked at.
+fn list(sb: &Sandbox) -> Listing {
+    let root = sb.root().to_path_buf();
+    let mut out = Listing {
+        complete: true,
+        ..Listing::default()
+    };
+    out.dirs.insert(String::new());
+    let walk_root = root.clone();
+    let walk = ignore::WalkBuilder::new(&root)
+        .hidden(false)
+        .parents(false)
+        .ignore(false)
+        .git_global(false)
+        .filter_entry(move |e| {
+            e.depth() == 0
+                || !skipped(
+                    &walk_root,
+                    e.path(),
+                    e.file_type().is_some_and(|t| t.is_dir()),
+                )
+        })
+        .build();
+    for entry in walk {
+        let Ok(entry) = entry else {
+            out.complete = false;
+            continue;
+        };
+        let Some(kind) = entry.file_type() else {
+            continue;
+        };
+        let Some(rel) = relative_to(&root, entry.path()) else {
+            continue;
+        };
+        if kind.is_dir() {
+            out.dirs.insert(rel);
+        } else if kind.is_file() {
+            // Without metadata the size is unknown: assume it fits and read it.
+            let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            out.add(sb, rel, entry.into_path(), len);
+        }
+    }
+    for dir in out.dirs.clone() {
+        let Ok(items) = std::fs::read_dir(root.join(&dir)) else {
+            out.complete = false;
+            continue;
+        };
+        for item in items.flatten() {
+            let path = item.path();
+            let Ok(kind) = item.file_type() else { continue };
+            let Some(rel) = relative_to(&root, &path) else {
+                continue;
+            };
+            if skipped(&root, &path, kind.is_dir()) {
+                continue;
+            }
+            if kind.is_file() && is_ignore_file(&rel) {
+                out.rules.insert(rel.clone(), path.clone());
+            }
+            if sb.check_writable(&rel, &path).is_ok() {
+                continue;
+            }
+            if kind.is_dir() {
+                out.add_tree(sb, &path);
+            } else if kind.is_file() {
+                let len = item.metadata().map(|m| m.len()).unwrap_or(0);
+                out.add(sb, rel, path, len);
+            }
+        }
+    }
+    out
+}
+
+/// Never looked at: `.git`, the root's `.llm-bridge`, and a nested checkout under an agent
+/// directory (another checkout's files).
+fn skipped(root: &Path, path: &Path, is_dir: bool) -> bool {
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    if name == ".git" {
+        return true;
+    }
+    let Some(rel) = relative_to(root, path) else {
+        return false;
+    };
+    if rel.eq_ignore_ascii_case(crate::sandbox::BRIDGE_DIR) {
+        return true;
+    }
+    is_dir
+        && rel
+            .split('/')
+            .any(|part| AGENT_DIRS.iter().any(|d| part.eq_ignore_ascii_case(d)))
+        && path.join(".git").symlink_metadata().is_ok()
+}
+
+/// How a path is compared with another: Windows and macOS ignore case.
+fn key(rel: &str) -> String {
+    if cfg!(windows) || cfg!(target_os = "macos") {
+        rel.to_lowercase()
+    } else {
+        rel.to_string()
+    }
+}
+
+/// Whether the files the snapshot would hold fit in `max_bytes`; protected files (which
+/// the snapshot also holds) do not count. False when `root` is not a project.
+pub fn within_limit(root: &Path, max_bytes: u64) -> bool {
+    Sandbox::new(root).is_ok_and(|sb| list(&sb).size() <= max_bytes)
+}
+
+impl Snapshot {
+    /// The bytes of every non-ignored file before a command runs, plus every protected
+    /// file (not counted towards `max_bytes`); None when the files to read are over
+    /// `max_bytes`, in which case nothing is read.
+    pub fn take(sb: &Sandbox, max_bytes: u64) -> Option<Snapshot> {
+        let listing = list(sb);
+        if listing.size() > max_bytes {
+            return None;
+        }
+        let entries = listing
+            .files
+            .into_iter()
+            .map(|(rel, f)| Entry {
+                rel,
+                // Exists but unreadable: content unknown, never touched afterwards.
+                original: std::fs::read(&f.abs).ok(),
+                abs: f.abs,
+                protected: f.protected,
+            })
+            .collect();
+        let rules = listing
+            .rules
+            .into_iter()
+            .map(|(rel, path)| (rel, std::fs::read(path).ok()))
+            .collect();
+        Some(Snapshot {
+            entries,
+            dirs: listing.dirs,
+            rules,
+            exclude: read_exclude(sb.root()),
+            complete: listing.complete,
+        })
+    }
+
+    /// What the command did: record every changed file in `rec`, put every protected
+    /// file back, and say what could not be done.
+    pub fn settle(self, sb: &Sandbox, rec: &TaskRecorder) -> CommandChanges {
+        let mut out = CommandChanges::default();
+        let after = list(sb);
+        // Looked at before anything is restored. When a new file may only look new (an
+        // ignore rule changed, or a directory could not be listed), none is recorded or
+        // deleted: it may have been there all along.
+        let unsure = !self.complete || !after.complete || self.ignore_rules_changed(sb, &after);
+        // Modified and deleted: read every snapshotted path directly; a command may have
+        // made one ignored. A file whose content is unknown is left alone.
+        for e in &self.entries {
+            let Some(original) = e.original.as_deref() else {
+                continue;
+            };
+            let now = match std::fs::read(&e.abs) {
+                Ok(bytes) => Some(bytes),
+                Err(err) if err.kind() == io::ErrorKind::NotFound => None,
+                // Unreadable now: nothing can be said about it.
+                Err(_) => {
+                    if e.protected {
+                        out.failed.push(e.rel.clone());
+                    }
+                    continue;
+                }
+            };
+            if now.as_deref() == Some(original) {
+                continue;
+            }
+            // Protected files are never recorded, always put back.
+            let (done, list) = if e.protected {
+                (restore(&e.abs, original), &mut out.restored)
+            } else {
+                (
+                    rec.record_original(&e.abs, Some(original)),
+                    &mut out.changed,
+                )
+            };
+            match done {
+                Ok(()) => list.push(e.rel.clone()),
+                Err(_) => out.failed.push(e.rel.clone()),
+            }
+        }
+        let known: HashSet<String> = self.entries.iter().map(|e| key(&e.rel)).collect();
+        for (rel, f) in after.files {
+            if known.contains(&key(&rel)) {
+                continue;
+            }
+            let (done, list) = if unsure {
+                (Ok(()), &mut out.unrecorded)
+            } else if f.protected {
+                (std::fs::remove_file(&f.abs), &mut out.restored)
+            } else {
+                (rec.record_original(&f.abs, None), &mut out.changed)
+            };
+            match done {
+                Ok(()) => list.push(rel),
+                Err(_) => out.failed.push(rel),
+            }
+        }
+        for list in [
+            &mut out.changed,
+            &mut out.restored,
+            &mut out.unrecorded,
+            &mut out.failed,
+        ] {
+            list.sort();
+            list.dedup();
+        }
+        out
+    }
+
+    /// Whether what is ignored may differ now: `.git/info/exclude` or a `.gitignore`
+    /// changed or went away, or a new one appeared in a directory that was already there.
+    /// (A new directory that ignores itself, like `.pytest_cache`, hides nothing old.)
+    fn ignore_rules_changed(&self, sb: &Sandbox, after: &Listing) -> bool {
+        self.exclude != read_exclude(sb.root())
+            || self
+                .rules
+                .iter()
+                .any(|(rel, before)| *before != std::fs::read(sb.root().join(rel)).ok())
+            || after.rules.keys().any(|rel| {
+                let parent = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
+                !self.rules.contains_key(rel) && self.dirs.contains(parent)
+            })
+    }
+}
+
+/// `abs` as a `/`-separated path relative to `root`, or None for `root` itself.
+fn relative_to(root: &Path, abs: &Path) -> Option<String> {
+    let rel = abs.strip_prefix(root).ok()?;
+    let out = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/");
+    (!out.is_empty()).then_some(out)
+}
+
+/// A `.gitignore` at any depth.
+fn is_ignore_file(rel: &str) -> bool {
+    Path::new(rel)
+        .file_name()
+        .is_some_and(|n| n.eq_ignore_ascii_case(".gitignore"))
+}
+
+/// The bytes of `<root>/.git/info/exclude`, if it could be read.
+fn read_exclude(root: &Path) -> Option<Vec<u8>> {
+    std::fs::read(root.join(".git").join("info").join("exclude")).ok()
+}
+
+/// Put `original` back at `abs`: delete first (a write would go through a symlink),
+/// then write.
+fn restore(abs: &Path, original: &[u8]) -> io::Result<()> {
+    if abs.symlink_metadata().is_ok() {
+        std::fs::remove_file(abs)?;
+    }
+    if let Some(parent) = abs.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(abs, original)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::TaskStore;
+
+    /// A git project, its sandbox, a task store that finds the project's task folder,
+    /// and the task's recorder. The data dir must stay alive as long as the store.
+    fn env() -> (
+        tempfile::TempDir,
+        tempfile::TempDir,
+        Sandbox,
+        TaskStore,
+        TaskRecorder,
+    ) {
+        let d = crate::testing::git_project();
+        let sb = Sandbox::new(d.path()).unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let store = TaskStore::new(data.path())
+            .unwrap()
+            .with_search_from(sb.root());
+        let rec = store.recorder("t1", sb.root()).unwrap();
+        (d, data, sb, store, rec)
+    }
+
+    /// `take` → write `changes` with `std::fs` (as a command would) → `settle`.
+    fn run(sb: &Sandbox, rec: &TaskRecorder, changes: impl FnOnce(&Path)) -> CommandChanges {
+        let snap = Snapshot::take(sb, MAX_SNAPSHOT_BYTES).expect("under the limit");
+        changes(sb.root());
+        snap.settle(sb, rec)
+    }
+
+    fn read(root: &Path, rel: &str) -> String {
+        std::fs::read_to_string(root.join(rel)).unwrap()
+    }
+
+    #[test]
+    fn modified_created_deleted_are_recorded_and_revert_restores() {
+        let (_d, _data, sb, store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("src/b.txt"), "bye\n").unwrap();
+        std::fs::write(root.join("src/gone.txt"), "gone\n").unwrap();
+
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join("src/a.txt"), "hi\n").unwrap();
+            std::fs::write(root.join("src/new.txt"), "new\n").unwrap();
+            std::fs::remove_file(root.join("src/gone.txt")).unwrap();
+        });
+        assert_eq!(
+            out.changed,
+            vec![
+                "src/a.txt".to_string(),
+                "src/gone.txt".into(),
+                "src/new.txt".into()
+            ],
+            "{out:?}"
+        );
+        assert!(
+            out.restored.is_empty() && out.unrecorded.is_empty() && out.failed.is_empty(),
+            "{out:?}"
+        );
+
+        rec.finalize().unwrap();
+        let r = store.revert("t1", false).unwrap();
+        assert_eq!(
+            r.restored,
+            vec!["src/a.txt".to_string(), "src/gone.txt".to_string()],
+            "{r:?}"
+        );
+        assert_eq!(r.deleted, vec!["src/new.txt".to_string()], "{r:?}");
+        assert_eq!(read(root, "src/a.txt"), "hello\n");
+        assert_eq!(read(root, "src/gone.txt"), "gone\n");
+        assert!(!root.join("src/new.txt").exists());
+    }
+
+    #[test]
+    fn untouched_files_are_not_recorded() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("keep.txt"), "keep\n").unwrap();
+        let out = run(&sb, &rec, |_| {});
+        assert!(out.changed.is_empty(), "{out:?}");
+        assert!(
+            out.restored.is_empty() && out.unrecorded.is_empty() && out.failed.is_empty(),
+            "{out:?}"
+        );
+        assert!(rec.touched().is_empty());
+    }
+
+    #[test]
+    fn ignored_files_are_left_alone() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
+        std::fs::create_dir(root.join("build")).unwrap();
+        std::fs::write(root.join("build/out.txt"), "out\n").unwrap();
+
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join("build/out.txt"), "out changed\n").unwrap();
+            std::fs::write(root.join("build/made.txt"), "made\n").unwrap();
+        });
+        assert!(
+            out.changed.is_empty()
+                && out.restored.is_empty()
+                && out.unrecorded.is_empty()
+                && out.failed.is_empty(),
+            "{out:?}"
+        );
+        assert_eq!(read(root, "build/out.txt"), "out changed\n");
+        assert!(rec.touched().is_empty());
+    }
+
+    #[test]
+    fn a_file_already_recorded_keeps_its_first_original() {
+        let (_d, _data, sb, store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("src/a.txt"), "first\n").unwrap();
+        rec.before_write(&root.join("src/a.txt")).unwrap();
+        std::fs::write(root.join("src/a.txt"), "model edit\n").unwrap();
+
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join("src/a.txt"), "command edit\n").unwrap();
+        });
+        assert_eq!(out.changed, vec!["src/a.txt".to_string()], "{out:?}");
+        rec.finalize().unwrap();
+        store.revert("t1", false).unwrap();
+        assert_eq!(read(root, "src/a.txt"), "first\n");
+    }
+
+    #[test]
+    fn protected_files_are_put_back() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("CLAUDE.md"), "rules\n").unwrap();
+        std::fs::create_dir(root.join(".vscode")).unwrap();
+        std::fs::write(root.join(".vscode/tasks.json"), "{}\n").unwrap();
+        std::fs::create_dir(root.join("sub")).unwrap();
+
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join("CLAUDE.md"), "hacked\n").unwrap();
+            std::fs::remove_file(root.join(".vscode/tasks.json")).unwrap();
+            std::fs::write(root.join("sub/AGENTS.md"), "new\n").unwrap();
+        });
+        assert_eq!(
+            out.restored,
+            vec![
+                ".vscode/tasks.json".to_string(),
+                "CLAUDE.md".into(),
+                "sub/AGENTS.md".into()
+            ],
+            "{out:?}"
+        );
+        assert!(out.changed.is_empty() && out.failed.is_empty(), "{out:?}");
+        assert_eq!(read(root, "CLAUDE.md"), "rules\n");
+        assert_eq!(read(root, ".vscode/tasks.json"), "{}\n");
+        assert!(!root.join("sub/AGENTS.md").exists());
+        assert!(
+            rec.touched().is_empty(),
+            "protected files are never recorded"
+        );
+    }
+
+    #[test]
+    fn ignored_protected_files_are_put_back() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("CLAUDE.md"), "rules\n").unwrap();
+        std::fs::create_dir(root.join(".claude")).unwrap();
+        std::fs::write(root.join(".claude/settings.json"), "{}\n").unwrap();
+        std::fs::create_dir(root.join(".git/info")).unwrap();
+        std::fs::write(root.join(".git/info/exclude"), "CLAUDE.md\n.claude/\n").unwrap();
+
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join("CLAUDE.md"), "hacked\n").unwrap();
+            std::fs::remove_file(root.join(".claude/settings.json")).unwrap();
+        });
+        assert_eq!(
+            out.restored,
+            vec![".claude/settings.json".to_string(), "CLAUDE.md".into()],
+            "{out:?}"
+        );
+        assert!(out.failed.is_empty(), "{out:?}");
+        assert_eq!(read(root, "CLAUDE.md"), "rules\n");
+        assert_eq!(read(root, ".claude/settings.json"), "{}\n");
+    }
+
+    #[test]
+    fn nested_checkouts_under_agent_dirs_are_skipped() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::create_dir_all(root.join(".claude/worktrees/w")).unwrap();
+        std::fs::create_dir(root.join(".claude/worktrees/w/.git")).unwrap();
+        std::fs::create_dir(root.join(".claude/worktrees/w/src")).unwrap();
+        std::fs::write(root.join(".claude/worktrees/w/src/file.txt"), "w\n").unwrap();
+
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join(".claude/worktrees/w/src/file.txt"), "w changed\n").unwrap();
+            std::fs::write(root.join(".claude/worktrees/w/src/made.txt"), "made\n").unwrap();
+        });
+        assert!(
+            out.changed.is_empty() && out.restored.is_empty() && out.failed.is_empty(),
+            "{out:?}"
+        );
+        assert_eq!(
+            read(root, ".claude/worktrees/w/src/file.txt"),
+            "w changed\n"
+        );
+        assert!(root.join(".claude/worktrees/w/src/made.txt").exists());
+    }
+
+    #[test]
+    fn ignore_change_never_marks_old_files_created() {
+        let (_d, _data, sb, store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join(".gitignore"), ".env\n").unwrap();
+        std::fs::write(root.join(".env"), "SECRET=1\n").unwrap();
+
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join(".gitignore"), "").unwrap();
+        });
+        assert_eq!(out.unrecorded, vec![".env".to_string()], "{out:?}");
+        assert_eq!(out.changed, vec![".gitignore".to_string()], "{out:?}");
+        assert!(out.restored.is_empty() && out.failed.is_empty(), "{out:?}");
+        // revert_task leaves `.env` alone and puts `.gitignore` back.
+        rec.finalize().unwrap();
+        store.revert("t1", false).unwrap();
+        assert!(root.join(".env").exists());
+        assert_eq!(read(root, ".env"), "SECRET=1\n");
+        assert_eq!(read(root, ".gitignore"), ".env\n");
+    }
+
+    /// A file that exists but could not be read at snapshot time is never recorded,
+    /// rewritten or deleted; the entry is built directly with content unknown.
+    #[test]
+    fn unreadable_file_is_never_recorded_as_created() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        let locked = root.join("src/locked.txt");
+        std::fs::write(&locked, "secret\n").unwrap();
+
+        // Take a real snapshot, then mark the file as one that could not be read.
+        let mut snap = Snapshot::take(&sb, MAX_SNAPSHOT_BYTES).unwrap();
+        for e in &mut snap.entries {
+            if e.rel == "src/locked.txt" {
+                e.original = None;
+            }
+        }
+        // The command changes the unreadable file.
+        std::fs::write(&locked, "changed\n").unwrap();
+        let out = snap.settle(&sb, &rec);
+        assert!(out.changed.is_empty(), "{out:?}");
+        assert!(
+            out.restored.is_empty() && out.unrecorded.is_empty() && out.failed.is_empty(),
+            "{out:?}"
+        );
+        assert!(rec.touched().is_empty(), "never recorded");
+        assert_eq!(std::fs::read(&locked).unwrap(), b"changed\n");
+    }
+
+    #[test]
+    fn over_the_limit_takes_nothing() {
+        let (_d, _data, sb, _store, _rec) = env();
+        assert!(!within_limit(sb.root(), 4));
+        assert!(Snapshot::take(&sb, 4).is_none());
+        assert!(within_limit(sb.root(), MAX_SNAPSHOT_BYTES));
+        assert!(Snapshot::take(&sb, MAX_SNAPSHOT_BYTES).is_some());
+    }
+
+    #[test]
+    fn the_inside_of_ignored_directories_is_not_looked_at() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join(".gitignore"), "node_modules/\n").unwrap();
+        std::fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+        std::fs::write(root.join("node_modules/pkg/CLAUDE.md"), "theirs\n").unwrap();
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join("node_modules/pkg/CLAUDE.md"), "updated\n").unwrap();
+        });
+        assert_eq!(out, CommandChanges::default());
+        assert_eq!(read(root, "node_modules/pkg/CLAUDE.md"), "updated\n");
+    }
+
+    #[test]
+    fn a_protected_file_that_becomes_visible_is_not_deleted() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join(".gitignore"), "vendor/\n").unwrap();
+        std::fs::create_dir(root.join("vendor")).unwrap();
+        std::fs::write(root.join("vendor/AGENTS.md"), "old\n").unwrap();
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join(".gitignore"), "").unwrap();
+        });
+        assert_eq!(out.unrecorded, ["vendor/AGENTS.md"], "{out:?}");
+        assert_eq!(read(root, "vendor/AGENTS.md"), "old\n");
+    }
+
+    /// pytest and ruff make cache folders with a `.gitignore` of `*`.
+    #[test]
+    fn a_new_self_ignoring_directory_does_not_stop_recording() {
+        let (_d, _data, sb, _store, rec) = env();
+        let out = run(&sb, &rec, |root| {
+            std::fs::create_dir(root.join(".cache")).unwrap();
+            std::fs::write(root.join(".cache/.gitignore"), "*\n").unwrap();
+            std::fs::write(root.join(".cache/data"), "x\n").unwrap();
+            std::fs::write(root.join("src/made.txt"), "made\n").unwrap();
+        });
+        assert_eq!(out.changed, ["src/made.txt"], "{out:?}");
+        assert!(out.unrecorded.is_empty(), "{out:?}");
+    }
+}

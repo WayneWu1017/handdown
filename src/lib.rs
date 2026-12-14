@@ -1,4 +1,5 @@
 pub mod codegraph;
+pub mod commands;
 pub mod config;
 pub mod config_cmd;
 pub mod config_edit;
@@ -14,6 +15,7 @@ pub mod sandbox;
 pub mod screenshot;
 pub mod server;
 pub mod server_kind;
+pub mod snapshot;
 pub mod store;
 #[cfg(test)]
 pub mod testing;

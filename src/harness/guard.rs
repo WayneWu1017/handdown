@@ -11,7 +11,8 @@ pub(super) enum Repeat {
 }
 
 /// Counts identical calls (name, arguments and result) until they repeat too often.
-/// A successful edit clears the counts; `finish` and `run_check` are never counted.
+/// A successful edit clears the counts; `finish`, `run_check` and a `run_command` that ran
+/// are never counted.
 #[derive(Debug, Default)]
 pub(super) struct RepeatGuard {
     /// (tool name, arguments, result) -> how often it happened since the last file change.
@@ -22,6 +23,10 @@ impl RepeatGuard {
     /// One executed tool call. A result starting with `Error:` is a failed call.
     pub(super) fn observe(&mut self, name: &str, args: &str, result: &str) -> Repeat {
         if matches!(name, "finish" | "run_check") {
+            return Repeat::Fine;
+        }
+        // Like `run_check`: a command that ran is not counted; a refused call is.
+        if name == "run_command" && !result.starts_with("Error:") {
             return Repeat::Fine;
         }
         let edits = matches!(
