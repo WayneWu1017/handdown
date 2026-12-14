@@ -45,6 +45,10 @@ check = "cargo check --message-format short"
 
 `run_check` 不算驗證次數，`finish` 之後仍然照常跑 verify。每個任務最多呼叫 `max_check_calls`（預設 6）次，單次逾時 `check_timeout_secs`（預設 300 秒），兩者都在全域設定的 `[limits]`。每次呼叫算一次工具呼叫。模型用過的話，報告會多一行 `checks: 3 (last: passed)`。
 
+verify 或 check 失敗時，給模型和報告的是輸出的摘要，不是最後幾行：先去掉 ANSI 彩色碼，失敗行（`FAIL`、`error:`、`--- FAIL`、`panicked at`、`✕` 等，前後各留 8 行）的區塊排在最前面，最後再放輸出的結尾；跳過的地方標成 `… (N lines omitted)`，每行截到 300 字元。模型拿最多 120 行，給雲端的報告拿精簡的 40 行。
+
+verify 失敗之後，如果模型再次 `finish` 而自從那次 verify 以來沒有任何成功的檔案修改（`edit_file` / `create_file` / `delete_file` / `move_file`），就不會跑 verify、也不算一次驗證次數：回覆會告訴模型自從失敗的驗證以來沒有任何改變、要去改錯誤指標的檔案，再呼叫 finish 就會照跑 verify。每個失敗的 verify 只拒絕一次；下一次 `finish` 即使沒改東西也會照跑 verify（失敗可能是偶發測試）。
+
 client 啟動得比工具安裝早，導致 verify 拿到舊的 PATH 時，可以在 `.llm-bridge.toml` 加上 `[env]`。這些環境變數只套用到 verify 指令。`${NAME}` 會換成 llm-bridge 自己看到的值，沒有這個變數就換成空字串：
 
 ```toml
@@ -336,6 +340,7 @@ note: parse_percent now returns Result ...
 - 報告的 `changed:` 會標出新檔與被刪的檔：`src/new.rs (new, +40)`、`src/old.rs (deleted, -30)`。搬檔會顯示成一個 `deleted` 加一個 `new`。
 - 剩下的 tool calls 或時間不多時，地端模型會收到一次提醒，要它停止探索、盡快收尾。
 - tool calls 用完時，只要有改檔，llm-bridge 仍會跑一次 verify，這時報告會寫 `(run after the tool-call limit)`。verify 通過就回報 `success`，並在 `note` 註明模型沒有自己呼叫 finish、內容可能不完整，要對照 diff 檢查；verify 沒過仍是 `gave_up`。因為時間到而停止時則不跑 verify。
+- verify 失敗時看到的是保留錯誤的摘要（見 verify 一節）：模型最多 120 行，報告的 `verify: … FAILED` 區塊最多 40 行。verify 失敗後、沒有任何檔案修改就再次 `finish`，會被拒絕一次且不計驗證次數。
 - 地端模型也可以用它的 `ask_cloud` 工具把任務暫停來提問：任務這時結束在 `needs_input`，報告裡會有 `question:` 一行寫出問題。用 `continue_task` 回答，把答案放在 `instruction`（此時必填）；答案會送給模型，任務保留已經改的檔案。整個任務（所有次的接續）最多問 `[limits] max_questions` 次（預設 1，`0` 表示模型完全拿不到這個工具）。舊版讀不懂這個狀態的任務，所以同一台電腦上的 llm-bridge 要一起升級。
 - 第 3 次出現完全相同的呼叫（同一個工具、同一組參數、同一個結果，中間沒有任何檔案變動）時，模型會收到一次提醒，要它換個做法；第 5 次則直接停止任務，回報 `gave_up`。
 - 對話用到模型 context window 的 75% 時，模型會收到一次提醒，要它盡快收尾；到 90% 時任務直接停止，回報 `gave_up`，不應再繼續（應把剩下的工作委派成新任務）。context window 取自 `[llm] context_length`，否則取自伺服器的 `/models`；兩者都拿不到時就沒有這個守護。報告裡的 `peak context X of Y tokens` 就是它用的上限。如果你的 server 回報的是多個 slot 共用的總量（llama.cpp 的 `--parallel`），請自己填 `context_length`。

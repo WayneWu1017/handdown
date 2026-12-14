@@ -35,11 +35,12 @@ async fn saved_history_has_no_dangling_tool_calls() {
     )
     .await;
     assert_consistent(&saved(&e));
-    // Verify attempts used up: the last finish gets the failure text as its result.
+    // Verify attempts used up: the last finish gets the failure text as its result. Five
+    // finishes: each failed verify refuses the next unchanged one, so three of them run.
     let e = env();
     let (out, _) = run_input(
         &e,
-        &ScriptedBackend::new(vec![fin(), fin(), fin()]),
+        &ScriptedBackend::new(vec![fin(), fin(), fin(), fin(), fin()]),
         input(&e, Some("exit 1")),
         limits(),
     )

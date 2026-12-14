@@ -369,9 +369,12 @@ async fn tool_limit_checks_without_feedback() {
 #[tokio::test]
 async fn failed_verify_skips_the_screen_check() {
     let e = env();
-    // Three finish turns: the verify attempts (3) run out, so the task ends VerifyFailed.
+    // Five finish turns: each failed verify refuses the next unchanged one, so three of
+    // them run verify, the attempts (3) run out and the task ends VerifyFailed.
     let b = ScriptedBackend::new(vec![
         tool_turn("edit_file", edit()),
+        tool_turn("finish", json!({"summary": "done"})),
+        tool_turn("finish", json!({"summary": "done"})),
         tool_turn("finish", json!({"summary": "done"})),
         tool_turn("finish", json!({"summary": "done"})),
         tool_turn("finish", json!({"summary": "done"})),

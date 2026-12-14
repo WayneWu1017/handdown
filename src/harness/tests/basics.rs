@@ -83,6 +83,7 @@ async fn verify_failure_feeds_back_then_succeeds() {
     };
     let b = ScriptedBackend::new(vec![
         tool_turn("finish", json!({"summary": "first try"})),
+        tool_turn("finish", json!({"summary": "refused, nothing changed"})),
         tool_turn("finish", json!({"summary": "fixed"})),
     ]);
     let out = run(&e, &b, Some(verify), limits()).await;
@@ -93,9 +94,82 @@ async fn verify_failure_feeds_back_then_succeeds() {
 }
 
 #[tokio::test]
+async fn unchanged_finish_is_refused_once_without_an_attempt() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("finish", json!({"summary": "first try"})),
+        tool_turn("finish", json!({"summary": "same again"})),
+        tool_turn("finish", json!({"summary": "still trying"})),
+    ]);
+    let (out, p) = run_input(&e, &b, input(&e, Some(flaky_verify())), limits()).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    // The refused finish ran no verify: 2 attempts, not 3.
+    assert!(out.report.contains("2/3 verify attempts"), "{}", out.report);
+    assert_eq!(p.verify_attempts, 2);
+    // The third finish ran verify even though nothing changed (a test may be flaky).
+    let results = tool_results(&b.requests()[2]);
+    assert!(results[1].contains("Nothing changed"), "{results:?}");
+    assert!(
+        results[1].contains("runs the verification anyway"),
+        "{results:?}"
+    );
+}
+
+/// The verify command of the refusal tests: it fails once with a compile error, then passes.
+fn flaky_verify() -> &'static str {
+    if cfg!(windows) {
+        "if exist ok.marker (exit 0) else (echo compile error E0308& echo.> ok.marker& exit 1)"
+    } else {
+        "test -f ok.marker || { echo compile error E0308; touch ok.marker; exit 1; }"
+    }
+}
+
+#[tokio::test]
+async fn a_failed_check_and_then_a_refused_finish_do_not_block_verify() {
+    let e = env();
+    let mut inp = input(&e, Some(flaky_verify()));
+    inp.check = Some("exit 1".into());
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "first try"})),
+        tool_turn("finish", json!({"summary": "same again"})),
+        tool_turn("finish", json!({"summary": "third"})),
+    ]);
+    let (out, p) = run_input(&e, &b, inp, limits()).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    // The failed check does not count as the failed verify that triggers a refusal.
+    assert_eq!(p.verify_attempts, 2);
+    assert!(out.report.contains("2/3 verify attempts"), "{}", out.report);
+}
+
+#[tokio::test]
+async fn an_edit_between_the_finishes_runs_verify_again() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("finish", json!({"summary": "first try"})),
+        tool_turn(
+            "edit_file",
+            json!({"path": "src/a.txt", "old_text": "hello", "new_text": "bye"}),
+        ),
+        tool_turn("finish", json!({"summary": "fixed"})),
+    ]);
+    let (out, p) = run_input(&e, &b, input(&e, Some(flaky_verify())), limits()).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    // The edit reset the refusal: the second finish ran verify straight away.
+    assert_eq!(p.verify_attempts, 2);
+    assert!(out.report.contains("2/3 verify attempts"), "{}", out.report);
+    let results = tool_results(&b.requests()[2]);
+    assert!(results[0].contains("E0308"), "{results:?}");
+    assert!(!results[0].contains("Nothing changed"), "{results:?}");
+}
+
+#[tokio::test]
 async fn verify_exhausted_is_verify_failed() {
     let e = env();
     let mut script = edit_then_finish();
+    // Three finishes: the second is refused as an unchanged retry (no attempt), the other
+    // two run verify, so the attempts (2) run out.
+    script.push(tool_turn("finish", json!({"summary": "again"})));
     script.push(tool_turn("finish", json!({"summary": "again"})));
     let b = ScriptedBackend::new(script);
     let mut l = limits();
