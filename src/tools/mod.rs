@@ -30,7 +30,7 @@ pub enum ToolError {
     #[error("'{0}' looks like a binary file; it cannot be read as text")]
     Binary(String),
     #[error(
-        "old_text matches {count} places; add more surrounding lines so it matches exactly once"
+        "old_text matches {count} places; add more surrounding lines so it matches exactly once, or set replace_all to change all {count}"
     )]
     NotUnique { count: usize },
     #[error("{0}")]

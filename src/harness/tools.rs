@@ -8,7 +8,7 @@ use crate::tools::glob::glob;
 use crate::tools::grep::grep;
 use crate::tools::read::{list_dir, read_file};
 use crate::tools::truncate_output;
-use crate::tools::write::{create_file, delete_file, edit_file_many, move_file};
+use crate::tools::write::{FileEdit, create_file, delete_file, edit_files, move_file};
 
 use super::run::Run;
 use super::todo::{parse_todos, render_todos};
@@ -58,16 +58,19 @@ pub fn local_tool_defs(has_deps: bool) -> Vec<ToolDef> {
         ),
         def(
             "edit_file",
-            "Replace text in a file: old_text + new_text for one change, or edits [{old_text, new_text}, ...] for several changes in the same file (max 20, applied in order, all or nothing; each old_text must match exactly once at that point, after the earlier edits).",
+            "Replace text in a file or in several files: old_text + new_text for one change, or edits [{old_text, new_text}, ...] for up to 50 changes in one or more files (applied in order, all or nothing; each old_text must match exactly once at that point, after the earlier edits, unless replace_all is set). An edits item without path uses the top-level path.",
             json!({"type": "object", "properties": {
-                "path": {"type": "string"},
+                "path": {"type": "string", "description": "The file, or the file for every edits item without its own path"},
                 "old_text": {"type": "string", "description": "Exact current text, copied without line numbers"},
                 "new_text": {"type": "string", "description": "Replacement text"},
+                "replace_all": {"type": "boolean", "description": "Replace every occurrence of old_text in the file, not just one (also inside longer words)"},
                 "edits": {"type": "array", "items": {"type": "object", "properties": {
+                    "path": {"type": "string", "description": "The file for this item; without it the top-level path is used"},
                     "old_text": {"type": "string"},
-                    "new_text": {"type": "string"}
+                    "new_text": {"type": "string"},
+                    "replace_all": {"type": "boolean", "description": "Replace every occurrence of this old_text in its file"}
                 }, "required": ["old_text", "new_text"]}}
-            }, "required": ["path"]}),
+            }}),
         ),
         def(
             "create_file",
@@ -171,11 +174,9 @@ impl Run {
             "glob" => arg(&args, "pattern").and_then(|pat| {
                 glob(&self.sb, pat, opt_str(&args, "path")).map_err(|e| e.to_string())
             }),
-            "edit_file" => (|| {
-                let p = arg(&args, "path")?;
-                let edits = edit_args(&args)?;
-                edit_file_many(&self.sb, &self.rec, p, &edits).map_err(|e| e.to_string())
-            })(),
+            "edit_file" => edit_args(&args).and_then(|edits| {
+                edit_files(&self.sb, &self.rec, &edits).map_err(|e| e.to_string())
+            }),
             "create_file" => (|| {
                 let (p, content) = (arg(&args, "path")?, arg(&args, "content")?);
                 create_file(&self.sb, &self.rec, p, content).map_err(|e| e.to_string())
@@ -208,19 +209,44 @@ impl Run {
     }
 }
 
-/// `name path` when the call has a string `path` argument, else just `name`.
+/// `name path` when the call has a string `path` argument, else just `name`. `edit_file`
+/// without a top-level `path` takes the file names of `edits`: `edit_file a.rs +2 files`.
 pub(super) fn tool_label(name: &str, raw_args: &str) -> String {
-    let path = serde_json::from_str::<serde_json::Value>(raw_args)
-        .ok()
-        .and_then(|v| {
-            ["path", "from"]
-                .iter()
-                .find_map(|k| v.get(*k).and_then(|p| p.as_str()).map(String::from))
-        });
+    let v = match serde_json::from_str::<serde_json::Value>(raw_args).ok() {
+        Some(v) => v,
+        None => return name.to_string(),
+    };
+    let path = ["path", "from"]
+        .iter()
+        .find_map(|k| v.get(*k).and_then(|p| p.as_str()).map(String::from));
     match path {
         Some(p) => format!("{name} {p}"),
+        None if name == "edit_file" => {
+            // The file names of the `edits` items, without repeats.
+            let mut names: Vec<String> = Vec::new();
+            if let Some(items) = v.get("edits").and_then(|e| e.as_array()) {
+                for item in items {
+                    if let Some(p) = item.get("path").and_then(|p| p.as_str())
+                        && !names.iter().any(|n| same_spelling(n, p))
+                    {
+                        names.push(p.to_string());
+                    }
+                }
+            }
+            match names.as_slice() {
+                [] => name.to_string(),
+                [only] => format!("{name} {only}"),
+                [first, _] => format!("{name} {first} +1 file"),
+                [first, rest @ ..] => format!("{name} {first} +{} files", rest.len()),
+            }
+        }
         None => name.to_string(),
     }
+}
+
+/// `a.rs` and `./a.rs` name the same file (for the label only; no file system access).
+fn same_spelling(a: &str, b: &str) -> bool {
+    a.trim_start_matches("./") == b.trim_start_matches("./")
 }
 
 fn arg<'a>(args: &'a serde_json::Value, key: &str) -> Result<&'a str, String> {
@@ -229,14 +255,20 @@ fn arg<'a>(args: &'a serde_json::Value, key: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("missing required string argument '{key}'"))
 }
 
-/// The edit pairs of an `edit_file` call: either `old_text` + `new_text`, or `edits`.
-fn edit_args(args: &serde_json::Value) -> Result<Vec<(String, String)>, String> {
+/// The edits of an `edit_file` call: either `old_text` + `new_text`, or `edits`. An item
+/// without `path` takes the top-level `path`.
+fn edit_args(args: &serde_json::Value) -> Result<Vec<FileEdit>, String> {
     let either = "edit_file needs either old_text and new_text, or edits";
     match args.get("edits") {
         Some(edits) => {
-            if args.get("old_text").is_some() || args.get("new_text").is_some() {
+            let extra: Vec<&str> = ["old_text", "new_text", "replace_all"]
+                .into_iter()
+                .filter(|k| args.get(*k).is_some())
+                .collect();
+            if !extra.is_empty() {
                 return Err(format!(
-                    "{either}: do not combine edits with old_text / new_text"
+                    "{either}: do not combine edits with {}",
+                    extra.join(" / ")
                 ));
             }
             let Some(items) = edits.as_array() else {
@@ -247,22 +279,37 @@ fn edit_args(args: &serde_json::Value) -> Result<Vec<(String, String)>, String> 
                     "'edits' must not be empty; give at least one {old_text, new_text}".into(),
                 );
             }
-            let mut pairs = Vec::with_capacity(items.len());
+            let mut out = Vec::with_capacity(items.len());
             for (i, item) in items.iter().enumerate() {
+                let where_ = format!("edits[{i}]");
                 let item = item.as_object().ok_or_else(|| {
-                    format!("edits[{i}] must be an object with old_text and new_text")
+                    format!("{where_} must be an object with old_text and new_text")
                 })?;
-                let old = item
-                    .get("old_text")
-                    .and_then(|v| v.as_str())
-                    .ok_or_else(|| format!("edits[{i}] needs a string old_text"))?;
-                let new = item
-                    .get("new_text")
-                    .and_then(|v| v.as_str())
-                    .ok_or_else(|| format!("edits[{i}] needs a string new_text"))?;
-                pairs.push((old.to_string(), new.to_string()));
+                let text = |k: &str| {
+                    item.get(k)
+                        .and_then(|v| v.as_str())
+                        .map(String::from)
+                        .ok_or_else(|| format!("{where_} needs a string {k}"))
+                };
+                out.push(FileEdit {
+                    path: match item.get("path").and_then(|v| v.as_str()) {
+                        Some(p) => p.to_string(),
+                        None => match args.get("path").and_then(|v| v.as_str()) {
+                            Some(p) => p.to_string(),
+                            None => {
+                                return Err(format!(
+                                    "{where_} has no path and the call has no top-level path"
+                                ));
+                            }
+                        },
+                    },
+                    old_text: text("old_text")?,
+                    new_text: text("new_text")?,
+                    replace_all: opt_bool(item.get("replace_all"), "replace_all", &where_)?
+                        .unwrap_or(false),
+                });
             }
-            Ok(pairs)
+            Ok(out)
         }
         None => {
             if args.get("old_text").is_none() || args.get("new_text").is_none() {
@@ -270,8 +317,27 @@ fn edit_args(args: &serde_json::Value) -> Result<Vec<(String, String)>, String> 
             }
             let old = arg(args, "old_text")?;
             let new = arg(args, "new_text")?;
-            Ok(vec![(old.to_string(), new.to_string())])
+            Ok(vec![FileEdit {
+                path: arg(args, "path")?.to_string(),
+                old_text: old.to_string(),
+                new_text: new.to_string(),
+                replace_all: opt_bool(args.get("replace_all"), "replace_all", "edit_file")?
+                    .unwrap_or(false),
+            }])
         }
+    }
+}
+
+/// A boolean field; present but not `true` / `false` is an error, not a silent `false`.
+fn opt_bool(
+    value: Option<&serde_json::Value>,
+    key: &str,
+    what: &str,
+) -> Result<Option<bool>, String> {
+    match value {
+        None => Ok(None),
+        Some(serde_json::Value::Bool(b)) => Ok(Some(*b)),
+        Some(v) => Err(format!("{what}: '{key}' must be true or false, not {v}")),
     }
 }
 
