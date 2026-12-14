@@ -375,7 +375,7 @@ note: parse_percent now returns Result ...
 - 不能改會在這台電腦執行指令、或指揮你的 agent 的檔案（可以讀）：專案根目錄的 `.llm-bridge.toml`、`.mcp.json`、`.vscode/`；任何資料夾裡的 `.claude/`、`.codex/`、`.agents/`、`CLAUDE.md`、`CLAUDE.local.md`、`AGENTS.md`、`AGENTS.override.md`、`GEMINI.md`。有沒有開上網都一樣，這類修改交給雲端 agent。
 - 設了 Exa 金鑰後，還可以搜尋和讀信任網站：見[上網搜尋](#上網搜尋選配)。
 - 唯讀查看相依套件原始碼：這幾個工具也接受 `dep:<套件>/<路徑>`（例如 `dep:windows-sys/src/lib.rs`），讓模型確認套件實際的 API，不用猜 module path。`list_dir` 的 `dep:` 會列出可用的套件；同一套件有多個版本時要寫 `dep:套件@版本`。範圍只有專案 `Cargo.lock` 列出、而且本機 `$CARGO_HOME/registry/src`（沒設就是 `~/.cargo`）裡已經有的 Rust registry 套件：git 與 path 依賴不列，沒 build 過的套件找不到，也不會下載。`dep:` 的搜尋不套用 `.gitignore`，`grep` 與 `glob` 超過 10 秒會中止並提示縮小範圍。寫入類工具碰到 `dep:` 一律拒絕。
-- 改檔：`edit_file`（精確 search/replace，`old_text` 必須只出現一次；保留 CRLF/LF 換行；也可以帶 `edits` 一次改同一個檔案的多個地方，依序套用、全有或全無）、`create_file`、`delete_file`（刪一個檔案）、`move_file`（搬移或改名一個檔案，目的地不能已存在，不會更新 import 或引用）。刪除與搬移只處理單一檔案，不處理目錄與符號連結，都能被 `revert_task` 還原。
+- 改檔：`edit_file`（精確 search/replace，保留 CRLF/LF 換行；`old_text` 必須只出現一次，除非設了 `replace_all`：那會把這個字串在該檔案全部換掉，子字串也算，零次則回錯誤；也可以帶 `edits` 一次改一個或多個檔案的多個地方，每個項目可以有自己的 `path`（沒帶就用最外層的 `path`），上限 50 項，依序套用、全有或全無：每一項都比對成功後才會寫入）、`create_file`、`delete_file`（刪一個檔案）、`move_file`（搬移或改名一個檔案，目的地不能已存在，不會更新 import 或引用）。刪除與搬移只處理單一檔案，不處理目錄與符號連結，都能被 `revert_task` 還原。
 - 清單：`todo_write`（模型自己的步驟清單，整份取代；不改檔案，也不會替它驗證）。
 - **不能執行任何指令。** 只有 server 依設定執行 verify 指令和 `check` 指令（模型的 `run_check` 工具只能觸發後者，不能改指令內容）；逾時會殺掉整個程序樹。
 - 每個任務的工具呼叫輪數、驗證次數、總時間都有上限。不論結果如何，修改都會保留，不自動 commit。

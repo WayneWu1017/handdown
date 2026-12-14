@@ -6,7 +6,17 @@ use crate::sandbox::Sandbox;
 use crate::store::TaskRecorder;
 
 /// One `edit_file` call takes at most this many edits.
-pub const MAX_EDITS: usize = 20;
+pub const MAX_EDITS: usize = 50;
+
+/// One replacement of an `edit_file` call: `old_text` -> `new_text` in one file, or every
+/// occurrence of it when `replace_all` is set.
+#[derive(Debug, Clone)]
+pub struct FileEdit {
+    pub path: String,
+    pub old_text: String,
+    pub new_text: String,
+    pub replace_all: bool,
+}
 
 pub fn edit_file(
     sb: &Sandbox,
@@ -15,21 +25,63 @@ pub fn edit_file(
     old_text: &str,
     new_text: &str,
 ) -> Result<String, ToolError> {
-    edit_file_many(
-        sb,
-        rec,
-        path,
-        &[(old_text.to_string(), new_text.to_string())],
-    )
+    edit_file_many(sb, rec, path, &[(old_text, new_text)])
 }
 
-/// Applies every edit in order to the in-memory content (all or nothing): the file is
-/// written once, after all of them succeeded.
+/// Applies every edit in order to one file (all or nothing): the file is written once,
+/// after all of them succeeded.
 pub fn edit_file_many(
     sb: &Sandbox,
     rec: &TaskRecorder,
     path: &str,
-    edits: &[(String, String)],
+    edits: &[(&str, &str)],
+) -> Result<String, ToolError> {
+    edit_files(
+        sb,
+        rec,
+        &edits
+            .iter()
+            .map(|(old_text, new_text)| FileEdit {
+                path: path.to_string(),
+                old_text: (*old_text).to_string(),
+                new_text: (*new_text).to_string(),
+                replace_all: false,
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// One file and its edits, in the order they first appeared.
+struct FileEdits<'a> {
+    /// The path as first given, for messages.
+    path: String,
+    abs: std::path::PathBuf,
+    /// `(1-based position in the call, the edit)`.
+    items: Vec<(usize, &'a FileEdit)>,
+}
+
+/// A checked file waiting to be written.
+struct PendingWrite {
+    abs: std::path::PathBuf,
+    original: Vec<u8>,
+    content: String,
+}
+
+/// One file of the result: its path, how many places were replaced, the -/+ line counts.
+struct FileResult {
+    path: String,
+    replaced: usize,
+    removed: usize,
+    added: usize,
+}
+
+/// Edits several files in one call: every item is applied to the files in order (items of
+/// the same file see the results of the earlier ones), and nothing is written until every
+/// item matched. A write that fails part way restores the files already written.
+pub fn edit_files(
+    sb: &Sandbox,
+    rec: &TaskRecorder,
+    edits: &[FileEdit],
 ) -> Result<String, ToolError> {
     if edits.is_empty() {
         return Err(ToolError::Invalid(
@@ -42,74 +94,131 @@ pub fn edit_file_many(
             edits.len()
         )));
     }
-    let abs = sb.resolve(path)?;
-    sb.check_writable(path, &abs)?;
-    let bytes = std::fs::read(&abs)?;
-    if looks_binary(&bytes) {
-        return Err(ToolError::Binary(path.to_string()));
-    }
-    let mut content = String::from_utf8(bytes).map_err(|_| {
-        ToolError::Invalid(format!("'{path}' is not valid UTF-8; it cannot be edited"))
-    })?;
-    let n = edits.len();
-    for (i, (old_text, new_text)) in edits.iter().enumerate() {
-        match apply_edit(&content, path, old_text, new_text) {
-            Ok(next) => content = next,
-            Err(e) => {
-                // With one edit the message stays exactly as a single edit_file always was.
-                if n > 1 {
-                    return Err(ToolError::Invalid(format!("edit {} of {}: {e}", i + 1, n)));
-                }
-                return Err(e);
-            }
+    // Group by the resolved absolute path (`a.txt` and `./a.txt` are one file), in the
+    // order the files first appear.
+    let mut files: Vec<FileEdits<'_>> = Vec::new();
+    for (i, e) in edits.iter().enumerate() {
+        let abs = sb.resolve(&e.path)?;
+        match files.iter_mut().find(|f| f.abs == abs) {
+            Some(f) => f.items.push((i + 1, e)),
+            None => files.push(FileEdits {
+                path: e.path.clone(),
+                abs,
+                items: vec![(i + 1, e)],
+            }),
         }
     }
-    let (removed, added): (usize, usize) = edits
+    // First pass: every file passes the checks and every item matches. Nothing is written.
+    let mut writes: Vec<PendingWrite> = Vec::with_capacity(files.len());
+    let mut results: Vec<FileResult> = Vec::with_capacity(files.len());
+    for f in &files {
+        sb.check_writable(&f.path, &f.abs)?;
+        let original = std::fs::read(&f.abs)?;
+        if looks_binary(&original) {
+            return Err(ToolError::Binary(f.path.clone()));
+        }
+        let mut content = String::from_utf8(original.clone()).map_err(|_| {
+            ToolError::Invalid(format!(
+                "'{}' is not valid UTF-8; it cannot be edited",
+                f.path
+            ))
+        })?;
+        let mut result = FileResult {
+            path: sb.relative(&f.abs),
+            replaced: 0,
+            removed: 0,
+            added: 0,
+        };
+        for (i, e) in &f.items {
+            // Each place is replaced once; the new text is not rescanned.
+            let (next, n) = apply_edit(&content, &f.path, e).map_err(|err| {
+                // With one item the message stays exactly as a single edit_file always was.
+                if edits.len() == 1 {
+                    return err;
+                }
+                ToolError::Invalid(format!("edit {i} of {} ({}): {err}", edits.len(), f.path))
+            })?;
+            content = next;
+            result.replaced += n;
+            result.removed += e.old_text.lines().count() * n;
+            result.added += e.new_text.lines().count() * n;
+        }
+        writes.push(PendingWrite {
+            abs: f.abs.clone(),
+            original,
+            content,
+        });
+        results.push(result);
+    }
+    // Second pass: snapshot every file, then write. A failed write puts back the files
+    // written so far, the failed one included (it may be half written).
+    for p in &writes {
+        rec.before_write(&p.abs)?;
+    }
+    for (i, p) in writes.iter().enumerate() {
+        if let Err(e) = std::fs::write(&p.abs, p.content.as_bytes()) {
+            restore(&writes[..=i]);
+            return Err(e.into());
+        }
+    }
+    // The one file with one replacement keeps the message a single edit_file always gave.
+    if let [r] = &results[..]
+        && edits.len() == 1
+        && r.replaced == 1
+    {
+        return Ok(format!(
+            "edited {}: -{} +{} lines",
+            r.path, r.removed, r.added
+        ));
+    }
+    let (removed, added) = results
         .iter()
-        .map(|(o, t)| (o.lines().count(), t.lines().count()))
-        .fold((0, 0), |(r, a), (o, t)| (r + o, a + t));
-    rec.before_write(&abs)?;
-    std::fs::write(&abs, content)?;
-    if n == 1 {
-        Ok(format!(
-            "edited {}: -{removed} +{added} lines",
-            sb.relative(&abs)
-        ))
-    } else {
-        Ok(format!(
-            "edited {}: {n} edits, -{removed} +{added} lines",
-            sb.relative(&abs)
-        ))
+        .fold((0, 0), |(r, a), x| (r + x.removed, a + x.added));
+    let list = results
+        .iter()
+        .map(|r| format!("{} ({})", r.path, r.replaced))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let n = results.len();
+    let word = if n == 1 { "file" } else { "files" };
+    Ok(format!(
+        "edited {n} {word}: {list}; -{removed} +{added} lines"
+    ))
+}
+
+/// Writes the original bytes back, after a failed write.
+fn restore(writes: &[PendingWrite]) {
+    for p in writes {
+        let _ = std::fs::write(&p.abs, &p.original);
     }
 }
 
-/// Applies one edit to `content`: returns the new text, or an error the caller may wrap.
-fn apply_edit(
-    content: &str,
-    path: &str,
-    old_text: &str,
-    new_text: &str,
-) -> Result<String, ToolError> {
-    if old_text.is_empty() {
+/// Applies one edit to `content`: returns the new text and how many places it replaced,
+/// or an error the caller may wrap.
+fn apply_edit(content: &str, path: &str, e: &FileEdit) -> Result<(String, usize), ToolError> {
+    if e.old_text.is_empty() {
         return Err(ToolError::Invalid(
             "old_text is empty; to add a new file use create_file".into(),
         ));
     }
     let (old, new) = if content.contains("\r\n") {
-        (to_crlf(old_text), to_crlf(new_text))
+        (to_crlf(&e.old_text), to_crlf(&e.new_text))
     } else {
-        (old_text.to_string(), new_text.to_string())
+        (e.old_text.clone(), e.new_text.clone())
     };
-    match content.matches(old.as_str()).count() {
-        0 => {
-            return Err(ToolError::NotFound(format!(
-                "old_text was not found in '{path}'; read_file it again and copy the exact text (without line numbers)"
-            )));
-        }
-        1 => {}
-        count => return Err(ToolError::NotUnique { count }),
+    let count = content.matches(old.as_str()).count();
+    if count == 0 {
+        return Err(ToolError::NotFound(format!(
+            "old_text was not found in '{path}'; read_file it again and copy the exact text (without line numbers)"
+        )));
     }
-    Ok(content.replacen(old.as_str(), new.as_str(), 1))
+    if e.replace_all {
+        return Ok((content.replace(old.as_str(), new.as_str()), count));
+    }
+    match count {
+        1 => Ok((content.replacen(old.as_str(), new.as_str(), 1), 1)),
+        _ => Err(ToolError::NotUnique { count }),
+    }
 }
 
 pub fn create_file(
@@ -228,6 +337,29 @@ mod tests {
         let store = TaskStore::new(data.path()).unwrap();
         let rec = store.recorder("t1", sb.root()).unwrap();
         (data, store, rec)
+    }
+
+    /// One item of an `edit_files` call.
+    fn fe(path: &str, old_text: &str, new_text: &str) -> FileEdit {
+        fe_with(path, old_text, new_text, false)
+    }
+
+    fn fe_with(path: &str, old_text: &str, new_text: &str, replace_all: bool) -> FileEdit {
+        FileEdit {
+            path: path.to_string(),
+            old_text: old_text.to_string(),
+            new_text: new_text.to_string(),
+            replace_all,
+        }
+    }
+
+    /// Writes a file for the edit tests (parents are created).
+    fn put(d: &std::path::Path, rel: &str, content: &[u8]) {
+        let p = d.join(rel);
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(p, content).unwrap();
     }
 
     #[test]
@@ -654,6 +786,196 @@ mod tests {
         let err = edit_file(&sb, &rec, "src/a.rs", "x", "y").unwrap_err();
         assert!(matches!(err, ToolError::NotUnique { count: 2 }));
         assert!(err.to_string().contains("surrounding lines"));
+        assert!(err.to_string().contains("replace_all"));
+    }
+
+    #[test]
+    fn edits_across_files() {
+        let (d, sb) = project();
+        put(d.path(), "a.txt", b"keep one\n");
+        put(d.path(), "b.txt", b"get target begot\n");
+        let (_x, _s, rec) = recorder(&sb);
+        let out = edit_files(
+            &sb,
+            &rec,
+            &[
+                fe("a.txt", "one", "two"),
+                fe_with("b.txt", "get", "put", true),
+            ],
+        )
+        .unwrap();
+        assert_eq!(out, "edited 2 files: a.txt (1), b.txt (2); -3 +3 lines");
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.txt")).unwrap(),
+            "keep two\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("b.txt")).unwrap(),
+            "put tarput begot\n"
+        );
+    }
+
+    #[test]
+    fn failed_item_leaves_every_file_unchanged() {
+        let (d, sb) = project();
+        let a = b"one two\n".to_vec();
+        let b = b"three four\n".to_vec();
+        put(d.path(), "a.txt", &a);
+        put(d.path(), "b.txt", &b);
+        let (_x, _s, rec) = recorder(&sb);
+        let err = edit_files(
+            &sb,
+            &rec,
+            &[fe("a.txt", "one", "1"), fe("b.txt", "nope", "2")],
+        )
+        .unwrap_err();
+        assert!(
+            err.to_string().starts_with("edit 2 of 2 (b.txt): "),
+            "{err}"
+        );
+        assert_eq!(std::fs::read(d.path().join("a.txt")).unwrap(), a);
+        assert_eq!(std::fs::read(d.path().join("b.txt")).unwrap(), b);
+        assert!(rec.touched().is_empty());
+    }
+
+    #[test]
+    fn protected_file_rejects_the_whole_batch() {
+        let (d, sb) = project();
+        put(d.path(), "a.txt", b"one\n");
+        put(d.path(), "CLAUDE.md", b"keep\n");
+        let (_x, _s, rec) = recorder(&sb);
+        let err = edit_files(
+            &sb,
+            &rec,
+            &[fe("a.txt", "one", "two"), fe("CLAUDE.md", "keep", "gone")],
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("can run commands"), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.txt")).unwrap(),
+            "one\n"
+        );
+        assert!(rec.touched().is_empty());
+    }
+
+    #[test]
+    fn replace_all_does_not_rescan_new_text() {
+        let (d, sb) = project();
+        put(d.path(), "a.txt", b"load load\n");
+        let (_x, _s, rec) = recorder(&sb);
+        let out = edit_files(&sb, &rec, &[fe_with("a.txt", "load", "load_all", true)]).unwrap();
+        assert_eq!(out, "edited 1 file: a.txt (2); -2 +2 lines");
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.txt")).unwrap(),
+            "load_all load_all\n"
+        );
+    }
+
+    #[test]
+    fn replace_all_with_no_match_is_an_error() {
+        let (d, sb) = project();
+        put(d.path(), "a.txt", b"one\n");
+        let (_x, _s, rec) = recorder(&sb);
+        let err = edit_files(&sb, &rec, &[fe_with("a.txt", "nope", "yes", true)]).unwrap_err();
+        assert!(matches!(err, ToolError::NotFound(_)), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.txt")).unwrap(),
+            "one\n"
+        );
+    }
+
+    #[test]
+    fn replace_all_keeps_crlf() {
+        let (d, sb) = project();
+        let f = d.path().join("a.txt");
+        put(d.path(), "a.txt", b"get\r\ny\r\nget\r\ny\r\n");
+        let (_x, _s, rec) = recorder(&sb);
+        edit_files(&sb, &rec, &[fe_with("a.txt", "get\ny\n", "put\ny\n", true)]).unwrap();
+        let after = std::fs::read_to_string(&f).unwrap();
+        assert_eq!(after, "put\r\ny\r\nput\r\ny\r\n");
+        assert_eq!(after.matches('\n').count(), after.matches("\r\n").count());
+    }
+
+    #[test]
+    fn same_file_spelled_two_ways() {
+        let (d, sb) = project();
+        put(d.path(), "a.txt", b"x\n");
+        let (_x, _s, rec) = recorder(&sb);
+        // The 2nd item sees what the 1st did: `y` only exists after it.
+        let out = edit_files(
+            &sb,
+            &rec,
+            &[fe("a.txt", "x", "y"), fe_with("./a.txt", "y", "z", true)],
+        )
+        .unwrap();
+        assert_eq!(out, "edited 1 file: a.txt (2); -2 +2 lines");
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.txt")).unwrap(),
+            "z\n"
+        );
+    }
+
+    #[test]
+    fn write_failure_restores_earlier_files() {
+        let (d, sb) = project();
+        let a = d.path().join("a.txt");
+        let b = d.path().join("b.txt");
+        put(d.path(), "a.txt", b"one two\n");
+        put(d.path(), "b.txt", b"three\n");
+        let writable = std::fs::metadata(&b).unwrap().permissions();
+        let mut read_only = writable.clone();
+        read_only.set_readonly(true);
+        std::fs::set_permissions(&b, read_only).unwrap();
+        let (_x, _s, rec) = recorder(&sb);
+        let edits = [fe("a.txt", "one", "1"), fe("b.txt", "three", "4")];
+        let err = edit_files(&sb, &rec, &edits).unwrap_err();
+        // Back to writable so the temp dir can be removed.
+        std::fs::set_permissions(&b, writable).unwrap();
+        assert!(matches!(err, ToolError::Io(_)), "{err}");
+        // The first file was written, then went back to its original bytes.
+        assert_eq!(std::fs::read(&a).unwrap(), b"one two\n");
+        assert_eq!(std::fs::read(&b).unwrap(), b"three\n");
+    }
+
+    #[test]
+    fn edit_files_revert_restores_every_file() {
+        let (d, sb) = project();
+        put(d.path(), "a.txt", b"get get\n");
+        put(d.path(), "src/b.txt", b"one two\n");
+        let (_x, store, rec) = recorder(&sb);
+        edit_files(
+            &sb,
+            &rec,
+            &[
+                fe_with("a.txt", "get", "put", true),
+                fe("src/b.txt", "two", "2"),
+            ],
+        )
+        .unwrap();
+        let r = revert(&store, &rec);
+        assert_eq!(
+            r.restored,
+            vec!["a.txt".to_string(), "src/b.txt".to_string()]
+        );
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("a.txt")).unwrap(),
+            "get get\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("src/b.txt")).unwrap(),
+            "one two\n"
+        );
+    }
+
+    #[test]
+    fn edit_files_over_the_cap_is_invalid() {
+        let (_d, sb) = project();
+        let (_x, _s, rec) = recorder(&sb);
+        let edits: Vec<FileEdit> = (0..=MAX_EDITS).map(|_| fe("a.txt", "old", "new")).collect();
+        let err = edit_files(&sb, &rec, &edits).unwrap_err();
+        assert!(matches!(err, ToolError::Invalid(_)), "{err}");
+        assert!(err.to_string().contains("max 50"), "{err}");
+        assert!(rec.touched().is_empty());
     }
 
     #[test]
@@ -723,12 +1045,9 @@ mod tests {
         let f = d.path().join("src/a.rs");
         std::fs::write(&f, "one two").unwrap();
         let (_x, _s, rec) = recorder(&sb);
-        let edits = [
-            ("one".to_string(), "1".to_string()),
-            ("two".to_string(), "2".to_string()),
-        ];
+        let edits = [("one", "1"), ("two", "2")];
         let out = edit_file_many(&sb, &rec, "src/a.rs", &edits).unwrap();
-        assert_eq!(out, "edited src/a.rs: 2 edits, -2 +2 lines");
+        assert_eq!(out, "edited 1 file: src/a.rs (2); -2 +2 lines");
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "1 2");
     }
 
@@ -738,10 +1057,7 @@ mod tests {
         let f = d.path().join("src/a.rs");
         std::fs::write(&f, "a c").unwrap();
         let (_x, _s, rec) = recorder(&sb);
-        let edits = [
-            ("a".to_string(), "b".to_string()),
-            ("b c".to_string(), "d".to_string()),
-        ];
+        let edits = [("a", "b"), ("b c", "d")];
         edit_file_many(&sb, &rec, "src/a.rs", &edits).unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "d");
     }
@@ -753,13 +1069,12 @@ mod tests {
         let before: Vec<u8> = b"one two three".to_vec();
         std::fs::write(&f, &before).unwrap();
         let (_x, _s, rec) = recorder(&sb);
-        let edits = [
-            ("one".to_string(), "1".to_string()),
-            ("nope".to_string(), "2".to_string()),
-            ("three".to_string(), "3".to_string()),
-        ];
+        let edits = [("one", "1"), ("nope", "2"), ("three", "3")];
         let err = edit_file_many(&sb, &rec, "src/a.rs", &edits).unwrap_err();
-        assert!(err.to_string().starts_with("edit 2 of 3: "), "{err}");
+        assert!(
+            err.to_string().starts_with("edit 2 of 3 (src/a.rs): "),
+            "{err}"
+        );
         assert_eq!(std::fs::read(&f).unwrap(), before);
         assert!(rec.touched().is_empty());
     }
@@ -769,13 +1084,10 @@ mod tests {
         let (d, sb) = project();
         std::fs::write(d.path().join("src/a.rs"), "x\nx\n").unwrap();
         let (_x, _s, rec) = recorder(&sb);
-        let edits = [
-            ("x".to_string(), "y".to_string()),
-            ("x".to_string(), "z".to_string()),
-        ];
+        let edits = [("x", "y"), ("x", "z")];
         let err = edit_file_many(&sb, &rec, "src/a.rs", &edits).unwrap_err();
         let msg = err.to_string();
-        assert!(msg.contains("edit 1 of 2:"), "{msg}");
+        assert!(msg.contains("edit 1 of 2 (src/a.rs):"), "{msg}");
         assert!(msg.contains("matches 2 places"), "{msg}");
     }
 
@@ -784,10 +1096,7 @@ mod tests {
         let (d, sb) = project();
         let f = d.path().join("src/w.rs");
         std::fs::write(&f, "line1\r\nline2\r\nline3\r\n").unwrap();
-        let edits = [
-            ("line1\nline2\n".to_string(), "one\ntwo\n".to_string()),
-            ("line3\n".to_string(), "three\n".to_string()),
-        ];
+        let edits = [("line1\nline2\n", "one\ntwo\n"), ("line3\n", "three\n")];
         let (_x, _s, rec) = recorder(&sb);
         edit_file_many(&sb, &rec, "src/w.rs", &edits).unwrap();
         let after = std::fs::read_to_string(&f).unwrap();
@@ -799,12 +1108,12 @@ mod tests {
         let before = b"line1\r\nline2\r\nline3\r\n".to_vec();
         std::fs::write(&f, &before).unwrap();
         let (_x, _s, rec) = recorder(&sb);
-        let edits = [
-            ("line1\nline2\n".to_string(), "one\ntwo\n".to_string()),
-            ("nope\n".to_string(), "x\n".to_string()),
-        ];
+        let edits = [("line1\nline2\n", "one\ntwo\n"), ("nope\n", "x\n")];
         let err = edit_file_many(&sb, &rec, "src/w.rs", &edits).unwrap_err();
-        assert!(err.to_string().starts_with("edit 2 of 2: "), "{err}");
+        assert!(
+            err.to_string().starts_with("edit 2 of 2 (src/w.rs): "),
+            "{err}"
+        );
         assert_eq!(std::fs::read(&f).unwrap(), before);
     }
 
@@ -814,11 +1123,7 @@ mod tests {
         let f = d.path().join("src/a.rs");
         std::fs::write(&f, "one two three\n").unwrap();
         let (_x, store, rec) = recorder(&sb);
-        let edits = [
-            ("one".to_string(), "1".to_string()),
-            ("two".to_string(), "2".to_string()),
-            ("three".to_string(), "3".to_string()),
-        ];
+        let edits = [("one", "1"), ("two", "2"), ("three", "3")];
         edit_file_many(&sb, &rec, "src/a.rs", &edits).unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "1 2 3\n");
         revert(&store, &rec);
@@ -838,12 +1143,11 @@ mod tests {
     fn edits_over_the_cap_is_invalid() {
         let (_d, sb) = project();
         let (_x, _s, rec) = recorder(&sb);
-        let edits: Vec<(String, String)> = (0..21)
-            .map(|i| (format!("x{i}"), format!("y{i}")))
-            .collect();
+        // `old` does not have to be in the file: the cap is checked first.
+        let edits: Vec<(&str, &str)> = (0..=MAX_EDITS).map(|_| ("old", "new")).collect();
         let err = edit_file_many(&sb, &rec, "src/a.rs", &edits).unwrap_err();
         assert!(matches!(err, ToolError::Invalid(_)), "{err}");
-        assert!(err.to_string().contains("max 20"), "{err}");
+        assert!(err.to_string().contains("max 50"), "{err}");
         assert!(rec.touched().is_empty());
     }
 
@@ -853,13 +1157,13 @@ mod tests {
         let f = d.path().join("src/a.rs");
         std::fs::write(&f, "a").unwrap();
         let (_x, _s, rec) = recorder(&sb);
-        let edits = [
-            ("a".to_string(), "b".to_string()),
-            (String::new(), "c".to_string()),
-        ];
+        let edits = [("a", "b"), ("", "c")];
         let err = edit_file_many(&sb, &rec, "src/a.rs", &edits).unwrap_err();
         assert!(matches!(err, ToolError::Invalid(_)), "{err}");
-        assert!(err.to_string().starts_with("edit 2 of 2: "), "{err}");
+        assert!(
+            err.to_string().starts_with("edit 2 of 2 (src/a.rs): "),
+            "{err}"
+        );
         assert!(err.to_string().contains("create_file"), "{err}");
         // The first edit was fine, but nothing is written.
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "a");
