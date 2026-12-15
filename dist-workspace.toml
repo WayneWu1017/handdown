@@ -13,5 +13,5 @@ installers = ["shell", "powershell"]
 targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 # Where to host releases
 hosting = "github"
-# Install an `llm-bridge-update` command next to the binary
+# Install an `handdown-update` command next to the binary
 install-updater = true

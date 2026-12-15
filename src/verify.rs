@@ -15,14 +15,14 @@ pub const VERIFY_REPORT_LINES: usize = 40;
 /// `crate::tools::MAX_TOOL_OUTPUT_CHARS`.
 const EXCERPT_LINE_CHARS: usize = 300;
 
-/// Tool parameter first, then `.llm-bridge.toml`; blank means none.
+/// Tool parameter first, then `.handdown.toml`; blank means none.
 pub fn resolve_verify(param: Option<&str>, project: &ProjectConfig) -> Option<String> {
     param
         .and_then(non_blank)
         .or_else(|| project.verify.as_deref().and_then(non_blank))
 }
 
-/// `check` from `.llm-bridge.toml`, else this task's verify command; blank means none.
+/// `check` from `.handdown.toml`, else this task's verify command; blank means none.
 pub fn resolve_check(project: &ProjectConfig, verify: Option<&str>) -> Option<String> {
     project
         .check
@@ -31,7 +31,7 @@ pub fn resolve_check(project: &ProjectConfig, verify: Option<&str>) -> Option<St
         .or_else(|| verify.and_then(non_blank))
 }
 
-/// `screenshot` from `.llm-bridge.toml`; blank means none.
+/// `screenshot` from `.handdown.toml`; blank means none.
 pub fn resolve_screenshot(project: &ProjectConfig) -> Option<String> {
     project.screenshot.as_deref().and_then(non_blank)
 }
@@ -69,7 +69,7 @@ pub fn expand_env(value: &str, lookup: impl Fn(&str) -> Option<String>) -> Strin
     out
 }
 
-/// The project's `[env]`, expanded against llm-bridge's own environment, sorted by key.
+/// The project's `[env]`, expanded against handdown's own environment, sorted by key.
 pub fn resolve_env(project: &ProjectConfig) -> Vec<(String, String)> {
     project
         .env

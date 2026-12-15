@@ -3,8 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-pub const START: &str = "# llm-bridge:start";
-pub const END: &str = "# llm-bridge:end";
+pub const START: &str = "# handdown:start";
+pub const END: &str = "# handdown:end";
 
 /// `<git dir>/info/exclude`. Follows a `.git` *file* (`gitdir: <path>`, relative paths are
 /// relative to `root`) and, if that git dir has a `commondir` file (a linked worktree),
@@ -171,7 +171,7 @@ mod tests {
         assert!(exclude_path(d.path()).is_err());
     }
 
-    const BLOCK: &str = "# llm-bridge:start\n/.mcp.json\n# llm-bridge:end\n";
+    const BLOCK: &str = "# handdown:start\n/.mcp.json\n# handdown:end\n";
 
     #[test]
     fn adds_block_to_missing_file() {
@@ -201,7 +201,7 @@ mod tests {
     fn adds_merge_into_existing_block() {
         let once = update(Some("x\n"), &["a"], &[]).unwrap();
         let twice = update(Some(&once), &["b"], &[]).unwrap();
-        assert_eq!(twice.matches("# llm-bridge:start").count(), 1);
+        assert_eq!(twice.matches("# handdown:start").count(), 1);
         assert_eq!(twice.matches("/a\n").count(), 1);
         assert_eq!(twice.matches("/b\n").count(), 1);
         assert_eq!(update(Some(&twice), &["b"], &[]).unwrap(), twice);
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn unpaired_marker_is_not_a_block() {
-        let text = "# llm-bridge:start\n/stray\n";
+        let text = "# handdown:start\n/stray\n";
         let out = update(Some(text), &["a"], &[]).unwrap();
         assert!(out.starts_with(text), "{out:?}");
         // Our own block is found, not the stray marker above it.

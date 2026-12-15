@@ -27,7 +27,7 @@ pub struct DelegateParams {
     /// Files or symbols the local model should look at first.
     #[serde(default)]
     pub files: Option<Vec<String>>,
-    /// Build/test command to verify the change; overrides the project's .llm-bridge.toml.
+    /// Build/test command to verify the change; overrides the project's .handdown.toml.
     /// It already runs under `cmd /C` on Windows and `sh -c` elsewhere:
     /// do not wrap it in another shell.
     #[serde(default)]
@@ -41,7 +41,7 @@ pub struct DelegateParams {
     /// accept this field.
     #[serde(default)]
     pub reasoning: Option<Reasoning>,
-    /// Only set this when bridge_status says model switching is supported; naming a model
+    /// Only set this when handdown_status says model switching is supported; naming a model
     /// other than the default on a server that cannot switch returns an error.
     #[serde(default)]
     pub model: Option<String>,
@@ -120,7 +120,7 @@ pub struct RevertParams {
 pub struct EmptyParams {}
 
 #[derive(Clone)]
-pub struct Bridge {
+pub struct HanddownServer {
     manager: TaskManager,
     llm: LlmClient,
     tool_router: ToolRouter<Self>,
@@ -135,9 +135,9 @@ fn fail(text: impl Into<String>) -> Result<CallToolResult, ErrorData> {
 }
 
 #[tool_router]
-impl Bridge {
+impl HanddownServer {
     pub fn new(manager: TaskManager, llm: LlmClient) -> Self {
-        Bridge {
+        HanddownServer {
             manager,
             llm,
             tool_router: Self::tool_router(),
@@ -145,7 +145,7 @@ impl Bridge {
     }
 
     #[tool(
-        description = "Delegate a coding task to the local model. Suited to any task bigger than a small edit (about 40 lines) whose completion a verify command can check (not only that it compiles), including features spanning several files. It reads the repo, edits files directly, runs the verify command and returns a compact report (status, changed files, verify result, note). The task can also end needs_input, carrying a question for you; answer it with continue_task. It cannot change files that run commands or instruct agents (.llm-bridge.toml, .mcp.json and .vscode/ in the root; .claude/, .codex/, .agents/, CLAUDE.md, CLAUDE.local.md, AGENTS.md, AGENTS.override.md, GEMINI.md anywhere): edit those yourself and leave them out of the task. Returns 'running' with a task id if not done within wait_secs."
+        description = "Delegate a coding task to the local model. Suited to any task bigger than a small edit (about 40 lines) whose completion a verify command can check (not only that it compiles), including features spanning several files. It reads the repo, edits files directly, runs the verify command and returns a compact report (status, changed files, verify result, note). The task can also end needs_input, carrying a question for you; answer it with continue_task. It cannot change files that run commands or instruct agents (.handdown.toml, .mcp.json and .vscode/ in the root; .claude/, .codex/, .agents/, CLAUDE.md, CLAUDE.local.md, AGENTS.md, AGENTS.override.md, GEMINI.md anywhere): edit those yourself and leave them out of the task. Returns 'running' with a task id if not done within wait_secs."
     )]
     async fn delegate_task(
         &self,
@@ -213,7 +213,7 @@ impl Bridge {
                 ok(format!("task: {id}\ncancel requested; still stopping"))
             }
             Ok(CancelOutcome::OtherSession) => fail(format!(
-                "task '{id}' runs in another llm-bridge session (another client); cancel it from there"
+                "task '{id}' runs in another handdown session (another client); cancel it from there"
             )),
             Err(e) => fail(e),
         }
@@ -249,7 +249,7 @@ impl Bridge {
     #[tool(
         description = "Check whether the local model server is reachable and list running tasks and tasks waiting for an answer."
     )]
-    async fn bridge_status(
+    async fn handdown_status(
         &self,
         Parameters(_): Parameters<EmptyParams>,
     ) -> Result<CallToolResult, ErrorData> {
@@ -280,7 +280,7 @@ impl Bridge {
         };
         let llm = self.manager.llm_config();
         ok(format!(
-            "llm-bridge: {}\nlocal model: {}\n{}\ndefault model: {}\n{}\n{}\n{reach}\n{tasks}",
+            "handdown: {}\nlocal model: {}\n{}\ndefault model: {}\n{}\n{}\n{reach}\n{tasks}",
             crate::version::build_id(),
             self.llm.base_url(),
             llm.sends_line(),
@@ -304,10 +304,10 @@ impl Bridge {
 
 #[tool_handler(
     router = self.tool_router,
-    name = "llm-bridge",
-    instructions = "Delegates coding work to a local model to save cloud quota.\nGood fits: any task where you can say what done looks like and a command can check it, not only that it compiles (a feature across several files, a new module, a long test suite, a compile-and-fix loop). Put the definition of done and the decisions already made in `task`, known files/symbols in `files`.\nKeep for yourself what no command can judge: requirements, design, how a screen compares with a design, cross-system behaviour no test exercises, the final review.\nWhen the project's .llm-bridge.toml sets `screenshot`, llm-bridge checks screenshots for broken layouts, so front-end changes are good fits too; read any WARNING in the report.\nPoor fits: edits of about 40 lines or less (do them yourself, the round trip costs more) and splitting test and implementation into two delegations (hand over both in one task).\nSize it: `reasoning: \"low\"` for small, fully specified changes; default `medium`; `high` only for tricky logic; avoid `none`. `max_tool_calls`: 30 for one file, otherwise leave it unset (limit 120 by default).\nIf the result says status: running, wait without polling: run `llm-bridge wait <task_id> [<task_id> ...]` as a background command (see AGENTS.md / CLAUDE.md), or call await_task.\nTo compare local models, pass `model` to delegate_task, but only when bridge_status says model switching is supported.\nOn gave_up or verify_failed with a diff that heads the right way, call continue_task instead of starting over.\nOn needs_input, answer the question with continue_task (instruction); answer it yourself only when that follows from what the user asked, the code or decisions already made, otherwise ask the user first.\nThe report is compact on purpose: spot-check with `git diff` on the listed files instead of re-reading everything. A passing verify covers only what it runs: read tests the local model wrote.\nIf the change is wrong, call revert_task, or fix it yourself."
+    name = "handdown",
+    instructions = "Delegates coding work to a local model to save cloud quota.\nGood fits: any task where you can say what done looks like and a command can check it, not only that it compiles (a feature across several files, a new module, a long test suite, a compile-and-fix loop). Put the definition of done and the decisions already made in `task`, known files/symbols in `files`.\nKeep for yourself what no command can judge: requirements, design, how a screen compares with a design, cross-system behaviour no test exercises, the final review.\nWhen the project's .handdown.toml sets `screenshot`, handdown checks screenshots for broken layouts, so front-end changes are good fits too; read any WARNING in the report.\nPoor fits: edits of about 40 lines or less (do them yourself, the round trip costs more) and splitting test and implementation into two delegations (hand over both in one task).\nSize it: `reasoning: \"low\"` for small, fully specified changes; default `medium`; `high` only for tricky logic; avoid `none`. `max_tool_calls`: 30 for one file, otherwise leave it unset (limit 120 by default).\nIf the result says status: running, wait without polling: run `handdown wait <task_id> [<task_id> ...]` as a background command (see AGENTS.md / CLAUDE.md), or call await_task.\nTo compare local models, pass `model` to delegate_task, but only when handdown_status says model switching is supported.\nOn gave_up or verify_failed with a diff that heads the right way, call continue_task instead of starting over.\nOn needs_input, answer the question with continue_task (instruction); answer it yourself only when that follows from what the user asked, the code or decisions already made, otherwise ask the user first.\nThe report is compact on purpose: spot-check with `git diff` on the listed files instead of re-reading everything. A passing verify covers only what it runs: read tests the local model wrote.\nIf the change is wrong, call revert_task, or fix it yourself."
 )]
-impl ServerHandler for Bridge {}
+impl ServerHandler for HanddownServer {}
 
 /// Long-poll seconds actually used. Capped so a call never outlives a client's
 /// tool timeout (Codex defaults to about 60s).

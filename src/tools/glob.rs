@@ -109,13 +109,13 @@ mod tests {
     }
 
     #[test]
-    fn glob_hides_bridge_dir_and_git() {
+    fn glob_hides_state_dir_and_git() {
         let (d, sb) = project();
-        std::fs::create_dir_all(d.path().join(".llm-bridge")).unwrap();
-        std::fs::write(d.path().join(".llm-bridge/x.rs"), "x").unwrap();
+        std::fs::create_dir_all(d.path().join(".handdown")).unwrap();
+        std::fs::write(d.path().join(".handdown/x.rs"), "x").unwrap();
         std::fs::write(d.path().join(".git/x.rs"), "x").unwrap();
         let out = glob(&sb, "*.rs", None).unwrap();
-        assert!(!out.contains(".llm-bridge"), "{out}");
+        assert!(!out.contains(".handdown"), "{out}");
         assert!(!out.contains(".git"), "{out}");
     }
 

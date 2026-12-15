@@ -1,4 +1,4 @@
-//! Pure editor for the `[llm]` keys `llm-bridge config` manages. Comments, other sections
+//! Pure editor for the `[llm]` keys `handdown config` manages. Comments, other sections
 //! and the file's line endings are kept.
 
 use toml_edit::{DocumentMut, Item, Table, TableLike};

@@ -1,27 +1,27 @@
 //! The delegation guidance section in CLAUDE.md / AGENTS.md, fenced by markers.
 
-pub const START: &str = "<!-- llm-bridge:start -->";
-pub const END: &str = "<!-- llm-bridge:end -->";
+pub const START: &str = "<!-- handdown:start -->";
+pub const END: &str = "<!-- handdown:end -->";
 
 const INCOMPLETE: &str =
-    "found an incomplete llm-bridge section; fix or remove the llm-bridge markers by hand";
+    "found an incomplete handdown section; fix or remove the handdown markers by hand";
 
 /// Instructions that make the cloud agent delegate on its own.
 pub fn guidance() -> String {
     [
-        "## Local model delegation (llm-bridge)",
+        "## Local model delegation (handdown)",
         "",
-        "This project has the `llm-bridge` MCP server. It hands coding work to a local model so the cloud quota is spent on thinking, not typing.",
+        "This project has the `handdown` MCP server. It hands coding work to a local model so the cloud quota is spent on thinking, not typing.",
         "",
         "- **Delegate proactively** with `delegate_task` whenever you can say what \"done\" looks like and a command can check it. Tests that exercise the behaviour count; a build, type check or lint is enough only when compiling is the whole point. Touching many files or layers is not a reason to keep a task: a whole feature across several files and layers is a good one once its behaviour and interfaces are decided. Do not wait to be asked.",
         "- **Do not delegate small edits.** A change of roughly 40 lines or less is cheaper to make yourself: writing the task, waiting and reading the report costs more than one `edit_file`. The best fit is one task with a clear interface, 300+ lines of output, or many repetitive tests.",
         "- **One task, not two.** Do not split test and implementation into two delegations (red, then green) unless you must inspect the failing state. Hand over both together.",
         "- **Keep for yourself** what no command can judge: finding out what the user wants, design decisions, how a screen compares with a mockup, behaviour across systems that no test here exercises, and the final review.",
-        "- **Screens:** when `.llm-bridge.toml` sets `screenshot`, llm-bridge compares screenshots from before and after the task and sends broken layouts back to the local model, so front-end changes are good tasks too. Read any `WARNING` in the report before accepting.",
-        "- **Files the local model cannot change:** `.llm-bridge.toml`, `.mcp.json` and `.vscode/` in the project root; `.claude/`, `.codex/`, `.agents/`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` and `GEMINI.md` in any folder. Edit these yourself and leave them out of the task.",
+        "- **Screens:** when `.handdown.toml` sets `screenshot`, handdown compares screenshots from before and after the task and sends broken layouts back to the local model, so front-end changes are good tasks too. Read any `WARNING` in the report before accepting.",
+        "- **Files the local model cannot change:** `.handdown.toml`, `.mcp.json` and `.vscode/` in the project root; `.claude/`, `.codex/`, `.agents/`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` and `GEMINI.md` in any folder. Edit these yourself and leave them out of the task.",
         "- **Write the task so it needs no questions:** the goal, the definition of done, the decisions already made (error handling, names, interfaces other code relies on) and what not to touch. List the files or symbols you know in `files`; pass `verify` when the project has no default.",
         "- Size each task: pass `reasoning: \"low\"` for small, fully specified changes; keep the default (`medium`) otherwise; use `high` only for tricky logic. Avoid `none`. Leave `max_tool_calls` unset for anything that touches several files: the limit is 120 by default and a task that gets stuck is stopped early. Set 30 for a change in a single file.",
-        "- If the result says `status: running`, wait without polling: run `llm-bridge wait <task_id>` as a background command, from the project directory. It prints the final report when the task ends. Delegated several independent tasks? Start them all first, then wait for all of them with one command: `llm-bridge wait <id1> <id2> ...`.",
+        "- If the result says `status: running`, wait without polling: run `handdown wait <task_id>` as a background command, from the project directory. It prints the final report when the task ends. Delegated several independent tasks? Start them all first, then wait for all of them with one command: `handdown wait <id1> <id2> ...`.",
         "  - Claude Code: Bash tool with `run_in_background: true`; you are notified when it exits.",
         "  - Antigravity: `run_command` with `WaitMsBeforeAsync: 500`, run from the project directory, then end your turn; you are woken when it exits.",
         "  - Codex: `exec_command`, then `write_stdin` with empty `chars` and `yield_time_ms: 300000`; repeat until it exits.",
@@ -34,12 +34,12 @@ pub fn guidance() -> String {
     .join("\n")
 }
 
-/// The whole content of `.agents/rules/llm-bridge.md`: an Antigravity rule that is always on.
+/// The whole content of `.agents/rules/handdown.md`: an Antigravity rule that is always on.
 pub fn antigravity_rule() -> String {
     format!(
         "---
 trigger: always_on
-description: llm-bridge delegation guidance
+description: handdown delegation guidance
 ---
 
 {}
@@ -238,13 +238,13 @@ mod tests {
     fn guidance_mentions_wait_per_client() {
         let g = guidance();
         for word in [
-            "llm-bridge wait <task_id>",
+            "handdown wait <task_id>",
             "run_in_background",
             "WaitMsBeforeAsync",
             "yield_time_ms: 300000",
             "reasoning: \"low\"",
             "max_tool_calls",
-            "llm-bridge wait <id1> <id2>",
+            "handdown wait <id1> <id2>",
             "continue_task",
             "Leave `max_tool_calls` unset",
             "Do not delegate small edits",

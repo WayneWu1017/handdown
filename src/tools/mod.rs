@@ -63,13 +63,13 @@ pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
 }
 
 /// The walk `grep`, `glob` and `list_dir` share: hidden files stay out except `.gitignore`
-/// itself, `.git` and the bridge dir are skipped, and inside a dependency the `.gitignore`
+/// itself, `.git` and the state dir are skipped, and inside a dependency the `.gitignore`
 /// rules do not apply. Callers may add their own settings on the result.
 pub(crate) fn project_walker(sb: &Sandbox, start: &Path, dep: bool) -> ignore::WalkBuilder {
     let sb_filter = sb.clone();
     let mut walk = ignore::WalkBuilder::new(start);
     walk.hidden(false)
-        .filter_entry(move |e| e.file_name() != ".git" && !sb_filter.is_bridge_dir(e.path()));
+        .filter_entry(move |e| e.file_name() != ".git" && !sb_filter.is_state_dir(e.path()));
     if dep {
         // A dependency's own .gitignore says nothing about what the model should see.
         walk.standard_filters(false);

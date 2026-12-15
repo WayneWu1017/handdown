@@ -101,14 +101,14 @@ pub fn state_text(s: &TaskState, now: u64) -> String {
         }
     }
     lines.push(format!(
-        "To wait without polling, run `llm-bridge wait {}` as a background command \
-(see the llm-bridge section in AGENTS.md / CLAUDE.md), or call await_task again.",
+        "To wait without polling, run `handdown wait {}` as a background command \
+(see the handdown section in AGENTS.md / CLAUDE.md), or call await_task again.",
         s.id
     ));
     lines.join("\n")
 }
 
-/// One line per active task for `bridge_status`.
+/// One line per active task for `handdown_status`.
 pub fn status_line(s: &TaskState, now: u64) -> String {
     let task: String = s.task.chars().take(60).collect();
     match &s.progress {
@@ -198,7 +198,7 @@ mod tests {
         );
         assert!(t.contains("context: 46.3k tokens"), "{t}");
         assert!(t.contains("last tool: edit_file a.dart"), "{t}");
-        assert!(t.contains("run `llm-bridge wait 01a2`"), "{t}");
+        assert!(t.contains("run `handdown wait 01a2`"), "{t}");
     }
 
     #[test]
@@ -218,7 +218,7 @@ mod tests {
     fn running_without_progress_is_short() {
         let t = state_text(&running(None), 5);
         assert!(t.starts_with("task: 01a2\nstatus: running\n"), "{t}");
-        assert!(t.contains("llm-bridge wait 01a2"), "{t}");
+        assert!(t.contains("handdown wait 01a2"), "{t}");
         assert!(!t.contains("progress:"), "{t}");
     }
 

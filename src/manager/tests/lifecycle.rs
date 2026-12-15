@@ -125,7 +125,7 @@ async fn revert_running_task_is_refused() {
 async fn verify_from_project_config_is_used() {
     let e = env(Arc::new(ScriptedBackend::new(edit_and_finish())));
     let p = git_project();
-    std::fs::write(p.path().join(".llm-bridge.toml"), "verify = \"exit 0\"\n").unwrap();
+    std::fs::write(p.path().join(".handdown.toml"), "verify = \"exit 0\"\n").unwrap();
     let id = e.mgr.delegate(req(p.path())).await.unwrap();
     let s = e.mgr.wait(&id, 10).await.unwrap();
     assert!(s.report.unwrap().contains("verify: `exit 0` passed"));

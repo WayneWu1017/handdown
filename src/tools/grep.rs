@@ -239,14 +239,14 @@ mod tests {
     }
 
     #[test]
-    fn grep_skips_bridge_dir() {
+    fn grep_skips_state_dir() {
         let (d, sb) = project();
-        std::fs::create_dir_all(d.path().join(".llm-bridge/tasks")).unwrap();
-        std::fs::write(d.path().join(".llm-bridge/tasks/s.json"), "needle\n").unwrap();
+        std::fs::create_dir_all(d.path().join(".handdown/tasks")).unwrap();
+        std::fs::write(d.path().join(".handdown/tasks/s.json"), "needle\n").unwrap();
         std::fs::write(d.path().join("src/a.txt"), "needle\n").unwrap();
         let out = grep(&sb, "needle", None, None).unwrap();
         assert!(out.contains("src/a.txt"));
-        assert!(!out.contains(".llm-bridge"), "{out}");
+        assert!(!out.contains(".handdown"), "{out}");
     }
 
     #[test]

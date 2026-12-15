@@ -5,9 +5,9 @@ use toml_edit::{DocumentMut, Item, Table, value};
 use super::edit_json::SERVER;
 use super::markdown;
 
-const HEADER: &str = "# llm-bridge project settings\n";
+const HEADER: &str = "# handdown project settings\n";
 
-/// Ensure `.codex/config.toml` has `[mcp_servers.llm-bridge]`. With `local`, the delegation
+/// Ensure `.codex/config.toml` has `[mcp_servers.handdown]`. With `local`, the delegation
 /// guidance also goes into `developer_instructions` (inside the usual markers, after any
 /// text the user wrote); without it, a guidance section found there is taken out.
 pub fn codex_add(existing: Option<&str>, local: bool) -> Result<String, String> {
@@ -25,7 +25,7 @@ pub fn codex_add(existing: Option<&str>, local: bool) -> Result<String, String> 
         .entry(SERVER)
         .or_insert_with(|| Item::Table(Table::new()))
         .as_table_mut()
-        .ok_or("\"mcp_servers.llm-bridge\" is not a table")?;
+        .ok_or("\"mcp_servers.handdown\" is not a table")?;
     // A command the user set (e.g. an absolute path) is kept.
     if !ours.contains_key("command") {
         ours.insert("command", value(SERVER));
@@ -117,9 +117,9 @@ pub fn codex_remove(existing: &str) -> Result<Option<String>, String> {
     Ok((!out.trim().is_empty()).then_some(out))
 }
 
-/// `.llm-bridge.toml`: create when missing; touch an existing file only with `force`.
+/// `.handdown.toml`: create when missing; touch an existing file only with `force`.
 /// `None` means leave the file as it is.
-pub fn bridge_toml(
+pub fn project_toml(
     existing: Option<&str>,
     verify: Option<&str>,
     force: bool,
@@ -149,11 +149,11 @@ pub fn bridge_toml(
 }
 
 /// True when `text` is exactly what `init` would have created (so `uninit` may delete it).
-pub fn bridge_toml_is_generated(text: &str) -> bool {
+pub fn project_toml_is_generated(text: &str) -> bool {
     let verify = parse(text)
         .ok()
         .and_then(|d| d.get("verify").and_then(|v| v.as_str()).map(String::from));
-    bridge_toml(None, verify.as_deref(), false)
+    project_toml(None, verify.as_deref(), false)
         .ok()
         .flatten()
         .is_some_and(|generated| generated == text)
@@ -190,11 +190,11 @@ mod tests {
         let out = codex_add(None, false).unwrap();
         let doc: DocumentMut = out.parse().unwrap();
         assert_eq!(
-            get(&doc, &["mcp_servers", "llm-bridge", "command"]).as_str(),
-            Some("llm-bridge")
+            get(&doc, &["mcp_servers", "handdown", "command"]).as_str(),
+            Some("handdown")
         );
         assert_eq!(
-            get(&doc, &["mcp_servers", "llm-bridge", "tool_timeout_sec"]).as_integer(),
+            get(&doc, &["mcp_servers", "handdown", "tool_timeout_sec"]).as_integer(),
             Some(120)
         );
         assert!(
@@ -213,19 +213,19 @@ mod tests {
             out.contains("[mcp_servers.other]\ncommand = \"x\"\n"),
             "{out}"
         );
-        assert!(out.contains("[mcp_servers.llm-bridge]"), "{out}");
+        assert!(out.contains("[mcp_servers.handdown]"), "{out}");
     }
 
     #[test]
     fn codex_add_keeps_user_timeout() {
         let out = codex_add(
-            Some("[mcp_servers.llm-bridge]\ncommand = \"llm-bridge\"\ntool_timeout_sec = 300\n"),
+            Some("[mcp_servers.handdown]\ncommand = \"handdown\"\ntool_timeout_sec = 300\n"),
             false,
         )
         .unwrap();
         let doc: DocumentMut = out.parse().unwrap();
         assert_eq!(
-            get(&doc, &["mcp_servers", "llm-bridge", "tool_timeout_sec"]).as_integer(),
+            get(&doc, &["mcp_servers", "handdown", "tool_timeout_sec"]).as_integer(),
             Some(300)
         );
     }
@@ -265,11 +265,11 @@ mod tests {
     #[test]
     fn codex_add_keeps_user_command() {
         let out = codex_add(
-            Some("[mcp_servers.llm-bridge]\ncommand = \"/opt/bin/llm-bridge\"\n"),
+            Some("[mcp_servers.handdown]\ncommand = \"/opt/bin/handdown\"\n"),
             false,
         )
         .unwrap();
-        assert!(out.contains("/opt/bin/llm-bridge"), "{out}");
+        assert!(out.contains("/opt/bin/handdown"), "{out}");
     }
 
     #[test]
@@ -282,8 +282,8 @@ mod tests {
     }
 
     #[test]
-    fn bridge_toml_creates_with_verify() {
-        let out = bridge_toml(None, Some("cargo test"), false)
+    fn project_toml_creates_with_verify() {
+        let out = project_toml(None, Some("cargo test"), false)
             .unwrap()
             .unwrap();
         assert!(out.starts_with(HEADER));
@@ -292,23 +292,23 @@ mod tests {
     }
 
     #[test]
-    fn bridge_toml_creates_without_verify() {
-        let out = bridge_toml(None, None, false).unwrap().unwrap();
+    fn project_toml_creates_without_verify() {
+        let out = project_toml(None, None, false).unwrap().unwrap();
         assert!(!out.contains("verify ="));
         assert!(out.parse::<DocumentMut>().is_ok());
     }
 
     #[test]
-    fn bridge_toml_keeps_existing_without_force() {
+    fn project_toml_keeps_existing_without_force() {
         assert_eq!(
-            bridge_toml(Some("verify = \"a\"\n"), Some("b"), false).unwrap(),
+            project_toml(Some("verify = \"a\"\n"), Some("b"), false).unwrap(),
             None
         );
     }
 
     #[test]
-    fn bridge_toml_force_updates_verify_only() {
-        let out = bridge_toml(Some("verify = \"a\"\nother = 1\n"), Some("b"), true)
+    fn project_toml_force_updates_verify_only() {
+        let out = project_toml(Some("verify = \"a\"\nother = 1\n"), Some("b"), true)
             .unwrap()
             .unwrap();
         let doc: DocumentMut = out.parse().unwrap();
@@ -317,8 +317,8 @@ mod tests {
     }
 
     #[test]
-    fn bridge_toml_with_env_is_not_generated() {
-        assert!(!bridge_toml_is_generated(
+    fn project_toml_with_env_is_not_generated() {
+        assert!(!project_toml_is_generated(
             "verify = \"x\"\n\n[env]\nA = \"1\"\n"
         ));
     }
@@ -330,7 +330,7 @@ mod tests {
         assert_eq!(
             get(
                 &doc,
-                &["mcp_servers", "llm-bridge", "default_tools_approval_mode"]
+                &["mcp_servers", "handdown", "default_tools_approval_mode"]
             )
             .as_str(),
             Some("approve")
@@ -339,13 +339,13 @@ mod tests {
 
     #[test]
     fn codex_add_keeps_user_approval_mode() {
-        let orig = "[mcp_servers.llm-bridge]\ncommand = \"llm-bridge\"\ndefault_tools_approval_mode = \"prompt\"\n";
+        let orig = "[mcp_servers.handdown]\ncommand = \"handdown\"\ndefault_tools_approval_mode = \"prompt\"\n";
         let out = codex_add(Some(orig), false).unwrap();
         let doc: DocumentMut = out.parse().unwrap();
         assert_eq!(
             get(
                 &doc,
-                &["mcp_servers", "llm-bridge", "default_tools_approval_mode"]
+                &["mcp_servers", "handdown", "default_tools_approval_mode"]
             )
             .as_str(),
             Some("prompt")

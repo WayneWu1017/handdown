@@ -1,5 +1,5 @@
-//! Puts the short commit hash the binary is built from into `LLM_BRIDGE_COMMIT` ("" when the
-//! source is not a git checkout, e.g. a source tarball), so `llm-bridge --version` can tell two
+//! Puts the short commit hash the binary is built from into `HANDDOWN_COMMIT` ("" when the
+//! source is not a git checkout, e.g. a source tarball), so `handdown --version` can tell two
 //! builds of the same version apart.
 
 use std::path::Path;
@@ -29,6 +29,6 @@ fn main() {
             println!("cargo:rerun-if-changed=.git/{reference}");
         }
     }
-    println!("cargo:rustc-env=LLM_BRIDGE_COMMIT={commit}");
+    println!("cargo:rustc-env=HANDDOWN_COMMIT={commit}");
     println!("cargo:rerun-if-changed=build.rs");
 }

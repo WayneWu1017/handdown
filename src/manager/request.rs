@@ -87,7 +87,7 @@ pub fn plan_model(llm: &LlmConfig, requested: Option<&str>) -> Result<Option<Str
     }
     if !llm.switches_models() {
         return Err(format!(
-            "this server ({}) cannot switch models per task; change `model` in the llm-bridge config and restart the client",
+            "this server ({}) cannot switch models per task; change `model` in the handdown config and restart the client",
             llm.server.as_str()
         ));
     }

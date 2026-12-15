@@ -58,7 +58,7 @@ pub struct WebUse {
     pub kind: WebKind,
     /// The query, or the address of the page.
     pub arg: String,
-    /// False when llm-bridge refused the call, so nothing left the computer.
+    /// False when handdown refused the call, so nothing left the computer.
     pub sent: bool,
     /// Why it failed; None = it was answered.
     pub error: Option<String>,
