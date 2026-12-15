@@ -2,7 +2,7 @@
 //!
 //! Detection looks at the project root and one directory below (git ignore rules apply,
 //! hidden directories are skipped) and applies the same table to every directory.
-//! `[commands]` in `.llm-bridge.toml` may turn the whole thing off or replace single names.
+//! `[commands]` in `.handdown.toml` may turn the whole thing off or replace single names.
 
 use std::path::{Path, PathBuf};
 
@@ -785,7 +785,7 @@ mod tests {
     fn filter_template_without_placeholder_is_an_error() {
         let d = project(&[("Cargo.toml", "[package]\n")]);
         std::fs::write(
-            d.path().join(".llm-bridge.toml"),
+            d.path().join(".handdown.toml"),
             "[commands.test]\nrun = \"cargo test\"\nfilter = \"--exact\"\n",
         )
         .unwrap();
@@ -800,7 +800,7 @@ mod tests {
     fn unknown_key_in_a_commands_entry_is_an_error() {
         let d = project(&[("Cargo.toml", "[package]\n")]);
         std::fs::write(
-            d.path().join(".llm-bridge.toml"),
+            d.path().join(".handdown.toml"),
             "[commands.test]\nrun = \"cargo test\"\nextra = 1\n",
         )
         .unwrap();

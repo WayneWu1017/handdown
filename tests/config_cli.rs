@@ -1,4 +1,4 @@
-//! `llm-bridge config` through the real binary.
+//! `handdown config` through the real binary.
 
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -7,9 +7,9 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn run(config: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_llm-bridge"))
+    Command::new(env!("CARGO_BIN_EXE_handdown"))
         .args(args)
-        .env("LLM_BRIDGE_CONFIG", config)
+        .env("HANDDOWN_CONFIG", config)
         .stdin(Stdio::null())
         .output()
         .unwrap()

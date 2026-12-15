@@ -1,4 +1,4 @@
-//! `llm-bridge wait <task_id>` through the real binary, against a hand-written state file.
+//! `handdown wait <task_id>` through the real binary, against a hand-written state file.
 
 use std::io::Read;
 use std::path::Path;
@@ -12,7 +12,7 @@ fn now() -> u64 {
         .as_secs()
 }
 
-/// Write `<data>/tasks/<id>/state.json` the way llm-bridge stores it.
+/// Write `<data>/tasks/<id>/state.json` the way handdown stores it.
 fn write_state(data: &Path, id: &str, status: &str, report: Option<&str>, heartbeat_at: u64) {
     write_state_in(
         &data.join("tasks").join(id),
@@ -24,7 +24,7 @@ fn write_state(data: &Path, id: &str, status: &str, report: Option<&str>, heartb
     );
 }
 
-/// Same, into an explicit task folder (the project's `.llm-bridge/tasks/<id>`).
+/// Same, into an explicit task folder (the project's `.handdown/tasks/<id>`).
 fn write_state_in(
     dir: &Path,
     data: &Path,
@@ -44,12 +44,12 @@ fn write_state_in(
 }
 
 fn wait_cmd(data: &Path, args: &[&str]) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_llm-bridge"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_handdown"));
     c.arg("wait")
         .args(args)
-        .env("LLM_BRIDGE_DATA_DIR", data)
-        .env("LLM_BRIDGE_WAIT_POLL_MS", "50")
-        .env("LLM_BRIDGE_WAIT_CONFIRM_MS", "0")
+        .env("HANDDOWN_DATA_DIR", data)
+        .env("HANDDOWN_WAIT_POLL_MS", "50")
+        .env("HANDDOWN_WAIT_CONFIRM_MS", "0")
         .current_dir(data)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -134,7 +134,7 @@ fn wait_does_not_interrupt_when_heartbeat_resumes() {
     let d = tempfile::tempdir().unwrap();
     write_state(d.path(), "t1", "running", None, now() - 120);
     let child = wait_cmd(d.path(), &["t1"])
-        .env("LLM_BRIDGE_WAIT_CONFIRM_MS", "2000")
+        .env("HANDDOWN_WAIT_CONFIRM_MS", "2000")
         .spawn()
         .unwrap();
     std::thread::sleep(Duration::from_millis(500));
@@ -152,7 +152,7 @@ fn wait_does_not_interrupt_when_heartbeat_resumes() {
 fn wait_finds_state_in_project_from_subdir() {
     let data = tempfile::tempdir().unwrap();
     let proj = tempfile::tempdir().unwrap();
-    let task_dir = proj.path().join(".llm-bridge/tasks/p1");
+    let task_dir = proj.path().join(".handdown/tasks/p1");
     write_state_in(&task_dir, proj.path(), "p1", "success", Some(REPORT), now());
     let sub = proj.path().join("web/src");
     std::fs::create_dir_all(&sub).unwrap();
@@ -278,7 +278,7 @@ fn wait_works_when_the_data_dir_cannot_be_created() {
     let data = blocker.join("data");
     let proj = tempfile::tempdir().unwrap();
     write_state_in(
-        &proj.path().join(".llm-bridge/tasks/p9"),
+        &proj.path().join(".handdown/tasks/p9"),
         proj.path(),
         "p9",
         "success",
@@ -287,10 +287,10 @@ fn wait_works_when_the_data_dir_cannot_be_created() {
     );
     let sub = proj.path().join("web");
     std::fs::create_dir_all(&sub).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_llm-bridge"))
+    let out = Command::new(env!("CARGO_BIN_EXE_handdown"))
         .args(["wait", "p9"])
-        .env("LLM_BRIDGE_DATA_DIR", &data)
-        .env("LLM_BRIDGE_WAIT_POLL_MS", "50")
+        .env("HANDDOWN_DATA_DIR", &data)
+        .env("HANDDOWN_WAIT_POLL_MS", "50")
         .current_dir(&sub)
         .stdin(Stdio::null())
         .output()

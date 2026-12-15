@@ -1,4 +1,4 @@
-//! The version text `llm-bridge --version` and `bridge_status` show.
+//! The version text `handdown --version` and `handdown_status` show.
 //!
 //! The version number alone cannot tell two builds apart (a development build and the release it
 //! is based on both say `0.4.0`), so the commit the binary was built from comes with it, and
@@ -9,7 +9,7 @@ use crate::server_kind::ServerKind;
 
 const PACKAGE: &str = env!("CARGO_PKG_VERSION");
 /// Short commit hash from `build.rs`; empty when the source was not a git checkout.
-const COMMIT: &str = env!("LLM_BRIDGE_COMMIT");
+const COMMIT: &str = env!("HANDDOWN_COMMIT");
 
 /// `0.4.0 (a1b2c3d)`, or just `0.4.0` when the commit is unknown.
 pub fn build_id() -> String {

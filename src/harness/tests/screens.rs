@@ -5,18 +5,18 @@ use crate::testing::Looked;
 /// whenever the model edits `hello` to `bye`.
 fn shots_cmd() -> &'static str {
     if cfg!(windows) {
-        r#"copy src\a.txt "%LLM_BRIDGE_SHOTS%\page.png" >nul"#
+        r#"copy src\a.txt "%HANDDOWN_SHOTS%\page.png" >nul"#
     } else {
-        r#"cp src/a.txt "$LLM_BRIDGE_SHOTS/page.png""#
+        r#"cp src/a.txt "$HANDDOWN_SHOTS/page.png""#
     }
 }
 
 /// Like [`shots_cmd`], but fails after the edit: `findstr`/`grep` find no `hello` any more.
 fn failing_shots_cmd() -> &'static str {
     if cfg!(windows) {
-        r#"findstr hello src\a.txt >nul && copy src\a.txt "%LLM_BRIDGE_SHOTS%\page.png" >nul"#
+        r#"findstr hello src\a.txt >nul && copy src\a.txt "%HANDDOWN_SHOTS%\page.png" >nul"#
     } else {
-        r#"grep -q hello src/a.txt && cp src/a.txt "$LLM_BRIDGE_SHOTS/page.png""#
+        r#"grep -q hello src/a.txt && cp src/a.txt "$HANDDOWN_SHOTS/page.png""#
     }
 }
 
@@ -81,18 +81,18 @@ async fn run_shots(e: &Env, b: &ScriptedBackend, inp: TaskInput) -> HarnessOutco
 /// A screenshot command with two screens, both copies of `src/a.txt`: the edit changes both.
 fn changed_pair() -> &'static str {
     if cfg!(windows) {
-        r#"copy src\a.txt "%LLM_BRIDGE_SHOTS%\page.png" >nul & copy src\a.txt "%LLM_BRIDGE_SHOTS%\extra.png" >nul"#
+        r#"copy src\a.txt "%HANDDOWN_SHOTS%\page.png" >nul & copy src\a.txt "%HANDDOWN_SHOTS%\extra.png" >nul"#
     } else {
-        r#"cp src/a.txt "$LLM_BRIDGE_SHOTS/page.png" && cp src/a.txt "$LLM_BRIDGE_SHOTS/extra.png""#
+        r#"cp src/a.txt "$HANDDOWN_SHOTS/page.png" && cp src/a.txt "$HANDDOWN_SHOTS/extra.png""#
     }
 }
 /// Like [`changed_pair`], but `extra.png` is only written while `src/a.txt` still says
 /// `hello`, so it goes missing after the edit.
 fn extra_while_hello() -> &'static str {
     if cfg!(windows) {
-        r#"copy src\a.txt "%LLM_BRIDGE_SHOTS%\page.png" >nul & findstr hello src\a.txt >nul && copy src\a.txt "%LLM_BRIDGE_SHOTS%\extra.png" >nul & exit 0"#
+        r#"copy src\a.txt "%HANDDOWN_SHOTS%\page.png" >nul & findstr hello src\a.txt >nul && copy src\a.txt "%HANDDOWN_SHOTS%\extra.png" >nul & exit 0"#
     } else {
-        r#"cp src/a.txt "$LLM_BRIDGE_SHOTS/page.png"; grep -q hello src/a.txt && cp src/a.txt "$LLM_BRIDGE_SHOTS/extra.png" || true"#
+        r#"cp src/a.txt "$HANDDOWN_SHOTS/page.png"; grep -q hello src/a.txt && cp src/a.txt "$HANDDOWN_SHOTS/extra.png" || true"#
     }
 }
 
@@ -253,7 +253,7 @@ async fn missing_screen_is_a_problem() {
     assert!(out.report.contains("WARNING"), "{}", out.report);
     assert!(
         out.report
-            .contains("before: .llm-bridge/tasks/t1/shots/before/extra.png"),
+            .contains("before: .handdown/tasks/t1/shots/before/extra.png"),
         "{}",
         out.report
     );

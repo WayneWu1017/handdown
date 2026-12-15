@@ -1,11 +1,11 @@
-//! The project-local `.llm-bridge/` folder against a real git repository.
+//! The project-local `.handdown/` folder against a real git repository.
 
 use std::process::Command;
 
-use llm_bridge::store::{TaskState, TaskStatus, TaskStore};
+use handdown::store::{TaskState, TaskStatus, TaskStore};
 
 #[test]
-fn bridge_dir_is_invisible_to_git() {
+fn state_dir_is_invisible_to_git() {
     let proj = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
         Command::new("git")
@@ -43,5 +43,5 @@ fn bridge_dir_is_invisible_to_git() {
     let out = git(&["status", "--porcelain", "--untracked-files=all"]).unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     assert!(text.contains("a.txt"), "{text}");
-    assert!(!text.contains(".llm-bridge"), "{text}");
+    assert!(!text.contains(".handdown"), "{text}");
 }

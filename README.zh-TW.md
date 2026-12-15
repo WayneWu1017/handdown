@@ -1,11 +1,11 @@
-# llm-bridge
+# handdown
 
 [English](README.md) | 繁體中文
 
 讓雲端 coding agent（Claude Code、Codex、Antigravity）把寫 code 的工作委派給**地端模型**的 MCP server，目的是**省雲端額度**。
 
 ```
-雲端 agent ──MCP(stdio)──▶ llm-bridge ──OpenAI API──▶ 地端模型 server（Strata、Basalt 等）
+雲端 agent ──MCP(stdio)──▶ handdown ──OpenAI API──▶ 地端模型 server（Strata、Basalt 等）
                               │
                               ├─ 沙箱內的讀檔 / 搜尋 / 編輯工具（+ codegraph，選配）
                               └─ 改完執行 verify 指令，失敗就讓地端模型自己修
@@ -13,7 +13,7 @@
 
 雲端 agent 只要交代任務，地端模型會自己找 context、直接改檔、跑驗證，最後回傳一份精簡報告：狀態、改了哪些檔、驗證結果、一段說明。雲端不用把 code 讀進來再寫出去。
 
-**畫面檢查（選配）。** 在專案裡給一行截圖指令，llm-bridge 會比對任務前後的畫面，版面壞掉就交回地端修。推論伺服器要能收圖片。見[畫面檢查](docs/usage.zh-TW.md#畫面檢查選配)。
+**畫面檢查（選配）。** 在專案裡給一行截圖指令，handdown 會比對任務前後的畫面，版面壞掉就交回地端修。推論伺服器要能收圖片。見[畫面檢查](docs/usage.zh-TW.md#畫面檢查選配)。
 
 ## 效益
 
@@ -53,24 +53,24 @@
 Linux：
 
 ```bash
-curl -fsSL https://github.com/WayneWu1017/llm-bridge/releases/latest/download/llm-bridge-installer.sh | sh
+curl -fsSL https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-installer.sh | sh
 ```
 
 Windows（PowerShell）：
 
 ```powershell
-irm https://github.com/WayneWu1017/llm-bridge/releases/latest/download/llm-bridge-installer.ps1 | iex
+irm https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-installer.ps1 | iex
 ```
 
 **2. 開新的終端機**（安裝腳本改的 PATH 只對之後開的終端機生效），設定要連的 server：
 
 ```bash
-llm-bridge config
+handdown config
 ```
 
 它會依序詢問 server 類型、`base_url`、API key 和 model，直接按 Enter 就保留目前的值。
 
-**找不到 `llm-bridge`？** 已經開著的視窗不會更新 PATH。Windows Terminal 或 VS Code 開「新分頁」也不夠，要把整個程式關掉再開。不想重開的話，在目前的視窗執行：
+**找不到 `handdown`？** 已經開著的視窗不會更新 PATH。Windows Terminal 或 VS Code 開「新分頁」也不夠，要把整個程式關掉再開。不想重開的話，在目前的視窗執行：
 
 ```powershell
 # Windows（PowerShell）
@@ -82,18 +82,32 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 . "$HOME/.cargo/env"
 ```
 
-**更新**：重跑第 1 步的安裝指令，或執行 `llm-bridge-update`。
+**更新**：重跑第 1 步的安裝指令，或執行 `handdown-update`。
 
 **從原始碼安裝**：需要 Rust stable（Windows 要有 MSVC Build Tools），在 clone 下來的 repo 裡執行 `cargo install --path .`。
 
+## 從 llm-bridge 升級
+
+v0.10.0 以前叫 llm-bridge。不會自動搬移。
+
+1. 舊的安裝網址和 `llm-bridge-update` 拿不到新版。用上面第 1 步的指令安裝。
+2. 全域設定不會帶過來：重跑 `handdown config`，或把舊的 `config.toml` 複製到 `handdown config --show` 顯示的新位置。
+3. 每個專案：
+   - 把 `.llm-bridge.toml` 改名成 `.handdown.toml`；
+   - 截圖指令裡的 `LLM_BRIDGE_SHOTS` 改成 `HANDDOWN_SHOTS`；
+   - 執行 `llm-bridge uninit`，再執行 `handdown init`（原本用 `--local` 的照樣加）。
+4. 重開已經開著的 Claude Code、Codex、Antigravity session。重開之前它們還在跑舊版，舊版不會保護 `.handdown.toml`。
+5. llm-bridge 開始的任務，不能用 handdown 續做或還原。
+6. 確認都正常後，可以刪掉舊的 `llm-bridge` 和 `llm-bridge-update` 執行檔、舊的 `llm-bridge` 設定與資料資料夾，以及各專案的 `.llm-bridge/`。
+
 ## 在專案裡啟用
 
-安裝不會自動啟用任何東西。llm-bridge 一律逐專案啟用，不寫全域設定。到你的專案目錄執行：
+安裝不會自動啟用任何東西。handdown 一律逐專案啟用，不寫全域設定。到你的專案目錄執行：
 
 ```bash
-llm-bridge init              # 設定 Claude Code、Codex、Antigravity CLI
-llm-bridge init --local      # 同上，但所有檔案都不進 git
-llm-bridge uninit            # 移除 init 加過的所有東西
+handdown init              # 設定 Claude Code、Codex、Antigravity CLI
+handdown init --local      # 同上，但所有檔案都不進 git
+handdown uninit            # 移除 init 加過的所有東西
 ```
 
 `init` 會註冊 MCP server、在 `CLAUDE.md` / `AGENTS.md` 加上委派說明，並依專案類型偵測驗證指令（可用 `--verify "make test"` 指定）。Claude Code 和 Codex 還需要信任這個專案，細節見[單一專案設定](docs/usage.zh-TW.md#單一專案一鍵設定建議)。
@@ -102,8 +116,8 @@ llm-bridge uninit            # 移除 init 加過的所有東西
 
 ## 安全性
 
-- 地端模型只能讀寫專案根目錄內的檔案（另可唯讀查看相依套件原始碼），碰不到 `.git/` 和 `.llm-bridge/`。能執行指令或指揮 agent 的檔案（`.llm-bridge.toml`、`.mcp.json`、`.vscode/`、`.claude/`、`.codex/`、`.agents/`、`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`，[完整清單](docs/usage.zh-TW.md#地端模型能做的事)）也不能改。
-- 地端模型**沒有 shell**。llm-bridge 只執行你設定的 `verify`、`check`，以及從專案偵測出的 format、lint、test、build [具名指令](docs/usage.zh-TW.md#設定)（`commands = false` 可關掉）。
+- 地端模型只能讀寫專案根目錄內的檔案（另可唯讀查看相依套件原始碼），碰不到 `.git/` 和 `.handdown/`。能執行指令或指揮 agent 的檔案（`.handdown.toml`、`.mcp.json`、`.vscode/`、`.claude/`、`.codex/`、`.agents/`、`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`，[完整清單](docs/usage.zh-TW.md#地端模型能做的事)）也不能改。
+- 地端模型**沒有 shell**。handdown 只執行你設定的 `verify`、`check`，以及從專案偵測出的 format、lint、test、build [具名指令](docs/usage.zh-TW.md#設定)（`commands = false` 可關掉）。
 - 修改不會自動 commit；不滿意可以用 `revert_task` 還原。
 - 沒設 Exa 金鑰，地端模型不上網；設了之後只能搜尋和讀[信任網站](docs/usage.zh-TW.md#上網搜尋選配)。
 

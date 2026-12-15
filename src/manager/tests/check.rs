@@ -10,7 +10,7 @@ async fn delegate_offers_run_check_when_project_has_check() {
     let e = env(b.clone());
     let p = git_project();
     std::fs::write(
-        p.path().join(".llm-bridge.toml"),
+        p.path().join(".handdown.toml"),
         "check = \"exit 0\"
 ",
     )
@@ -55,7 +55,7 @@ async fn continue_task_resolves_check_again() {
     ]));
     let e = env(b.clone());
     let p = git_project();
-    let toml = p.path().join(".llm-bridge.toml");
+    let toml = p.path().join(".handdown.toml");
     std::fs::write(
         &toml,
         "check = \"exit 0\"
@@ -79,7 +79,7 @@ async fn saved_input_has_no_check_key() {
     let e = env(b);
     let p = git_project();
     std::fs::write(
-        p.path().join(".llm-bridge.toml"),
+        p.path().join(".handdown.toml"),
         "check = \"exit 0\"
 ",
     )

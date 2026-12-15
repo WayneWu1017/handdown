@@ -1,4 +1,4 @@
-//! `llm-bridge config`: set the server type, address, model and API key for this computer.
+//! `handdown config`: set the server type, address, model and API key for this computer.
 
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -271,7 +271,7 @@ fn resolve_server_edit(
         Some(url) => {
             edits.base_url = Some(url.to_string());
             Ok(Some(format!(
-                "server 類型改成 {}：base_url 重設為 {url}（要用別的位址，重跑 llm-bridge config 輸入，或加 --base-url）",
+                "server 類型改成 {}：base_url 重設為 {url}（要用別的位址，重跑 handdown config 輸入，或加 --base-url）",
                 kind.as_str()
             )))
         }
@@ -363,13 +363,13 @@ fn hidden_prompt(question: &str) -> std::io::Result<String> {
     ask_hidden(&mut std::io::stdout(), question, rpassword::read_password)
 }
 
-const USAGE: &str = "llm-bridge config: 沒有給任何值，而且這裡不是終端機，沒辦法問問題。
+const USAGE: &str = "handdown config: 沒有給任何值，而且這裡不是終端機，沒辦法問問題。
 用法：
-  llm-bridge config                      在終端機裡依序問 server 類型、base_url、api key、model
-  llm-bridge config --server <strata|basalt|ollama|llamacpp|lmstudio|vllm|other> --base-url <URL> --model <NAME> --api-key <KEY>
+  handdown config                      在終端機裡依序問 server 類型、base_url、api key、model
+  handdown config --server <strata|basalt|ollama|llamacpp|lmstudio|vllm|other> --base-url <URL> --model <NAME> --api-key <KEY>
                                          直接寫入給的值（可以只給其中幾個）
-  llm-bridge config --exa-key <KEY>      設定地端上網搜尋用的 Exa 金鑰（\"\" 清除）
-  llm-bridge config --show               顯示目前生效的設定";
+  handdown config --exa-key <KEY>      設定地端上網搜尋用的 Exa 金鑰（\"\" 清除）
+  handdown config --show               顯示目前生效的設定";
 
 /// The config as it reads with its `[llm].server` key left out and `kind` standing in for
 /// it, when that key was the only thing wrong with the file. The old type is unknown, so
@@ -401,11 +401,11 @@ pub async fn run(
                 .and_then(|kind| config_without_server(&path, kind));
             match repaired {
                 Some(c) => {
-                    eprintln!("llm-bridge config: {e}\n（會用 --server 給的值取代）");
+                    eprintln!("handdown config: {e}\n（會用 --server 給的值取代）");
                     c
                 }
                 None => {
-                    eprintln!("llm-bridge config: {e}");
+                    eprintln!("handdown config: {e}");
                     return Ok(1);
                 }
             }
@@ -438,7 +438,7 @@ pub async fn run(
         Ok(Some(note)) => writeln!(out, "{note}")?,
         Ok(None) => {}
         Err(e) => {
-            eprintln!("llm-bridge config: {e}");
+            eprintln!("handdown config: {e}");
             return Ok(1);
         }
     }
@@ -446,7 +446,7 @@ pub async fn run(
         Ok(text) => Some(text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => {
-            eprintln!("llm-bridge config: cannot read {}: {e}", path.display());
+            eprintln!("handdown config: cannot read {}: {e}", path.display());
             return Ok(1);
         }
     };
@@ -462,7 +462,7 @@ pub async fn run(
     let updated = match edited {
         Ok(text) => text,
         Err(e) => {
-            eprintln!("llm-bridge config: {}: {e}", path.display());
+            eprintln!("handdown config: {}: {e}", path.display());
             return Ok(1);
         }
     };
@@ -483,9 +483,9 @@ pub async fn run(
         Ok(models) => writeln!(out, "reachable: yes\nmodels: {}", capped_names(&models))?,
         Err(why) => {
             let hint = if why.auth_rejected {
-                "值已經存檔；但 server 拒絕了這個 API key，請再跑一次 llm-bridge config 設定正確的 key。"
+                "值已經存檔；但 server 拒絕了這個 API key，請再跑一次 handdown config 設定正確的 key。"
             } else {
-                "值已經存檔；server 起來之後可以再跑 llm-bridge config --show 確認。"
+                "值已經存檔；server 起來之後可以再跑 handdown config --show 確認。"
             };
             writeln!(out, "reachable: no ({})\n{hint}", why.message)?;
         }

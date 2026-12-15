@@ -86,7 +86,7 @@ async fn reminder_names_the_unfinished_items() {
 }
 
 const TODO_HEADER: &str =
-    "todo list at the end (the model's own claim; llm-bridge has not checked it):";
+    "todo list at the end (the model's own claim; handdown has not checked it):";
 
 #[tokio::test]
 async fn report_shows_the_todo_list_when_not_successful() {

@@ -5,13 +5,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use crate::llm::ChatMessage;
-use crate::sandbox::BRIDGE_DIR;
+use crate::sandbox::STATE_DIR;
 
 use super::io::*;
 use super::recorder::*;
 use super::state::*;
 
-/// Where task data lives. New tasks go in `<project>/.llm-bridge/tasks/<id>/`; this
+/// Where task data lives. New tasks go in `<project>/.handdown/tasks/<id>/`; this
 /// finds a task by id alone through (in order) the folders above `search_from`, the
 /// global index `<data>/index/<id>`, and the pre-project layout `<data>/tasks/<id>/`.
 #[derive(Debug, Clone)]
@@ -20,7 +20,7 @@ pub struct TaskStore {
     legacy: PathBuf,
     /// `<data>/index`: one file per task id holding its project root.
     index: PathBuf,
-    /// Also look in `.llm-bridge/tasks/<id>` of this folder and every folder above it.
+    /// Also look in `.handdown/tasks/<id>` of this folder and every folder above it.
     search_from: Option<PathBuf>,
 }
 
@@ -87,7 +87,7 @@ impl TaskStore {
         }
         let dir = project_task_dir(project_root, id);
         std::fs::create_dir_all(&dir)?;
-        let ignore = project_root.join(BRIDGE_DIR).join(".gitignore");
+        let ignore = project_root.join(STATE_DIR).join(".gitignore");
         if !ignore.exists() {
             std::fs::write(&ignore, "*\n")?;
         }
@@ -218,7 +218,7 @@ impl TaskStore {
     pub fn interrupt(&self, mut s: TaskState) -> io::Result<TaskState> {
         s.status = TaskStatus::Interrupted;
         s.report = Some(format!(
-            "task: {}\nstatus: interrupted\nnote: the llm-bridge session running this task ended before it finished. \
+            "task: {}\nstatus: interrupted\nnote: the handdown session running this task ended before it finished. \
 Changes made so far are kept; use revert_task to undo them.",
             s.id
         ));

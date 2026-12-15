@@ -90,14 +90,14 @@ async fn start_full(extra_llm: &str, listed: &[&str]) -> Harness {
     std::fs::create_dir(project.path().join(".git")).unwrap();
     std::fs::write(project.path().join("a.txt"), "hello\n").unwrap();
     std::fs::write(
-        project.path().join(".llm-bridge.toml"),
+        project.path().join(".handdown.toml"),
         "verify = \"exit 0\"\n",
     )
     .unwrap();
 
-    let cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_llm-bridge")).configure(|c| {
-        c.env("LLM_BRIDGE_CONFIG", &config)
-            .env("LLM_BRIDGE_DATA_DIR", data.path());
+    let cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_handdown")).configure(|c| {
+        c.env("HANDDOWN_CONFIG", &config)
+            .env("HANDDOWN_DATA_DIR", data.path());
     });
     let client = ().serve(TokioChildProcess::new(cmd).unwrap()).await.unwrap();
     Harness {
@@ -144,10 +144,10 @@ async fn e2e_lists_six_tools() {
         names,
         [
             "await_task",
-            "bridge_status",
             "cancel_task",
             "continue_task",
             "delegate_task",
+            "handdown_status",
             "revert_task"
         ]
     );
@@ -198,7 +198,7 @@ async fn e2e_await_after_running() {
     let first = text(&r);
     let id = task_id(&first);
     assert!(
-        first.contains(&format!("llm-bridge wait {id}")),
+        first.contains(&format!("handdown wait {id}")),
         "running text should offer the background wait: {first}"
     );
     let r = call(&h, "await_task", json!({"task_id": id, "wait_secs": 30})).await;
@@ -220,9 +220,9 @@ async fn e2e_non_git_is_tool_error() {
 }
 
 #[tokio::test]
-async fn e2e_bridge_status_reports_model() {
+async fn e2e_handdown_status_reports_model() {
     let h = start().await;
-    let r = call(&h, "bridge_status", json!({})).await;
+    let r = call(&h, "handdown_status", json!({})).await;
     let t = text(&r);
     assert!(t.contains("reachable"), "{t}");
     assert!(t.contains("iq3_s"), "{t}");
@@ -230,15 +230,15 @@ async fn e2e_bridge_status_reports_model() {
 }
 
 #[tokio::test]
-async fn e2e_bridge_status_shows_what_is_sent() {
+async fn e2e_handdown_status_shows_what_is_sent() {
     let h = start().await;
-    let t = text(&call(&h, "bridge_status", json!({})).await);
+    let t = text(&call(&h, "handdown_status", json!({})).await);
     assert!(
         t.contains("sends: reasoning_effort=yes, thinking_budget=yes"),
         "{t}"
     );
     let h = start_with("server = \"ollama\"").await;
-    let t = text(&call(&h, "bridge_status", json!({})).await);
+    let t = text(&call(&h, "handdown_status", json!({})).await);
     assert!(
         t.contains("sends: reasoning_effort=no, thinking_budget=no"),
         "{t}"
@@ -246,14 +246,14 @@ async fn e2e_bridge_status_shows_what_is_sent() {
 }
 
 #[tokio::test]
-async fn e2e_bridge_status_shows_model_switching() {
+async fn e2e_handdown_status_shows_model_switching() {
     let h = start().await;
-    let t = text(&call(&h, "bridge_status", json!({})).await);
+    let t = text(&call(&h, "handdown_status", json!({})).await);
     assert!(t.contains("model switching: no (server type table)"), "{t}");
     assert!(t.contains("default model: iq3_s"), "{t}");
 
     let h = start_full(BASALT, &["flash-next", "qwen4"]).await;
-    let t = text(&call(&h, "bridge_status", json!({})).await);
+    let t = text(&call(&h, "handdown_status", json!({})).await);
     assert!(
         t.contains("model switching: yes (server type table)"),
         "{t}"
@@ -266,7 +266,7 @@ async fn e2e_bridge_status_shows_model_switching() {
 model_switch = true",
     )
     .await;
-    let t = text(&call(&h, "bridge_status", json!({})).await);
+    let t = text(&call(&h, "handdown_status", json!({})).await);
     assert!(t.contains("model switching: yes (config override)"), "{t}");
 }
 

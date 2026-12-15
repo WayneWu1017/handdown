@@ -19,7 +19,7 @@ for each. Do not claim anything you did not do.";
 /// The project's screenshot command and what to say about the task when judging its screens.
 #[derive(Debug, Clone)]
 pub struct ScreenshotSetup {
-    /// Run in the project root with `LLM_BRIDGE_SHOTS` set to a fresh folder.
+    /// Run in the project root with `HANDDOWN_SHOTS` set to a fresh folder.
     pub command: String,
     /// Sent as `reasoning_effort` with every judging request; None = the server default.
     pub effort: Option<String>,

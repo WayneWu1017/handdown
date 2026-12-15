@@ -2,10 +2,10 @@
 
 use serde_json::{Map, Value, json};
 
-pub const SERVER: &str = "llm-bridge";
-const PERMISSION: &str = "mcp__llm-bridge";
+pub const SERVER: &str = "handdown";
+const PERMISSION: &str = "mcp__handdown";
 /// Lets the agent wait for a task in the background without a permission prompt.
-const WAIT_PERMISSION: &str = "Bash(llm-bridge wait:*)";
+const WAIT_PERMISSION: &str = "Bash(handdown wait:*)";
 
 fn parse_object(existing: Option<&str>) -> Result<Map<String, Value>, String> {
     let Some(text) = existing.filter(|t| !t.trim().is_empty()) else {
@@ -63,7 +63,7 @@ fn remove_from_array(map: &mut Map<String, Value>, key: &str, item: &str) {
     }
 }
 
-/// Ensure `.mcp.json` registers llm-bridge; other servers and keys are kept.
+/// Ensure `.mcp.json` registers handdown; other servers and keys are kept.
 pub fn mcp_json_add(existing: Option<&str>) -> Result<String, String> {
     let mut root = parse_object(existing)?;
     let servers = object_entry(&mut root, "mcpServers")?;
@@ -92,7 +92,7 @@ pub fn mcp_json_remove(existing: &str) -> Result<Option<String>, String> {
 
 /// The SessionStart hook that puts the delegation guidance into Claude Code's context
 /// without touching CLAUDE.md. It is how `init --local` delivers the guidance.
-const GUIDANCE_COMMAND: &str = "llm-bridge guidance";
+const GUIDANCE_COMMAND: &str = "handdown guidance";
 
 fn is_guidance_hook(hook: &Value) -> bool {
     hook["command"] == GUIDANCE_COMMAND
@@ -173,7 +173,7 @@ pub fn antigravity_plugin_json() -> String {
     let v = json!({
         "name": SERVER,
         "version": env!("CARGO_PKG_VERSION"),
-        "description": "Delegate coding tasks to a local LLM (llm-bridge)"
+        "description": "Delegate coding tasks to a local LLM (handdown)"
     });
     render(v.as_object().cloned().expect("object"))
 }
@@ -194,8 +194,8 @@ mod tests {
     #[test]
     fn mcp_add_creates_from_nothing() {
         let v = parse(&mcp_json_add(None).unwrap());
-        assert_eq!(v["mcpServers"]["llm-bridge"]["command"], "llm-bridge");
-        assert_eq!(v["mcpServers"]["llm-bridge"]["args"], json!([]));
+        assert_eq!(v["mcpServers"]["handdown"]["command"], "handdown");
+        assert_eq!(v["mcpServers"]["handdown"]["args"], json!([]));
     }
 
     #[test]
@@ -210,22 +210,22 @@ mod tests {
     #[test]
     fn mcp_add_keeps_user_command() {
         let out = mcp_json_add(Some(
-            r#"{"mcpServers":{"llm-bridge":{"command":"C:\\tools\\llm-bridge.exe"}}}"#,
+            r#"{"mcpServers":{"handdown":{"command":"C:\\tools\\handdown.exe"}}}"#,
         ))
         .unwrap();
         assert_eq!(
-            parse(&out)["mcpServers"]["llm-bridge"]["command"],
-            "C:\\tools\\llm-bridge.exe"
+            parse(&out)["mcpServers"]["handdown"]["command"],
+            "C:\\tools\\handdown.exe"
         );
     }
 
     #[test]
     fn mcp_add_keeps_user_keys_on_entry() {
         let out = mcp_json_add(Some(
-            r#"{"mcpServers":{"llm-bridge":{"command":"llm-bridge","env":{"K":"V"}}}}"#,
+            r#"{"mcpServers":{"handdown":{"command":"handdown","env":{"K":"V"}}}}"#,
         ))
         .unwrap();
-        assert_eq!(parse(&out)["mcpServers"]["llm-bridge"]["env"]["K"], "V");
+        assert_eq!(parse(&out)["mcpServers"]["handdown"]["env"]["K"], "V");
     }
 
     #[test]
@@ -263,10 +263,10 @@ mod tests {
         let orig = r#"{"permissions":{"allow":["Bash(ls)"]},"model":"x"}"#;
         let added = claude_settings_add(Some(orig), false).unwrap();
         let v = parse(&added);
-        assert_eq!(v["enabledMcpjsonServers"], json!(["llm-bridge"]));
+        assert_eq!(v["enabledMcpjsonServers"], json!(["handdown"]));
         assert_eq!(
             v["permissions"]["allow"],
-            json!(["Bash(ls)", "mcp__llm-bridge", "Bash(llm-bridge wait:*)"])
+            json!(["Bash(ls)", "mcp__handdown", "Bash(handdown wait:*)"])
         );
         assert_eq!(v["model"], "x");
         assert_eq!(claude_settings_add(Some(&added), false).unwrap(), added);
@@ -283,10 +283,10 @@ mod tests {
     #[test]
     fn plugin_files_are_valid_json() {
         let p = parse(&antigravity_plugin_json());
-        assert_eq!(p["name"], "llm-bridge");
+        assert_eq!(p["name"], "handdown");
         assert_eq!(p["version"], env!("CARGO_PKG_VERSION"));
         let m = parse(&antigravity_mcp_config());
-        assert_eq!(m["mcpServers"]["llm-bridge"]["command"], "llm-bridge");
+        assert_eq!(m["mcpServers"]["handdown"]["command"], "handdown");
     }
 
     #[test]
@@ -294,7 +294,7 @@ mod tests {
         let added = claude_settings_add(None, false).unwrap();
         let again = claude_settings_add(Some(&added), false).unwrap();
         let allow = parse(&again)["permissions"]["allow"].clone();
-        assert_eq!(allow, json!(["mcp__llm-bridge", "Bash(llm-bridge wait:*)"]));
+        assert_eq!(allow, json!(["mcp__handdown", "Bash(handdown wait:*)"]));
     }
 
     #[test]
@@ -310,13 +310,13 @@ mod tests {
         let v = parse(&claude_settings_add(None, true).unwrap());
         assert_eq!(
             v["hooks"]["SessionStart"][0]["hooks"][0],
-            json!({"type": "command", "command": "llm-bridge guidance"})
+            json!({"type": "command", "command": "handdown guidance"})
         );
         assert!(
             v["permissions"]["allow"]
                 .as_array()
                 .unwrap()
-                .contains(&json!("mcp__llm-bridge"))
+                .contains(&json!("mcp__handdown"))
         );
         let shared = parse(&claude_settings_add(None, false).unwrap());
         assert!(shared.get("hooks").is_none());
@@ -331,7 +331,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|g| g["hooks"][0]["command"] == "llm-bridge guidance")
+            .filter(|g| g["hooks"][0]["command"] == "handdown guidance")
             .count();
         assert_eq!(ours, 1);
         assert_eq!(
@@ -355,7 +355,7 @@ mod tests {
 
     #[test]
     fn claude_settings_remove_keeps_a_group_that_has_other_hooks() {
-        let orig = r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"llm-bridge guidance"},{"type":"command","command":"mine"}]}]}}"#;
+        let orig = r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"handdown guidance"},{"type":"command","command":"mine"}]}]}}"#;
         let removed = claude_settings_remove(orig).unwrap().unwrap();
         assert_eq!(
             parse(&removed)["hooks"]["SessionStart"],

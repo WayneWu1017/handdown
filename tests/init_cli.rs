@@ -1,9 +1,9 @@
-//! `llm-bridge init` / `uninit` through the real binary.
+//! `handdown init` / `uninit` through the real binary.
 
 use std::process::{Command, Stdio};
 
 fn run(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_llm-bridge"))
+    Command::new(env!("CARGO_BIN_EXE_handdown"))
         .args(args)
         .stdin(Stdio::null())
         .output()
@@ -37,7 +37,7 @@ fn cli_init_and_uninit() {
     assert!(stdout.contains("created   .mcp.json"), "{stdout}");
     assert!(
         d.path()
-            .join(".agents/plugins/llm-bridge/plugin.json")
+            .join(".agents/plugins/handdown/plugin.json")
             .is_file()
     );
 
@@ -72,7 +72,7 @@ fn cli_init_target_and_verify_flags() {
     assert!(out.status.success());
     assert!(d.path().join(".mcp.json").is_file());
     assert!(!d.path().join(".codex").exists());
-    let toml = std::fs::read_to_string(d.path().join(".llm-bridge.toml")).unwrap();
+    let toml = std::fs::read_to_string(d.path().join(".handdown.toml")).unwrap();
     assert!(toml.contains("make test"), "{toml}");
 }
 

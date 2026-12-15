@@ -405,7 +405,7 @@ mod tests {
         std::fs::write(d.path().join("src/a.rs"), "x").unwrap();
         let (_x, _s, rec) = recorder(&sb);
         let mut protected = vec![
-            ".llm-bridge.toml",
+            ".handdown.toml",
             ".mcp.json",
             ".claude/settings.json",
             ".codex/config.toml",
@@ -517,7 +517,7 @@ mod tests {
         for p in [
             "docs/.mcp.json",
             ".claude-notes.md",
-            ".llm-bridge.toml.example",
+            ".handdown.toml.example",
             "docs/CLAUDE.md.bak",
             "my-AGENTS.md",
             "sub/.vscode/settings.json",
@@ -583,18 +583,18 @@ mod tests {
     }
 
     #[test]
-    fn delete_rejects_escape_git_and_bridge_dir() {
+    fn delete_rejects_escape_git_and_state_dir() {
         let (d, sb) = project();
         std::fs::write(d.path().join(".git/config"), "c").unwrap();
-        std::fs::create_dir(d.path().join(".llm-bridge")).unwrap();
-        std::fs::write(d.path().join(".llm-bridge/x"), "x").unwrap();
+        std::fs::create_dir(d.path().join(".handdown")).unwrap();
+        std::fs::write(d.path().join(".handdown/x"), "x").unwrap();
         let (_x, _s, rec) = recorder(&sb);
-        for p in ["../x", ".git/config", ".llm-bridge/x"] {
+        for p in ["../x", ".git/config", ".handdown/x"] {
             let err = delete_file(&sb, &rec, p).unwrap_err();
             assert!(matches!(err, ToolError::Sandbox(_)), "{p}: {err}");
         }
         assert!(d.path().join(".git/config").exists());
-        assert!(d.path().join(".llm-bridge/x").exists());
+        assert!(d.path().join(".handdown/x").exists());
     }
 
     #[test]
@@ -747,12 +747,12 @@ mod tests {
     }
 
     #[test]
-    fn create_file_into_bridge_dir_is_refused() {
+    fn create_file_into_state_dir_is_refused() {
         let (d, sb) = project();
         let (_x, _s, rec) = recorder(&sb);
-        let err = create_file(&sb, &rec, ".llm-bridge/x.txt", "hi").unwrap_err();
-        assert!(err.to_string().contains(".llm-bridge"), "{err}");
-        assert!(!d.path().join(".llm-bridge/x.txt").exists());
+        let err = create_file(&sb, &rec, ".handdown/x.txt", "hi").unwrap_err();
+        assert!(err.to_string().contains(".handdown"), "{err}");
+        assert!(!d.path().join(".handdown/x.txt").exists());
     }
 
     #[test]

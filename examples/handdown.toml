@@ -1,4 +1,4 @@
-# Per-project settings: copy to <project root>/.llm-bridge.toml
+# Per-project settings: copy to <project root>/.handdown.toml
 
 # Runs after the local model calls finish; failures are sent back to it to fix.
 # Windows runs this with `cmd /C`, Linux with `sh -c`, in the project root.
@@ -10,13 +10,13 @@ verify = "cargo check && cargo test --quiet"
 # check = "cargo check --message-format short"
 
 # Extra environment for the verify command only. `${NAME}` is replaced with the
-# value llm-bridge itself sees (empty if unset). Useful when the MCP client was
+# value handdown itself sees (empty if unset). Useful when the MCP client was
 # started before a tool was installed, so its PATH is stale.
 # [env]
 # PATH = 'C:\Users\me\flutter\bin;${PATH}'   # single quotes: backslashes stay literal
 
 # Optional screenshot check for front-end work: the command writes PNG files into
-# the folder in $LLM_BRIDGE_SHOTS (same file name = same screen). llm-bridge runs
+# the folder in $HANDDOWN_SHOTS (same file name = same screen). handdown runs
 # it before and after a task and asks the local model whether a changed screen is
 # broken. The server must accept images. See docs/usage.md.
 # screenshot = "node scripts/shot.mjs"

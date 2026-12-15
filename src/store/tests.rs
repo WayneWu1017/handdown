@@ -45,9 +45,9 @@ fn old_state_without_heartbeat_loads_and_is_stale() {
 fn new_task_lives_in_the_project() {
     let (d, p, store) = setup();
     store.save(&state("t1", p.path())).unwrap();
-    assert!(p.path().join(".llm-bridge/tasks/t1/state.json").is_file());
+    assert!(p.path().join(".handdown/tasks/t1/state.json").is_file());
     assert_eq!(
-        std::fs::read_to_string(p.path().join(".llm-bridge/.gitignore")).unwrap(),
+        std::fs::read_to_string(p.path().join(".handdown/.gitignore")).unwrap(),
         "*
 "
     );
@@ -57,11 +57,11 @@ fn new_task_lives_in_the_project() {
 #[test]
 fn gitignore_is_not_overwritten() {
     let (_d, p, store) = setup();
-    std::fs::create_dir_all(p.path().join(".llm-bridge")).unwrap();
-    std::fs::write(p.path().join(".llm-bridge/.gitignore"), "custom\n").unwrap();
+    std::fs::create_dir_all(p.path().join(".handdown")).unwrap();
+    std::fs::write(p.path().join(".handdown/.gitignore"), "custom\n").unwrap();
     store.save(&state("t1", p.path())).unwrap();
     assert_eq!(
-        std::fs::read_to_string(p.path().join(".llm-bridge/.gitignore")).unwrap(),
+        std::fs::read_to_string(p.path().join(".handdown/.gitignore")).unwrap(),
         "custom
 "
     );
@@ -89,7 +89,7 @@ fn legacy_global_task_is_found_and_updated_in_place() {
     store.interrupt(s).unwrap();
     let raw = std::fs::read_to_string(dir.join("state.json")).unwrap();
     assert!(raw.contains("interrupted"), "{raw}");
-    assert!(!p.path().join(".llm-bridge").exists());
+    assert!(!p.path().join(".handdown").exists());
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn searched_places_names_every_lookup() {
         .map(|x| x.display().to_string())
         .collect();
     let text = places.join("\n");
-    assert!(text.contains(".llm-bridge"), "{text}");
+    assert!(text.contains(".handdown"), "{text}");
     assert!(text.contains("index"), "{text}");
     assert!(text.contains("tasks"), "{text}");
 }
@@ -132,12 +132,8 @@ fn recorder_writes_into_the_project() {
     std::fs::write(&f, "one").unwrap();
     let rec = store.recorder("t4", p.path()).unwrap();
     rec.before_write(&f).unwrap();
-    assert!(
-        p.path()
-            .join(".llm-bridge/tasks/t4/manifest.json")
-            .is_file()
-    );
-    assert!(p.path().join(".llm-bridge/tasks/t4/snapshots/0").is_file());
+    assert!(p.path().join(".handdown/tasks/t4/manifest.json").is_file());
+    assert!(p.path().join(".handdown/tasks/t4/snapshots/0").is_file());
 }
 
 #[test]

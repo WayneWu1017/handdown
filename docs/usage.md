@@ -1,4 +1,4 @@
-# llm-bridge usage guide
+# handdown usage guide
 
 English | [繁體中文](usage.zh-TW.md)
 
@@ -6,37 +6,37 @@ For installation and a quick start, see the [README](../README.md). This guide c
 
 ## Configuration
 
-Without a config file, defaults apply: Strata at `http://127.0.0.1:47831/v1` with model `iq3_s`. The four values that differ between machines (server type `server`, `base_url`, `api_key`, `model`) are set with `llm-bridge config`, so you do not need to edit TOML by hand:
+Without a config file, defaults apply: Strata at `http://127.0.0.1:47831/v1` with model `iq3_s`. The four values that differ between machines (server type `server`, `base_url`, `api_key`, `model`) are set with `handdown config`, so you do not need to edit TOML by hand:
 
 ```bash
-llm-bridge config                       # asks for server type → base_url → API key → model; press Enter to keep the current value
-llm-bridge config --server ollama       # switch server type: base_url is reset to that type's default (add --base-url to use another)
-llm-bridge config --base-url http://100.64.0.5:47831/v1 --model iq3_s --api-key KEY
+handdown config                       # asks for server type → base_url → API key → model; press Enter to keep the current value
+handdown config --server ollama       # switch server type: base_url is reset to that type's default (add --base-url to use another)
+handdown config --base-url http://100.64.0.5:47831/v1 --model iq3_s --api-key KEY
                                         # with flags it asks nothing and writes only the values given (for scripts); --api-key "" clears the key
                                         # note: an API key on the command line stays in shell history; interactive mode does not echo it
-llm-bridge config --show                # show the effective values, the config file location (not the API key, only whether one is set) and which reasoning fields are sent
+handdown config --show                # show the effective values, the config file location (not the API key, only whether one is set) and which reasoning fields are sent
 ```
 
 It changes only those four keys under `[llm]` in the global config file and keeps comments and other settings. In interactive mode it first fetches the server's model list as a hint before asking for the model. After writing, it tries `<base_url>/models` once; if the server is unreachable you get a warning and the values are still saved. Other settings such as `limits` and `reasoning_effort` are edited by hand (see the example file below). **After switching servers, restart any open Claude Code / Codex session so it picks up the new settings.**
 
 | | Windows | Linux |
 |---|---|---|
-| Global config | `%APPDATA%\llm-bridge\config\config.toml` | `~/.config/llm-bridge/config.toml` |
-| Logs, task index | `%LOCALAPPDATA%\llm-bridge\data\` | `~/.local/share/llm-bridge/` |
+| Global config | `%APPDATA%\handdown\config\config.toml` | `~/.config/handdown/config.toml` |
+| Logs, task index | `%LOCALAPPDATA%\handdown\data\` | `~/.local/share/handdown/` |
 
 A complete global config example is in [`examples/config.toml`](../examples/config.toml). To use Strata on another computer from a Linux machine, just change `base_url`, for example to a Tailscale address.
 
-Each project can have a `.llm-bridge.toml` in its root to set the verify command (example: [`examples/llm-bridge.toml`](../examples/llm-bridge.toml)):
+Each project can have a `.handdown.toml` in its root to set the verify command (example: [`examples/handdown.toml`](../examples/handdown.toml)):
 
 ```toml
 verify = "cargo check && cargo test --quiet"
 ```
 
-**Task records live in the project.** Each task's status, conversation history (used by `continue_task`) and pre-change snapshots (used by `revert_task`) are in `<project>/.llm-bridge/tasks/<task_id>/`. The folder contains its own `.gitignore` with `*`, so it never enters git and your `.gitignore` needs no change. The local model cannot read or modify it. It is not the same thing as `.llm-bridge.toml`, the config file. `llm-bridge uninit` keeps `.llm-bridge/` because the snapshots may still be useful; delete it yourself when you no longer need it. Tasks left in the global data directory by older versions can still be read, but not continued with `continue_task`.
+**Task records live in the project.** Each task's status, conversation history (used by `continue_task`) and pre-change snapshots (used by `revert_task`) are in `<project>/.handdown/tasks/<task_id>/`. The folder contains its own `.gitignore` with `*`, so it never enters git and your `.gitignore` needs no change. The local model cannot read or modify it. It is not the same thing as `.handdown.toml`, the config file. `handdown uninit` keeps `.handdown/` because the snapshots may still be useful; delete it yourself when you no longer need it.
 
-The verify command is chosen in this order: the `verify` parameter of `delegate_task` → `.llm-bridge.toml` → none (the report says unverified).
+The verify command is chosen in this order: the `verify` parameter of `delegate_task` → `.handdown.toml` → none (the report says unverified).
 
-**Quick checks during a task (optional).** The local model has a `run_check` tool that runs a check at any time before `finish`, so it sees compile or type errors right away. The command is `check` from `.llm-bridge.toml`; if unset, it falls back to the task's verify command, and with neither the tool is not offered. The model cannot choose the command. `check` should only compile or type-check and is not meant to modify files (if it does, the change is tracked like that of a named command, see below); put the full test suite in `verify`:
+**Quick checks during a task (optional).** The local model has a `run_check` tool that runs a check at any time before `finish`, so it sees compile or type errors right away. The command is `check` from `.handdown.toml`; if unset, it falls back to the task's verify command, and with neither the tool is not offered. The model cannot choose the command. `check` should only compile or type-check and is not meant to modify files (if it does, the change is tracked like that of a named command, see below); put the full test suite in `verify`:
 
 ```toml
 verify = "cargo check && cargo test --quiet"
@@ -60,7 +60,7 @@ check = "cargo check --message-format short"
 
 \* only when `pyproject.toml` has a `[tool.ruff` section. `<pm>` is pnpm, yarn or bun according to the lock file, otherwise npm. A Maven or Gradle wrapper (`mvnw`, `gradlew`) is used when there is one. Other languages (C/C++, PHP, Ruby, Swift …) are not detected; add them under `[commands]`.
 
-The model can only pick a name, a directory and, where the command has one, a `filter`: 1–100 characters, starting with an ASCII letter, digit or `_`, followed by those and `_ : . / -`. To change or add commands, use `.llm-bridge.toml`:
+The model can only pick a name, a directory and, where the command has one, a `filter`: 1–100 characters, starting with an ASCII letter, digit or `_`, followed by those and `_ : . / -`. To change or add commands, use `.handdown.toml`:
 
 ```toml
 [commands]
@@ -82,7 +82,7 @@ When verify or a check fails, what the model and the report get is an excerpt of
 
 After a failed verification, calling `finish` again without any successful file change since that verify (`edit_file` / `create_file` / `delete_file` / `move_file`) does not run verify and does not count an attempt: the answer tells the model that nothing changed since the failed verification, to edit the files the errors point at, and that calling finish again will run verify anyway. The refusal happens once per failed verify; the next `finish` runs verify even with no change (the failure may be a flaky test).
 
-If the client was started before a tool was installed, verify may see a stale PATH. Add `[env]` to `.llm-bridge.toml`; these variables apply to the verify command only. `${NAME}` is replaced with the value llm-bridge itself sees, or an empty string if the variable does not exist:
+If the client was started before a tool was installed, verify may see a stale PATH. Add `[env]` to `.handdown.toml`; these variables apply to the verify command only. `${NAME}` is replaced with the value handdown itself sees, or an empty string if the variable does not exist:
 
 ```toml
 verify = "cd mobile && flutter test"
@@ -99,13 +99,13 @@ With an [Exa](https://exa.ai) API key the local model gets two more tools, so it
 - `web_fetch`: reads one page of a trusted site from Exa's cache.
 
 ```bash
-llm-bridge config --exa-key KEY         # "" clears it; note: a key on the command line stays in shell history
-llm-bridge config --show                # says whether a key is set, never the key
+handdown config --exa-key KEY         # "" clears it; note: a key on the command line stays in shell history
+handdown config --show                # says whether a key is set, never the key
 ```
 
-Restart any open Claude Code / Codex session afterwards. `bridge_status` shows `web search: on (Exa)`, or why it is off. Without a key nothing changes.
+Restart any open Claude Code / Codex session afterwards. `handdown_status` shows `web search: on (Exa)`, or why it is off. Without a key nothing changes.
 
-**What leaves your computer.** llm-bridge contacts only Exa (`[web] base_url`), never the addresses the model names. Exa receives the search words (at most 300 characters) and the page addresses, with everything after `?` and `#` removed. The model is told to send only error messages, package names and API names, never code, paths or secrets, but that is an instruction to a model, not a guarantee. The report lists every query and address that was sent:
+**What leaves your computer.** handdown contacts only Exa (`[web] base_url`), never the addresses the model names. Exa receives the search words (at most 300 characters) and the page addresses, with everything after `?` and `#` removed. The model is told to send only error messages, package names and API names, never code, paths or secrets, but that is an instruction to a model, not a guarantee. The report lists every query and address that was sent:
 
 ```
 web: 1 search, 1 page
@@ -113,7 +113,7 @@ web: 1 search, 1 page
   fetch: https://docs.rs/tokio/latest/tokio/
 ```
 
-A call that llm-bridge refuses (an untrusted address, a query over 300 characters, a limit already reached) is listed too, as `(refused, not sent)`. An address outside the trusted sites can mean that text the model read is steering it, so check the diff. At most 5 refused calls are listed.
+A call that handdown refuses (an untrusted address, a query over 300 characters, a limit already reached) is listed too, as `(refused, not sent)`. An address outside the trusted sites can mean that text the model read is steering it, so check the diff. At most 5 refused calls are listed.
 
 **Trusted sites.** By default `doc.rust-lang.org`, `docs.rs`, `developer.mozilla.org`, `docs.python.org`, `nodejs.org`, `typescriptlang.org`, `react.dev`, `go.dev`, `learn.microsoft.com`, `stackoverflow.com` and `github.com`, including their subdomains. Pages must be `https`, and only pages Exa already has cached can be read. In the global config you can replace the list and change the limits:
 
@@ -126,26 +126,26 @@ max_web_searches = 5   # per run of a task; 0 = no search tool
 max_web_fetches = 5    # per run of a task; 0 = no page tool
 ```
 
-To turn it off for one project, put `web = false` in that project's `.llm-bridge.toml`. A project file cannot add a key or a site. Each run of a task counts its own searches and pages, so `continue_task` starts again from zero; a refused call is not counted. Exa bills each request: at the default limits one task costs a few US cents at most, and Exa gives free credits every month (check [their pricing](https://exa.ai/pricing)).
+To turn it off for one project, put `web = false` in that project's `.handdown.toml`. A project file cannot add a key or a site. Each run of a task counts its own searches and pages, so `continue_task` starts again from zero; a refused call is not counted. Exa bills each request: at the default limits one task costs a few US cents at most, and Exa gives free credits every month (check [their pricing](https://exa.ai/pricing)).
 
-**The risk that stays.** Anyone can post on Stack Overflow and GitHub, and text there can try to steer the model (prompt injection). llm-bridge marks everything from the web as untrusted and keeps the model away from files that run commands or instruct agents, but code the model writes is still run by `verify` and `check` (build scripts and tests included) with your own permissions. Turn web search off for projects where that is not acceptable.
+**The risk that stays.** Anyone can post on Stack Overflow and GitHub, and text there can try to steer the model (prompt injection). handdown marks everything from the web as untrusted and keeps the model away from files that run commands or instruct agents, but code the model writes is still run by `verify` and `check` (build scripts and tests included) with your own permissions. Turn web search off for projects where that is not acceptable.
 
 ## Screenshot check (optional)
 
-For front-end work llm-bridge can notice that a change broke a screen. Give the project a command that takes screenshots:
+For front-end work handdown can notice that a change broke a screen. Give the project a command that takes screenshots:
 
 ```toml
 screenshot = "node scripts/shot.mjs"
 ```
 
-llm-bridge runs it before the local model starts and again when the task is about to succeed (after verify passes). Screens whose picture changed are shown to the local model, before and after, together with the task, in a separate request. If it finds something broken, the model gets one chance to fix it; if the second check still finds it, the task still succeeds and the report starts with a warning:
+handdown runs it before the local model starts and again when the task is about to succeed (after verify passes). Screens whose picture changed are shown to the local model, before and after, together with the task, in a separate request. If it finds something broken, the model gets one chance to fix it; if the second check still finds it, the task still succeeds and the report starts with a warning:
 
 ```
 status: success
 WARNING: screenshot check still reports broken screens (1 of 10); look before accepting
   library.png: the size column and download buttons are no longer visible
-    before: .llm-bridge/tasks/<task_id>/shots/before/library.png
-    after: .llm-bridge/tasks/<task_id>/shots/after/library.png
+    before: .handdown/tasks/<task_id>/shots/before/library.png
+    after: .handdown/tasks/<task_id>/shots/after/library.png
 ...
 screens: 10 checked, 8 unchanged, 1 changed and look fine (ready.png), 1 broken (library.png)
 ```
@@ -154,22 +154,22 @@ It needs a model and server that accept images (for Basalt, turn vision on). Wit
 
 What the command must do:
 
-- Write `.png` files straight into the folder in the environment variable `LLM_BRIDGE_SHOTS`. The same file name means the same screen.
+- Write `.png` files straight into the folder in the environment variable `HANDDOWN_SHOTS`. The same file name means the same screen.
 - Fix the window size and the data. A screen with a clock, random content or animation counts as changed every time, which costs time and adds false alarms.
 - Stop whatever it starts, such as a dev server.
 
 It runs like verify (same shell, same `[env]`, project root) and is limited by `check_timeout_secs`. A screen can be anything the script can capture: a page, a dialog, a scrolled view, a desktop app with a fake backend. A minimal script for static pages:
 
 ```js
-// scripts/shot.mjs: one PNG per page, into the folder llm-bridge gives
+// scripts/shot.mjs: one PNG per page, into the folder handdown gives
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const out = process.env.LLM_BRIDGE_SHOTS;
-if (!out) throw new Error("LLM_BRIDGE_SHOTS is not set");
+const out = process.env.HANDDOWN_SHOTS;
+if (!out) throw new Error("HANDDOWN_SHOTS is not set");
 const browser = [
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -201,7 +201,7 @@ Good to know:
 
 ## Connecting other servers
 
-llm-bridge speaks the OpenAI-compatible API, so servers other than Strata work too. Choosing a server type in `llm-bridge config` applies that type's default address and decides whether `reasoning_effort` and `thinking_budget` are sent (see the next section). **Only Strata and Basalt have been tested**; the behavior of the other types is marked "untested" in the table.
+handdown speaks the OpenAI-compatible API, so servers other than Strata work too. Choosing a server type in `handdown config` applies that type's default address and decides whether `reasoning_effort` and `thinking_budget` are sent (see the next section). **Only Strata and Basalt have been tested**; the behavior of the other types is marked "untested" in the table.
 
 | Type | Default address | reasoning_effort | Thinking budget (key sent) | Per-task model switching | Test status | Notes |
 |---|---|---|---|---|---|---|
@@ -223,7 +223,7 @@ send_thinking_budget = true
 model_switch = true            # let delegate_task name another model; unset follows the table above
 ```
 
-The first two keys only decide whether a field is sent (the server type decides which key); `model_switch` decides whether a task can use a different model. The values still come from `reasoning_effort`, `thinking_budget` and the task's `reasoning`, and `reasoning_effort = ""` or `thinking_budget = 0` still mean "do not send". On a server that is not sent the field, the `reasoning` a cloud agent passes to `delegate_task` is ignored; `reasoning default` on the report's `local model:` line (for example `local model: iq3_s (ollama), reasoning default, ...`) shows that the field was not sent. The `sends:` line in `bridge_status` and `llm-bridge config --show` shows which fields are currently sent.
+The first two keys only decide whether a field is sent (the server type decides which key); `model_switch` decides whether a task can use a different model. The values still come from `reasoning_effort`, `thinking_budget` and the task's `reasoning`, and `reasoning_effort = ""` or `thinking_budget = 0` still mean "do not send". On a server that is not sent the field, the `reasoning` a cloud agent passes to `delegate_task` is ignored; `reasoning default` on the report's `local model:` line (for example `local model: iq3_s (ollama), reasoning default, ...`) shows that the field was not sent. The `sends:` line in `handdown_status` and `handdown config --show` shows which fields are currently sent.
 
 If you try any of these types, whether it works or not, please report the result so the table can be updated.
 
@@ -231,7 +231,7 @@ If you try any of these types, whether it works or not, please report the result
 
 [Basalt](https://github.com/jesdga95/basalt) is a fork of Strata that switches models based on the request's `model` field (one loaded at a time).
 
-- List every model you want to use under `models` in `basalt_config.json` and give each an alias, such as `qwen4` or `flash-next`. Set the bridge's `model` to the alias:
+- List every model you want to use under `models` in `basalt_config.json` and give each an alias, such as `qwen4` or `flash-next`. Set handdown's `model` to the alias:
 
   ```toml
   [llm]
@@ -239,21 +239,21 @@ If you try any of these types, whether it works or not, please report the result
   model = "qwen4"
   ```
 
-- llm-bridge sends the thinking budget according to the task's `reasoning` level (`reasoning_budget_tokens`), so you do not need to set it in Basalt's config file.
-- A cloud agent can pass `model` to `delegate_task`, but only when `bridge_status` shows `model switching: yes`. The name must be one listed by `/v1/models`. A name that is not listed, or an engine that cannot switch (such as Strata), returns an error instead of silently using another model. `continue_task` keeps the task's original model.
+- handdown sends the thinking budget according to the task's `reasoning` level (`reasoning_budget_tokens`), so you do not need to set it in Basalt's config file.
+- A cloud agent can pass `model` to `delegate_task`, but only when `handdown_status` shows `model switching: yes`. The name must be one listed by `/v1/models`. A name that is not listed, or an engine that cannot switch (such as Strata), returns an error instead of silently using another model. `continue_task` keeps the task's original model.
 - Switching reloads the model, and the report's elapsed time includes the wait. Measured on an RTX 5060 Ti: qwen4 → flash-next about 35 seconds, flash-next → qwen4 about 27 seconds. During a switch Basalt sends the HTTP headers first (after about 10 seconds) and then a keep-alive every 10 seconds, so `request_timeout_secs` is not hit; `/v1/models` also answers immediately. If tasks for two different models run at once, Basalt swaps back and forth and both slow down, so when comparing models, run tasks for one model at a time.
 - On Windows, Basalt cannot park models in RAM, so every switch reloads from disk.
 
 ## Thinking levels (speed and quality)
 
-By default Strata lets the model think as long as it likes (equivalent to `high`), and deciding the next step alone can take minutes. llm-bridge sends `reasoning_effort = "medium"` by default. Change it under `[llm]` in the global config, or let the cloud agent set it per task with the `reasoning` parameter of `delegate_task`.
+By default Strata lets the model think as long as it likes (equivalent to `high`), and deciding the next step alone can take minutes. handdown sends `reasoning_effort = "medium"` by default. Change it under `[llm]` in the global config, or let the cloud agent set it per task with the `reasoning` parameter of `delegate_task`.
 
 Measured on 2026-12-01: two problems, 3 runs each, scored by automated tests (a cron parser with 250 cases and an expression evaluator with 392 cases).
 
 | Setting | All correct | Average output tokens | Average time |
 |---|---|---|---|
 | Strata default (high) | 6/6 | ~25,000 | ~430s |
-| `medium` (llm-bridge default) | 6/6 | 3,700–5,500 | 50–76s |
+| `medium` (handdown default) | 6/6 | 3,700–5,500 | 50–76s |
 | `low` | 6/6 | 3,100–4,400 | 40–60s |
 | `none` | 4/6 | 1,200–2,400 | 16–33s |
 
@@ -265,63 +265,63 @@ Requests are always streamed. Strata's proxy cuts off non-streaming requests aft
 
 ## One-command per-project setup (recommended)
 
-Not every project suits a local model, so llm-bridge is always enabled per project and **writes no global settings**. In the project, run:
+Not every project suits a local model, so handdown is always enabled per project and **writes no global settings**. In the project, run:
 
 ```bash
-llm-bridge init                              # set up Claude Code, Codex and Antigravity CLI
-llm-bridge init --target claude,codex        # set up only some clients
-llm-bridge init --local                      # leave git untouched: all files go into .git/info/exclude (see below)
-llm-bridge init --verify "make test"         # set the verify command (by default detected from the project type)
-llm-bridge uninit                            # remove everything init added
+handdown init                              # set up Claude Code, Codex and Antigravity CLI
+handdown init --target claude,codex        # set up only some clients
+handdown init --local                      # leave git untouched: all files go into .git/info/exclude (see below)
+handdown init --verify "make test"         # set the verify command (by default detected from the project type)
+handdown uninit                            # remove everything init added
 ```
 
 Running it from a subdirectory works too; it walks up to the git repository root. It writes these files:
 
 | Client | File | Content |
 |---|---|---|
-| Claude Code | `.mcp.json` | registers `llm-bridge` |
-| Claude Code | `.claude/settings.local.json` | enables the server and allows its tools and `llm-bridge wait` to run without prompting (not committed, affects only you) |
+| Claude Code | `.mcp.json` | registers `handdown` |
+| Claude Code | `.claude/settings.local.json` | enables the server and allows its tools and `handdown wait` to run without prompting (not committed, affects only you) |
 | Claude Code | `CLAUDE.md` | delegation guidance section |
-| Codex | `.codex/config.toml` | `[mcp_servers.llm-bridge]` with `default_tools_approval_mode = "approve"` (without it, `codex exec` refuses to call llm-bridge's tools) |
+| Codex | `.codex/config.toml` | `[mcp_servers.handdown]` with `default_tools_approval_mode = "approve"` (without it, `codex exec` refuses to call handdown's tools) |
 | Codex / Antigravity | `AGENTS.md` | delegation guidance section |
-| Antigravity CLI | `.agents/plugins/llm-bridge/` | workspace plugin (`plugin.json` + `mcp_config.json`) |
-| Shared | `.llm-bridge.toml` | the `verify` command |
+| Antigravity CLI | `.agents/plugins/handdown/` | workspace plugin (`plugin.json` + `mcp_config.json`) |
+| Shared | `.handdown.toml` | the `verify` command |
 
 - **`--local` (completely clean):** for personal use, when you do not want any of these files in a PR. Everything init writes is listed in `.git/info/exclude` (valid only in your clone; the shared `.gitignore` is not touched), and `git status` shows nothing. The guidance is not written to `CLAUDE.md` / `AGENTS.md` but to each client's machine-local location:
 
   | Client | Where the guidance goes with `--local` |
   |---|---|
-  | Claude Code | a SessionStart hook in `.claude/settings.local.json` that runs `llm-bridge guidance` (prints the same text). A git-ignored `CLAUDE.local.md` or `.claude/rules/` was not picked up in testing, hence the hook |
+  | Claude Code | a SessionStart hook in `.claude/settings.local.json` that runs `handdown guidance` (prints the same text). A git-ignored `CLAUDE.local.md` or `.claude/rules/` was not picked up in testing, hence the hook |
   | Codex | `developer_instructions` in `.codex/config.toml` (existing content is kept; our section is wrapped in the same markers) |
-  | Antigravity | `.agents/rules/llm-bridge.md` (`trigger: always_on`; init owns the whole file) |
+  | Antigravity | `.agents/rules/handdown.md` (`trigger: always_on`; init owns the whole file) |
 
-  Files already tracked by git (for example an existing `.mcp.json`) cannot be excluded; init warns and writes them anyway. Switching `init` between `--local` and normal mode removes the other form of the guidance, so it is never loaded twice; `uninit` needs no flag and cleans both forms (including the exclude block). The Claude Code hook needs `llm-bridge` on PATH. If guidance from normal mode was already committed to `CLAUDE.md` / `AGENTS.md`, `--local` does not edit those tracked files; it reminds you to remove that section yourself, otherwise the guidance loads twice. Codex project settings override global ones, so if you set your own `developer_instructions` in `~/.codex/config.toml`, the project value may replace it in a local-mode project (untested).
-- **Proactive delegation:** the guidance tells the cloud agent to hand to `delegate_task` any work bigger than a small edit whose completion a command can check, even across many files, and to keep for itself what no command can judge (requirements, design, how a screen compares with a design, the final review). The section is wrapped in `<!-- llm-bridge:start -->` / `<!-- llm-bridge:end -->`, and running `init` again updates only that section.
+  Files already tracked by git (for example an existing `.mcp.json`) cannot be excluded; init warns and writes them anyway. Switching `init` between `--local` and normal mode removes the other form of the guidance, so it is never loaded twice; `uninit` needs no flag and cleans both forms (including the exclude block). The Claude Code hook needs `handdown` on PATH. If guidance from normal mode was already committed to `CLAUDE.md` / `AGENTS.md`, `--local` does not edit those tracked files; it reminds you to remove that section yourself, otherwise the guidance loads twice. Codex project settings override global ones, so if you set your own `developer_instructions` in `~/.codex/config.toml`, the project value may replace it in a local-mode project (untested).
+- **Proactive delegation:** the guidance tells the cloud agent to hand to `delegate_task` any work bigger than a small edit whose completion a command can check, even across many files, and to keep for itself what no command can judge (requirements, design, how a screen compares with a design, the final review). The section is wrapped in `<!-- handdown:start -->` / `<!-- handdown:end -->`, and running `init` again updates only that section.
 - **Existing content is preserved:** other servers in existing settings, TOML comments and the original text of instruction files are kept. If any file fails to parse, the whole run aborts and nothing is written. After `uninit` the project is back to its pre-init state, with one exception: a JSON file that was not 2-space indented gets reformatted.
-- **Verify auto-detection:** `Cargo.toml` → `cargo check && cargo test --quiet`; `package.json` with a test script → `npm test`; Python → `pytest -q`; Go → `go build ./... && go test ./...`; .NET (a solution or project file in the root) → `dotnet build && dotnet test`; `pom.xml` → `mvn test`; Gradle → `gradle test` (Maven and Gradle use the wrapper when there is one). An existing `.llm-bridge.toml` is not overwritten unless you add `--force`.
+- **Verify auto-detection:** `Cargo.toml` → `cargo check && cargo test --quiet`; `package.json` with a test script → `npm test`; Python → `pytest -q`; Go → `go build ./... && go test ./...`; .NET (a solution or project file in the root) → `dotnet build && dotnet test`; `pom.xml` → `mvn test`; Gradle → `gradle test` (Maven and Gradle use the wrapper when there is one). An existing `.handdown.toml` is not overwritten unless you add `--force`.
 - **Codex:** mark the project as trusted in Codex, or `.codex/config.toml` has no effect.
 - **Claude Code:** the project must also be trusted (open Claude Code interactively in it once and accept the trust dialog), or the allow rules in `.claude/settings.local.json` have no effect.
-- **Antigravity CLI:** tested; llm-bridge's tools are visible inside the project and not outside it. Whether the **Antigravity IDE** also reads `.agents/plugins/` has not been verified.
-- **Projects already set up:** after upgrading llm-bridge, run `llm-bridge init` again to update the guidance (what to delegate, how to wait, task sizing, `continue_task`, answering `needs_input`) and Claude Code's permissions.
+- **Antigravity CLI:** tested; handdown's tools are visible inside the project and not outside it. Whether the **Antigravity IDE** also reads `.agents/plugins/` has not been verified.
+- **Projects already set up:** after upgrading handdown, run `handdown init` again to update the guidance (what to delegate, how to wait, task sizing, `continue_task`, answering `needs_input`) and Claude Code's permissions.
 
 ## Connecting a client globally (not recommended)
 
-Use the global setup below only if you want llm-bridge available in every project. Otherwise prefer `llm-bridge init` above.
+Use the global setup below only if you want handdown available in every project. Otherwise prefer `handdown init` above.
 
 **Claude Code**
 
 ```bash
 # Windows
-claude mcp add --scope user llm-bridge -- "%USERPROFILE%\.cargo\bin\llm-bridge.exe"
+claude mcp add --scope user handdown -- "%USERPROFILE%\.cargo\bin\handdown.exe"
 # Linux
-claude mcp add --scope user llm-bridge -- ~/.cargo/bin/llm-bridge
+claude mcp add --scope user handdown -- ~/.cargo/bin/handdown
 ```
 
 **Codex:** add to `~/.codex/config.toml`
 
 ```toml
-[mcp_servers.llm-bridge]
-command = 'C:\Users\<you>\.cargo\bin\llm-bridge.exe'   # Linux: "/home/<you>/.cargo/bin/llm-bridge"
+[mcp_servers.handdown]
+command = 'C:\Users\<you>\.cargo\bin\handdown.exe'   # Linux: "/home/<you>/.cargo/bin/handdown"
 tool_timeout_sec = 120
 ```
 
@@ -330,7 +330,7 @@ tool_timeout_sec = 120
 ```json
 {
   "mcpServers": {
-    "llm-bridge": { "command": "C:\\Users\\<you>\\.cargo\\bin\\llm-bridge.exe" }
+    "handdown": { "command": "C:\\Users\\<you>\\.cargo\\bin\\handdown.exe" }
   }
 }
 ```
@@ -344,7 +344,7 @@ tool_timeout_sec = 120
 | `await_task` | Keep waiting for a task, by long polling (up to 50 seconds) |
 | `cancel_task` | Stop a task, waiting up to 10 seconds for it to wrap up; changes already made are kept. If the task has already ended, its actual status is returned |
 | `revert_task` | Restore the files a task changed. Files modified by someone else after the task ended are skipped; add `force=true` to overwrite them |
-| `bridge_status` | Check that the model server is reachable, list running tasks with their progress, and list this session's tasks that wait for an answer (`needs_input`) |
+| `handdown_status` | Check that the model server is reachable, list running tasks with their progress, and list this session's tasks that wait for an answer (`needs_input`) |
 
 While a task is running, the returned text includes its progress:
 
@@ -355,7 +355,7 @@ now: model thinking (2.1k tokens this turn)
 progress: turn 18, tool calls 23/120, verify 1/3, 6m12s of 60m00s
 context: 46.3k tokens
 last tool: edit_file src/parser.rs
-To wait without polling, run `llm-bridge wait 01a2...` as a background command ...
+To wait without polling, run `handdown wait 01a2...` as a background command ...
 ```
 
 Example report:
@@ -372,9 +372,9 @@ note: parse_percent now returns Result ...
 
 - `changed:` in the report marks new and deleted files: `src/new.rs (new, +40)`, `src/old.rs (deleted, -30)`. A moved file appears as one `deleted` plus one `new`.
 - When few tool calls or little time remain, the local model gets one reminder to stop exploring and wrap up.
-- If the tool calls run out and files were changed, llm-bridge still runs verify once, and the report says `(run after the tool-call limit)`. If verify passes, the status is `success` and the `note` says the model did not call finish itself, so the work may be incomplete and should be checked against the diff; if it fails, the status stays `gave_up`. Verify is not run when the task stops because time ran out.
+- If the tool calls run out and files were changed, handdown still runs verify once, and the report says `(run after the tool-call limit)`. If verify passes, the status is `success` and the `note` says the model did not call finish itself, so the work may be incomplete and should be checked against the diff; if it fails, the status stays `gave_up`. Verify is not run when the task stops because time ran out.
 - A failed verify shows an excerpt that keeps the errors (see the verify section): the model gets up to 120 lines, the report's `verify: … FAILED` block up to 40. A `finish` that repeats after a failed verification without any file change is refused once, without counting an attempt.
-- The model can also pause a task with a question (its `ask_cloud` tool): the task then ends `needs_input`, and the report carries the question as a `question:` line. Answer it with `continue_task`, passing the answer as `instruction` (required then); the answer is sent to the model and the task keeps the files it already changed. A task gets at most `[limits] max_questions` questions over all its runs (default 1, `0` = the model never gets the tool). Older versions cannot read a task in this status, so upgrade every llm-bridge on the machine together.
+- The model can also pause a task with a question (its `ask_cloud` tool): the task then ends `needs_input`, and the report carries the question as a `question:` line. Answer it with `continue_task`, passing the answer as `instruction` (required then); the answer is sent to the model and the task keeps the files it already changed. A task gets at most `[limits] max_questions` questions over all its runs (default 1, `0` = the model never gets the tool). Older versions cannot read a task in this status, so upgrade every handdown on the machine together.
 - The 3rd identical call (same tool, same arguments and same result, with no file changed in between) gets one reminder to do something different; the 5th stops the task as `gave_up`.
 - At 75% of the model's context window the model gets one reminder to wrap up; at 90% the task stops as `gave_up` and should not be continued (delegate the remaining work as a new task). The window comes from `[llm] context_length`, else from the server's `/models`; without it there is no such guard. The report shows it as `peak context X of Y tokens`. If your server reports one total shared by several slots (llama.cpp `--parallel`), set `context_length` yourself.
 - `prompt computed … (cache hit …%)` at the end of the `local model:` line is how much prompt the local GPU actually computed and the prefix cache hit rate. It is omitted if any turn reported no cache information.
@@ -382,7 +382,7 @@ note: parse_percent now returns Result ...
 
 ## Waiting for results without polling
 
-Every `await_task` makes the cloud agent re-read the whole conversation, so polling a long task is expensive. Use `llm-bridge wait <task_id>` instead: it waits until the task ends, then prints the same report as `await_task`. It prints nothing while waiting. Run it as a background command and no polling is needed:
+Every `await_task` makes the cloud agent re-read the whole conversation, so polling a long task is expensive. Use `handdown wait <task_id>` instead: it waits until the task ends, then prints the same report as `await_task`. It prints nothing while waiting. Run it as a background command and no polling is needed:
 
 | Client | How | Cloud calls |
 |---|---|---|
@@ -392,9 +392,9 @@ Every `await_task` makes the cloud agent re-read the whole conversation, so poll
 | Other | `await_task` | 1 per 50 seconds |
 
 - Exit codes: 0 means the task has ended (successfully or not; see the report); 2 means the task id was not found; 3 means `--timeout-secs` expired first.
-- The guidance `llm-bridge init` writes into CLAUDE.md / AGENTS.md already includes this table, so the cloud agent follows it on its own.
-- `wait` searches upward from the current directory for `<project>/.llm-bridge/tasks/<task_id>/`, so running it inside the project is enough, even if a sandbox cannot see the global data directory. Only when that fails does it consult the index in the global data directory (if you set `LLM_BRIDGE_DATA_DIR` only in the MCP client's settings, give `wait` the same variable).
-- When you delegate several independent tasks, wait for all of them with one command: `llm-bridge wait <id1> <id2> ...`. It returns once all have ended and prints the reports in command-line order, separated by a blank line. Any unknown id exits with 2 immediately; when `--timeout-secs` expires it exits with 3, printing reports for finished tasks and progress for the rest. Tasks in the same project queue and run one at a time anyway, so this saves cloud wake-ups, not run time.
+- The guidance `handdown init` writes into CLAUDE.md / AGENTS.md already includes this table, so the cloud agent follows it on its own.
+- `wait` searches upward from the current directory for `<project>/.handdown/tasks/<task_id>/`, so running it inside the project is enough, even if a sandbox cannot see the global data directory. Only when that fails does it consult the index in the global data directory (if you set `HANDDOWN_DATA_DIR` only in the MCP client's settings, give `wait` the same variable).
+- When you delegate several independent tasks, wait for all of them with one command: `handdown wait <id1> <id2> ...`. It returns once all have ended and prints the reports in command-line order, separated by a blank line. Any unknown id exits with 2 immediately; when `--timeout-secs` expires it exits with 3, printing reports for finished tasks and progress for the rest. Tasks in the same project queue and run one at a time anyway, so this saves cloud wake-ups, not run time.
 
 ## Tips for saving quota
 
@@ -409,8 +409,8 @@ These tips come from one measured session of 11 delegated tasks, in which the lo
 
 ## What the local model can do
 
-- Read only: `read_file`, `list_dir`, `grep`, `glob` (honors `.gitignore`, skips binary files), limited to files inside the project root; `.git/` and `.llm-bridge/` are off limits.
-- It cannot change files that run commands on this computer or instruct your agents (it can read them): `.llm-bridge.toml`, `.mcp.json` and `.vscode/` in the project root; `.claude/`, `.codex/`, `.agents/`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` and `GEMINI.md` in any folder. This applies with or without web search; leave such changes to the cloud agent.
+- Read only: `read_file`, `list_dir`, `grep`, `glob` (honors `.gitignore`, skips binary files), limited to files inside the project root; `.git/` and `.handdown/` are off limits.
+- It cannot change files that run commands on this computer or instruct your agents (it can read them): `.handdown.toml`, `.mcp.json` and `.vscode/` in the project root; `.claude/`, `.codex/`, `.agents/`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md` and `GEMINI.md` in any folder. This applies with or without web search; leave such changes to the cloud agent.
 - With an Exa key configured it can also search and read trusted sites: see [Web search](#web-search-optional).
 - Read dependency sources: these tools also accept `dep:<package>/<path>` (for example `dep:windows-sys/src/lib.rs`), so the model can confirm a package's real API instead of guessing module paths. `list_dir` on `dep:` lists the available packages; when a package has several versions, write `dep:package@version`. The scope is only Rust registry packages that are listed in the project's `Cargo.lock` and already present in `$CARGO_HOME/registry/src` (`~/.cargo` if unset): git and path dependencies are not listed, packages never built are not found, and nothing is downloaded. Searches under `dep:` ignore `.gitignore`, and a `grep` or `glob` running over 10 seconds is stopped with a hint to narrow the scope. All write tools refuse `dep:`.
 - Edit: `edit_file` (exact search/replace; CRLF/LF line endings are preserved; `old_text` must occur exactly once, unless `replace_all` is set, which replaces every occurrence of it in that file, substrings included, and is an error on zero matches; it can also take `edits` to change several places in one or more files at once, each item may have its own `path` (without one the top-level `path` is used), up to 50 items, applied in order, all or nothing: nothing is written until every item matched), `create_file`, `delete_file` (deletes one file), `move_file` (moves or renames one file; the destination must not exist; imports and references are not updated). Delete and move handle single files only, not directories or symlinks, and both can be undone with `revert_task`.
@@ -420,18 +420,18 @@ These tips come from one measured session of 11 delegated tasks, in which the lo
 
 ## codegraph (optional)
 
-After you build an index with `codegraph init` in the project, llm-bridge starts `codegraph serve --mcp` automatically and gives the local model 6 more query tools: `codegraph_node`, `callers`, `callees`, `impact`, `search`, `explore`. They query precisely by symbol name, so the model does not have to read whole files. Projects without `.codegraph/` fall back to `grep` plus `read_file`.
+After you build an index with `codegraph init` in the project, handdown starts `codegraph serve --mcp` automatically and gives the local model 6 more query tools: `codegraph_node`, `callers`, `callees`, `impact`, `search`, `explore`. They query precisely by symbol name, so the model does not have to read whole files. Projects without `.codegraph/` fall back to `grep` plus `read_file`.
 
 The codegraph executable is detected automatically: first on PATH, then `%LOCALAPPDATA%\codegraph\current\bin\codegraph.cmd` on Windows and `~/.local/share/codegraph/current/bin/codegraph` on Linux. If none is found, set the full path in `[codegraph] command` in the global config.
 
 ## Using several clients at once
 
-Each client session starts its own llm-bridge process. Strata handles one request at a time and the others queue. When several tasks run at once their requests take turns, and this does not flush Strata's prefix cache (tested). Within one session, tasks for the same project run one after another.
+Each client session starts its own handdown process. Strata handles one request at a time and the others queue. When several tasks run at once their requests take turns, and this does not flush Strata's prefix cache (tested). Within one session, tasks for the same project run one after another.
 
-A running task writes a heartbeat to its status file every 15 seconds, so `await_task` and `llm-bridge wait` from another client can wait for it. If the heartbeat has not updated for more than 60 seconds, the waiting side watches for 20 more seconds, and only if it still has not recovered does it conclude that the process running the task is gone and mark the task `interrupted`. This grace period keeps a task that is still alive from being misjudged after the computer wakes from sleep. A task can only be cancelled from the client that started it.
+A running task writes a heartbeat to its status file every 15 seconds, so `await_task` and `handdown wait` from another client can wait for it. If the heartbeat has not updated for more than 60 seconds, the waiting side watches for 20 more seconds, and only if it still has not recovered does it conclude that the process running the task is gone and mark the task `interrupted`. This grace period keeps a task that is still alive from being misjudged after the computer wakes from sleep. A task can only be cancelled from the client that started it.
 
 ## Troubleshooting
 
-- Call `bridge_status` first to confirm the server is reachable.
-- The log is `logs/llm-bridge.log` in the data directory. Each task also has `logs/<task_id>.jsonl`, which records every turn's tool calls, token counts and `cache_n`.
-- For more detailed logs, set the environment variable `LLM_BRIDGE_LOG=debug`.
+- Call `handdown_status` first to confirm the server is reachable.
+- The log is `logs/handdown.log` in the data directory. Each task also has `logs/<task_id>.jsonl`, which records every turn's tool calls, token counts and `cache_n`.
+- For more detailed logs, set the environment variable `HANDDOWN_LOG=debug`.

@@ -192,14 +192,14 @@ pub async fn run_task(
         run.note.clone()
     } else {
         format!(
-            "{}\nthe model's own account of the work (llm-bridge has not checked it):\n{}",
+            "{}\nthe model's own account of the work (handdown has not checked it):\n{}",
             run.note, run.account
         )
     };
     // Only for a task that did not succeed: the final status, after the post-limit verify.
     if status != TaskStatus::Success && !run.todos.is_empty() {
         note.push_str(&format!(
-            "\ntodo list at the end (the model's own claim; llm-bridge has not checked it):\n{}",
+            "\ntodo list at the end (the model's own claim; handdown has not checked it):\n{}",
             render_todos(&run.todos)
         ));
     }

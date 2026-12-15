@@ -5,14 +5,24 @@ use std::sync::Arc;
 
 use crate::deps::{DepLookupError, DepRoots};
 
-/// llm-bridge's own folder in the project (task state, snapshots); off limits to the model.
-pub const BRIDGE_DIR: &str = ".llm-bridge";
+/// handdown's own folder in the project (task state, snapshots); off limits to the model.
+pub const STATE_DIR: &str = ".handdown";
+
+// The names from before the rename. That version may still be enabled beside this one and
+// runs the commands in its settings file, so both stay as closed as the current names.
+const FORMER_STATE_DIR: &str = ".llm-bridge";
+const FORMER_PROTECTED: [&str; 1] = [".llm-bridge.toml"];
+
+/// True when `rel`, a `/`-separated path under the root, is a state folder itself.
+pub(crate) fn is_state_dir_name(rel: &str) -> bool {
+    rel.eq_ignore_ascii_case(STATE_DIR) || rel.eq_ignore_ascii_case(FORMER_STATE_DIR)
+}
 
 // The model may read the three groups below, never change them.
 
 /// Files and folders in the project root whose content a tool on this computer runs as
 /// commands.
-const PROTECTED: [&str; 3] = [".llm-bridge.toml", ".mcp.json", ".vscode"];
+const PROTECTED: [&str; 3] = [".handdown.toml", ".mcp.json", ".vscode"];
 /// Folders a coding agent takes its settings and instructions from, at any depth.
 const AGENT_DIRS: [&str; 3] = [".claude", ".codex", ".agents"];
 /// Files a coding agent takes its instructions from, at any depth.
@@ -38,8 +48,8 @@ pub enum SandboxError {
     Escape(String),
     #[error("paths inside .git/ are not allowed")]
     GitDir,
-    #[error("paths inside .llm-bridge/ are internal to llm-bridge and not available")]
-    BridgeDir,
+    #[error("paths inside .handdown/ are internal to handdown and not available")]
+    StateDir,
     #[error("file or directory '{0}' does not exist")]
     NotFound(String),
     #[error(
@@ -182,7 +192,9 @@ impl Sandbox {
                 .collect();
             let listed =
                 |list: &[&str], name: &String| list.iter().any(|p| name.eq_ignore_ascii_case(p));
-            names.first().is_some_and(|n| listed(&PROTECTED, n))
+            names
+                .first()
+                .is_some_and(|n| listed(&PROTECTED, n) || listed(&FORMER_PROTECTED, n))
                 || names.iter().any(|n| listed(&AGENT_DIRS, n))
                 || names.last().is_some_and(|n| listed(&AGENT_FILES, n))
         };
@@ -202,9 +214,9 @@ impl Sandbox {
             .join("/")
     }
 
-    /// True for `<root>/.llm-bridge` itself (the folder, not a same-named one deeper down).
-    pub fn is_bridge_dir(&self, abs: &Path) -> bool {
-        self.relative(abs).eq_ignore_ascii_case(BRIDGE_DIR)
+    /// True for `<root>/.handdown` itself (the folder, not a same-named one deeper down).
+    pub fn is_state_dir(&self, abs: &Path) -> bool {
+        is_state_dir_name(&self.relative(abs))
     }
 
     /// The path joined onto the root and normalized, without touching the filesystem
@@ -255,8 +267,8 @@ impl Sandbox {
             return Err(SandboxError::GitDir);
         }
         let first = abs.components().nth(skip);
-        if first.is_some_and(|c| c.as_os_str().eq_ignore_ascii_case(BRIDGE_DIR)) {
-            return Err(SandboxError::BridgeDir);
+        if first.is_some_and(|c| is_state_dir_name(&c.as_os_str().to_string_lossy())) {
+            return Err(SandboxError::StateDir);
         }
         Ok(())
     }
@@ -453,30 +465,30 @@ mod tests {
     }
 
     #[test]
-    fn rejects_bridge_dir() {
+    fn rejects_state_dir() {
         let (d, sb) = project();
-        std::fs::create_dir_all(d.path().join(".llm-bridge/tasks/x")).unwrap();
-        std::fs::write(d.path().join(".llm-bridge/tasks/x/state.json"), "{}").unwrap();
+        std::fs::create_dir_all(d.path().join(".handdown/tasks/x")).unwrap();
+        std::fs::write(d.path().join(".handdown/tasks/x/state.json"), "{}").unwrap();
         assert!(matches!(
-            sb.resolve(".llm-bridge/tasks/x/state.json"),
-            Err(SandboxError::BridgeDir)
+            sb.resolve(".handdown/tasks/x/state.json"),
+            Err(SandboxError::StateDir)
         ));
         // Any casing is refused (Windows folders are case-insensitive). `resolve_new` is
         // used for the upper-case spelling: on Linux `resolve` would say "not found" first.
-        for p in [".llm-bridge/new.txt", ".LLM-BRIDGE/new.txt"] {
+        for p in [".handdown/new.txt", ".HANDDOWN/new.txt"] {
             assert!(
-                matches!(sb.resolve_new(p), Err(SandboxError::BridgeDir)),
+                matches!(sb.resolve_new(p), Err(SandboxError::StateDir)),
                 "{p}"
             );
         }
     }
 
     #[test]
-    fn allows_nested_bridge_named_dir() {
+    fn allows_nested_state_named_dir() {
         let (d, sb) = project();
-        std::fs::create_dir_all(d.path().join("sub/.llm-bridge")).unwrap();
-        std::fs::write(d.path().join("sub/.llm-bridge/a.txt"), "x").unwrap();
-        assert!(sb.resolve("sub/.llm-bridge/a.txt").is_ok());
+        std::fs::create_dir_all(d.path().join("sub/.handdown")).unwrap();
+        std::fs::write(d.path().join("sub/.handdown/a.txt"), "x").unwrap();
+        assert!(sb.resolve("sub/.handdown/a.txt").is_ok());
     }
 
     #[test]
@@ -540,5 +552,28 @@ mod tests {
         let sb = Sandbox::new(Path::new(&upper)).unwrap();
         assert!(sb.resolve("src/a.rs").is_ok());
         assert!(sb.resolve("SRC/A.RS").is_ok());
+    }
+
+    #[test]
+    fn the_former_names_stay_off_limits() {
+        let (d, sb) = project();
+        std::fs::create_dir_all(d.path().join(".llm-bridge/tasks")).unwrap();
+        std::fs::write(d.path().join(".llm-bridge/tasks/s.json"), "{}").unwrap();
+        std::fs::write(d.path().join(".llm-bridge.toml"), "verify = \"x\"\n").unwrap();
+        assert!(matches!(
+            sb.resolve(".llm-bridge/tasks/s.json"),
+            Err(SandboxError::StateDir)
+        ));
+        assert!(matches!(
+            sb.resolve_new(".LLM-BRIDGE/new.txt"),
+            Err(SandboxError::StateDir)
+        ));
+        assert!(sb.is_state_dir(&sb.root().join(".llm-bridge")));
+        assert!(is_state_dir_name(".llm-bridge"));
+        let abs = sb.resolve(".llm-bridge.toml").unwrap();
+        assert!(matches!(
+            sb.check_writable(".llm-bridge.toml", &abs),
+            Err(SandboxError::Protected(_))
+        ));
     }
 }

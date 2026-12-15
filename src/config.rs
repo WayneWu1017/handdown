@@ -95,7 +95,7 @@ impl LlmConfig {
         self.model_switch.unwrap_or(self.server.caps().model_switch)
     }
 
-    /// One line for `config --show` and `bridge_status`.
+    /// One line for `config --show` and `handdown_status`.
     pub fn sends_line(&self) -> String {
         let yes_no = |b: bool| if b { "yes" } else { "no" };
         let key = self.server.caps().budget_field;
@@ -112,7 +112,7 @@ impl LlmConfig {
         )
     }
 
-    /// One line for `bridge_status`: can tasks pick the model, and why.
+    /// One line for `handdown_status`: can tasks pick the model, and why.
     pub fn switching_line(&self) -> String {
         let source = if self.model_switch.is_some() {
             "config override"
@@ -201,14 +201,14 @@ impl Config {
     }
 }
 
-/// Per-project settings from `<project_root>/.llm-bridge.toml`.
+/// Per-project settings from `<project_root>/.handdown.toml`.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct ProjectConfig {
     pub verify: Option<String>,
     /// Quick build / type check behind the model's `run_check` tool; falls back to `verify`.
     pub check: Option<String>,
-    /// Extra environment for the verify command; `${NAME}` expands from llm-bridge's own env.
+    /// Extra environment for the verify command; `${NAME}` expands from handdown's own env.
     pub env: BTreeMap<String, String>,
     /// `false` = no web tools for tasks in this project.
     pub web: Option<bool>,
@@ -253,7 +253,7 @@ pub struct CommandEntryFull {
 
 impl ProjectConfig {
     pub fn load(project_root: &Path) -> anyhow::Result<ProjectConfig> {
-        let path = project_root.join(".llm-bridge.toml");
+        let path = project_root.join(".handdown.toml");
         let cfg: ProjectConfig = read_toml_or_default(&path)?;
         cfg.check_commands()?;
         Ok(cfg)
@@ -289,27 +289,27 @@ fn read_toml_or_default<T: Default + serde::de::DeserializeOwned>(
 }
 
 fn project_dirs() -> Option<directories::ProjectDirs> {
-    directories::ProjectDirs::from("", "", "llm-bridge")
+    directories::ProjectDirs::from("", "", "handdown")
 }
 
-/// Global config file. `LLM_BRIDGE_CONFIG` overrides the platform default.
+/// Global config file. `HANDDOWN_CONFIG` overrides the platform default.
 pub fn config_path() -> PathBuf {
-    if let Some(p) = std::env::var_os("LLM_BRIDGE_CONFIG") {
+    if let Some(p) = std::env::var_os("HANDDOWN_CONFIG") {
         return PathBuf::from(p);
     }
     project_dirs()
         .map(|d| d.config_dir().join("config.toml"))
-        .unwrap_or_else(|| PathBuf::from("llm-bridge.toml"))
+        .unwrap_or_else(|| PathBuf::from("handdown.toml"))
 }
 
-/// Root for task state and logs. `LLM_BRIDGE_DATA_DIR` overrides the platform default.
+/// Root for task state and logs. `HANDDOWN_DATA_DIR` overrides the platform default.
 pub fn data_dir() -> PathBuf {
-    if let Some(p) = std::env::var_os("LLM_BRIDGE_DATA_DIR") {
+    if let Some(p) = std::env::var_os("HANDDOWN_DATA_DIR") {
         return PathBuf::from(p);
     }
     project_dirs()
         .map(|d| d.data_local_dir().to_path_buf())
-        .unwrap_or_else(|| PathBuf::from(".llm-bridge"))
+        .unwrap_or_else(|| PathBuf::from(".handdown"))
 }
 
 #[cfg(test)]
@@ -489,7 +489,7 @@ thinking_budget = 0\n",
     fn project_config_reads_env() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
-            dir.path().join(".llm-bridge.toml"),
+            dir.path().join(".handdown.toml"),
             "verify = \"x\"\n[env]\nPATH = \"C:\\\\bin;${PATH}\"\n",
         )
         .unwrap();
@@ -558,7 +558,7 @@ thinking_budget = 0\n",
     fn commands_filter_without_placeholder_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
-            dir.path().join(".llm-bridge.toml"),
+            dir.path().join(".handdown.toml"),
             "[commands.test]\nrun = \"cargo test\"\nfilter = \"--exact\"\n",
         )
         .unwrap();
@@ -571,7 +571,7 @@ thinking_budget = 0\n",
     fn commands_unknown_key_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
-            dir.path().join(".llm-bridge.toml"),
+            dir.path().join(".handdown.toml"),
             "[commands.test]\nrun = \"cargo test\"\nextra = 1\n",
         )
         .unwrap();
@@ -583,7 +583,7 @@ thinking_budget = 0\n",
     fn project_config_reads_check() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
-            dir.path().join(".llm-bridge.toml"),
+            dir.path().join(".handdown.toml"),
             "check = \"cargo check\"
 ",
         )
@@ -616,7 +616,7 @@ max_questions = 0
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(ProjectConfig::load(dir.path()).unwrap().verify, None);
         std::fs::write(
-            dir.path().join(".llm-bridge.toml"),
+            dir.path().join(".handdown.toml"),
             "verify = \"cargo check\"\n",
         )
         .unwrap();

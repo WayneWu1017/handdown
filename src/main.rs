@@ -1,21 +1,21 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use llm_bridge::codegraph::{CodegraphPool, detect_command};
-use llm_bridge::config::{self, Config};
-use llm_bridge::config_cmd::{self, ConfigArgs};
-use llm_bridge::config_edit::LlmEdits;
-use llm_bridge::llm::LlmClient;
-use llm_bridge::manager::TaskManager;
-use llm_bridge::progress::state_text;
-use llm_bridge::server::Bridge;
-use llm_bridge::server_kind::ServerKind;
-use llm_bridge::store::{STALE_CONFIRM_SECS, TaskStore, now_secs};
-use llm_bridge::wait::wait_all_on_disk;
+use handdown::codegraph::{CodegraphPool, detect_command};
+use handdown::config::{self, Config};
+use handdown::config_cmd::{self, ConfigArgs};
+use handdown::config_edit::LlmEdits;
+use handdown::llm::LlmClient;
+use handdown::manager::TaskManager;
+use handdown::progress::state_text;
+use handdown::server::HanddownServer;
+use handdown::server_kind::ServerKind;
+use handdown::store::{STALE_CONFIRM_SECS, TaskStore, now_secs};
+use handdown::wait::wait_all_on_disk;
 use std::path::PathBuf;
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
-use llm_bridge::init::{self as setup, ALL_TARGETS, InitOptions};
+use handdown::init::{self as setup, ALL_TARGETS, InitOptions};
 use rmcp::ServiceExt;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -24,7 +24,7 @@ use tracing_subscriber::{EnvFilter, fmt};
 /// MCP server that delegates coding tasks to a local LLM.
 /// Without a subcommand it runs as a stdio MCP server (that is how clients start it).
 #[derive(Parser)]
-#[command(name = "llm-bridge")]
+#[command(name = "handdown")]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
@@ -32,7 +32,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Set up llm-bridge for one project (Claude Code, Codex, Antigravity CLI). Never global.
+    /// Set up handdown for one project (Claude Code, Codex, Antigravity CLI). Never global.
     Init {
         /// Project directory (default: current directory; the git root above it is used).
         #[arg(long)]
@@ -40,10 +40,10 @@ enum Command {
         /// Comma-separated clients: claude,codex,antigravity (default: all).
         #[arg(long)]
         target: Option<String>,
-        /// Verify command for .llm-bridge.toml (default: detected from the project).
+        /// Verify command for .handdown.toml (default: detected from the project).
         #[arg(long)]
         verify: Option<String>,
-        /// Also rewrite verify in an existing .llm-bridge.toml.
+        /// Also rewrite verify in an existing .handdown.toml.
         #[arg(long)]
         force: bool,
         /// Keep the repo clean: list every file init writes in .git/info/exclude and put the
@@ -97,15 +97,15 @@ enum Command {
 
 /// Shown when someone runs the bare binary in a terminal instead of from an MCP client.
 const TERMINAL_HINT: &str = "\
-llm-bridge is an MCP server: MCP clients (Claude Code, Codex, Antigravity) start it
+handdown is an MCP server: MCP clients (Claude Code, Codex, Antigravity) start it
 and talk to it over stdin/stdout, so running it by hand just waits for a client.
 
 To set it up for a project, run in that project:
-  llm-bridge init      register it with Claude Code, Codex and Antigravity CLI
-  llm-bridge uninit    remove that setup again
-  llm-bridge config    set the Strata address, model and API key for this computer
+  handdown init      register it with Claude Code, Codex and Antigravity CLI
+  handdown uninit    remove that setup again
+  handdown config    set the Strata address, model and API key for this computer
 
-More: llm-bridge --help";
+More: handdown --help";
 
 /// The hint, plus a nudge to run `config` first when this computer has no config file yet.
 fn terminal_hint(config_exists: bool) -> String {
@@ -115,15 +115,15 @@ fn terminal_hint(config_exists: bool) -> String {
         format!(
             "{TERMINAL_HINT}
 
-No config file yet: run `llm-bridge config` first to set the server address."
+No config file yet: run `handdown config` first to set the server address."
         )
     }
 }
 
 fn main() -> anyhow::Result<()> {
     // clap keeps the version texts as 'static strings; this runs once per process.
-    let short: &'static str = Box::leak(llm_bridge::version::build_id().into_boxed_str());
-    let long: &'static str = Box::leak(llm_bridge::version::long_version().into_boxed_str());
+    let short: &'static str = Box::leak(handdown::version::build_id().into_boxed_str());
+    let long: &'static str = Box::leak(handdown::version::long_version().into_boxed_str());
     let matches = Cli::command()
         .version(short)
         .long_version(long)
@@ -180,7 +180,7 @@ async fn run_config(
     let server = server
         .map(|s| s.parse::<ServerKind>())
         .transpose()
-        .map_err(|e| anyhow::anyhow!("llm-bridge config: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("handdown config: {e}"))?;
     let args = ConfigArgs {
         edits: LlmEdits {
             base_url,
@@ -211,11 +211,11 @@ fn run_wait(task_ids: Vec<String>, timeout_secs: Option<u64>) -> anyhow::Result<
         }
     }
     // Test hooks only: poll faster than 2s, confirm a dead task sooner than 20s.
-    let poll_ms = std::env::var("LLM_BRIDGE_WAIT_POLL_MS")
+    let poll_ms = std::env::var("HANDDOWN_WAIT_POLL_MS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(2000);
-    let confirm_ms = std::env::var("LLM_BRIDGE_WAIT_CONFIRM_MS")
+    let confirm_ms = std::env::var("HANDDOWN_WAIT_CONFIRM_MS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(STALE_CONFIRM_SECS * 1000);
@@ -243,7 +243,7 @@ fn run_wait(task_ids: Vec<String>, timeout_secs: Option<u64>) -> anyhow::Result<
                 .map(|p| format!("  {}", p.display()))
                 .collect();
             eprintln!(
-                "llm-bridge wait: {e}\nLooked in:\n{}\nRun this from the project directory (the task state lives in <project>/.llm-bridge/). If it still cannot see these folders, an agent sandbox may be hiding them.",
+                "handdown wait: {e}\nLooked in:\n{}\nRun this from the project directory (the task state lives in <project>/.handdown/). If it still cannot see these folders, an agent sandbox may be hiding them.",
                 places.join("\n")
             );
             std::process::exit(2);
@@ -284,7 +284,7 @@ fn run_setup(
             Ok(())
         }
         Err(e) => {
-            eprintln!("llm-bridge {verb}: {e}");
+            eprintln!("handdown {verb}: {e}");
             std::process::exit(1);
         }
     }
@@ -310,7 +310,7 @@ async fn serve() -> anyhow::Result<()> {
         model = %config.llm.model,
         sends = %config.llm.sends_line(),
         codegraph = ?codegraph,
-        "llm-bridge starting"
+        "handdown starting"
     );
     let manager = TaskManager::new(
         Arc::new(llm.clone()),
@@ -319,22 +319,21 @@ async fn serve() -> anyhow::Result<()> {
         CodegraphPool::new(codegraph),
         log_dir,
     );
-    let service = Bridge::new(manager, llm)
+    let service = HanddownServer::new(manager, llm)
         .serve(rmcp::transport::stdio())
         .await?;
     service.waiting().await?;
     Ok(())
 }
 
-/// Logs go to stderr and `<data_dir>/logs/llm-bridge.log`; stdout carries only MCP messages.
+/// Logs go to stderr and `<data_dir>/logs/handdown.log`; stdout carries only MCP messages.
 fn init_tracing(log_dir: &std::path::Path) {
-    let filter =
-        EnvFilter::try_from_env("LLM_BRIDGE_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter = EnvFilter::try_from_env("HANDDOWN_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
     let stderr = fmt::layer().with_writer(std::io::stderr).with_ansi(false);
     let file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(log_dir.join("llm-bridge.log"))
+        .open(log_dir.join("handdown.log"))
         .ok()
         .map(|f| fmt::layer().with_writer(Mutex::new(f)).with_ansi(false));
     let _ = tracing_subscriber::registry()
@@ -352,7 +351,7 @@ mod tests {
     fn hint_lists_config_and_nudges_only_without_a_config_file() {
         let without = terminal_hint(false);
         let with = terminal_hint(true);
-        assert!(with.contains("llm-bridge config"), "{with}");
+        assert!(with.contains("handdown config"), "{with}");
         assert!(without.contains("No config file yet"), "{without}");
         assert!(!with.contains("No config file yet"), "{with}");
     }

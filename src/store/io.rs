@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::sandbox::BRIDGE_DIR;
+use crate::sandbox::STATE_DIR;
 
-/// `<root>/.llm-bridge/tasks/<id>`
+/// `<root>/.handdown/tasks/<id>`
 pub(super) fn project_task_dir(root: &Path, id: &str) -> PathBuf {
-    root.join(BRIDGE_DIR).join("tasks").join(id)
+    root.join(STATE_DIR).join("tasks").join(id)
 }
 
 /// Task ids are generated hex strings; anything else must not become a path.

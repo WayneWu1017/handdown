@@ -1,4 +1,4 @@
-//! Which kind of OpenAI-compatible server `llm-bridge` talks to, and what each kind is
+//! Which kind of OpenAI-compatible server `handdown` talks to, and what each kind is
 //! known to accept. Only Strata has been tested; every other row says so in `status`.
 //! When someone tests a server, change its row here (and the README table).
 
@@ -102,7 +102,7 @@ impl ServerKind {
                 reasoning_effort: true,
                 thinking_budget: true,
                 budget_field: BudgetField::ReasoningBudgetTokens,
-                // The request's `model` picks the model (measured through llm-bridge on 2026-12-07).
+                // The request's `model` picks the model (measured through handdown on 2026-12-07).
                 model_switch: true,
                 status: "實測（2026-12-07）：reasoning_effort、reasoning_budget_tokens 與依任務換模型都已測",
                 note: "要換模型的話，每個模型都要寫進 basalt_config.json；Windows 上每次換模型都會重新載入",

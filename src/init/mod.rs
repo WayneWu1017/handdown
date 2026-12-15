@@ -1,4 +1,4 @@
-//! Per-project setup: `llm-bridge init` / `uninit`. Never writes outside the project.
+//! Per-project setup: `handdown init` / `uninit`. Never writes outside the project.
 
 pub mod detect;
 pub mod edit_json;
@@ -98,7 +98,7 @@ enum Kind {
     AgPlugin,
     AgMcp,
     AgRule,
-    BridgeToml,
+    ProjectToml,
 }
 
 impl Kind {
@@ -109,10 +109,10 @@ impl Kind {
             Kind::ClaudeMd => "CLAUDE.md",
             Kind::CodexToml => ".codex/config.toml",
             Kind::AgentsMd => "AGENTS.md",
-            Kind::AgPlugin => ".agents/plugins/llm-bridge/plugin.json",
-            Kind::AgMcp => ".agents/plugins/llm-bridge/mcp_config.json",
-            Kind::AgRule => ".agents/rules/llm-bridge.md",
-            Kind::BridgeToml => ".llm-bridge.toml",
+            Kind::AgPlugin => ".agents/plugins/handdown/plugin.json",
+            Kind::AgMcp => ".agents/plugins/handdown/mcp_config.json",
+            Kind::AgRule => ".agents/rules/handdown.md",
+            Kind::ProjectToml => ".handdown.toml",
         }
     }
 }
@@ -159,14 +159,14 @@ fn kinds_for(targets: &[Target], mode: Mode) -> Vec<Kind> {
             }
         }
     }
-    kinds.push(Kind::BridgeToml);
+    kinds.push(Kind::ProjectToml);
     kinds
 }
 
 /// Directories `uninit` may remove, deepest first, and only when empty.
 const OWNED_DIRS: [&str; 6] = [
     ".agents/rules",
-    ".agents/plugins/llm-bridge",
+    ".agents/plugins/handdown",
     ".agents/plugins",
     ".agents",
     ".codex",
@@ -272,6 +272,9 @@ fn rels(kinds: &[Kind]) -> Vec<&'static str> {
     kinds.iter().map(|k| k.rel()).collect()
 }
 
+const FORMER_SETTINGS_NOTE: &str =
+    ".llm-bridge.toml is from llm-bridge and is not read: move its settings into .handdown.toml";
+
 pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
     let root = find_repo_root(&opts.path)?;
     let verify = opts.verify.clone().or_else(|| detect::detect_verify(&root));
@@ -316,7 +319,7 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
             Kind::AgPlugin => Some(Ok(edit_json::antigravity_plugin_json())),
             Kind::AgMcp => Some(Ok(edit_json::antigravity_mcp_config())),
             Kind::AgRule => Some(Ok(markdown::antigravity_rule())),
-            Kind::BridgeToml => edit_toml::bridge_toml(o, verify.as_deref(), opts.force)
+            Kind::ProjectToml => edit_toml::project_toml(o, verify.as_deref(), opts.force)
                 .map_err(|e| format!("{rel}: {e}"))?
                 .map(Ok),
         };
@@ -342,7 +345,7 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
     let mut notes = Vec::new();
     for rel in tracked_with_section {
         notes.push(format!(
-            "{rel} is tracked and still has the llm-bridge section: left as it is, because --local never edits a tracked file. Remove the section yourself, or the guidance is loaded twice"
+            "{rel} is tracked and still has the handdown section: left as it is, because --local never edits a tracked file. Remove the section yourself, or the guidance is loaded twice"
         ));
     }
     if opts.local {
@@ -358,9 +361,13 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
             }
         }
     }
-    if !on_path("llm-bridge") {
+    // Looked at before anything is written, so the new file is not there yet.
+    if root.join(".llm-bridge.toml").is_file() && !root.join(Kind::ProjectToml.rel()).exists() {
+        notes.push(FORMER_SETTINGS_NOTE.to_string());
+    }
+    if !on_path("handdown") {
         notes.push(
-            "llm-bridge is not on PATH: run `cargo install --path <llm-bridge repo>` so clients can start it"
+            "handdown is not on PATH: run `cargo install --path <handdown repo>` so clients can start it"
                 .to_string(),
         );
     }
@@ -377,7 +384,7 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
     }
     if !final_has_verify(&plan) {
         notes.push(
-            "No verify command detected: set `verify = \"...\"` in .llm-bridge.toml".to_string(),
+            "No verify command detected: set `verify = \"...\"` in .handdown.toml".to_string(),
         );
     }
     if opts.targets.contains(&Target::Antigravity) {
@@ -453,9 +460,9 @@ pub fn run_uninit(opts: &InitOptions) -> Result<Outcome, String> {
         let _ = std::fs::remove_dir(root.join(dir));
     }
     let mut notes = Vec::new();
-    if root.join(".llm-bridge").exists() {
+    if root.join(".handdown").exists() {
         notes.push(
-            ".llm-bridge/ holds task history (including the snapshots revert_task needs); \
+            ".handdown/ holds task history (including the snapshots revert_task needs); \
 delete it yourself when you no longer need it"
                 .to_string(),
         );
@@ -472,8 +479,8 @@ fn remove_text(kind: Kind, old: &str) -> Result<Option<String>, String> {
         Kind::CodexToml => edit_toml::codex_remove(old),
         Kind::AgPlugin | Kind::AgMcp | Kind::AgRule => Ok(None),
         // Delete only a file init generated; a hand-written one is the user's.
-        Kind::BridgeToml if edit_toml::bridge_toml_is_generated(old) => Ok(None),
-        Kind::BridgeToml => Ok(Some(old.to_string())),
+        Kind::ProjectToml if edit_toml::project_toml_is_generated(old) => Ok(None),
+        Kind::ProjectToml => Ok(Some(old.to_string())),
     }
 }
 
@@ -494,7 +501,7 @@ fn section_needed_elsewhere(kind: Kind, path: &Path, root: &Path, removing: &[Ta
 fn still_needed(kind: Kind, root: &Path, removing: &[Target]) -> bool {
     let users: &[Target] = match kind {
         Kind::AgentsMd => &[Target::Codex, Target::Antigravity],
-        Kind::BridgeToml => &ALL_TARGETS,
+        Kind::ProjectToml => &ALL_TARGETS,
         _ => return false,
     };
     users
@@ -522,7 +529,7 @@ fn is_installed(target: Target, root: &Path) -> bool {
 
 fn final_has_verify(plan: &[Planned]) -> bool {
     plan.iter()
-        .filter(|p| p.kind == Kind::BridgeToml)
+        .filter(|p| p.kind == Kind::ProjectToml)
         .filter_map(|p| match &p.change {
             Change::Write(t) => Some(t.as_str()),
             _ => p.old.as_deref(),
@@ -570,7 +577,7 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
         std::fs::create_dir_all(parent)?;
     }
     let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".llm-bridge-tmp");
+    tmp.push(".handdown-tmp");
     let tmp = PathBuf::from(tmp);
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, path)
@@ -588,7 +595,7 @@ fn on_path(name: &str) -> bool {
 }
 
 pub fn render_outcome(o: &Outcome, verb: &str) -> String {
-    let mut lines = vec![format!("llm-bridge {verb} in {}", o.root.display())];
+    let mut lines = vec![format!("handdown {verb} in {}", o.root.display())];
     if o.files.is_empty() {
         lines.push("  (nothing to do)".into());
     }
@@ -674,9 +681,9 @@ mod tests {
         "CLAUDE.md",
         ".codex/config.toml",
         "AGENTS.md",
-        ".agents/plugins/llm-bridge/plugin.json",
-        ".agents/plugins/llm-bridge/mcp_config.json",
-        ".llm-bridge.toml",
+        ".agents/plugins/handdown/plugin.json",
+        ".agents/plugins/handdown/mcp_config.json",
+        ".handdown.toml",
     ];
 
     #[test]
@@ -688,7 +695,7 @@ mod tests {
             assert_eq!(action_of(&o, f), Some(Action::Created), "{f}");
             assert!(d.path().join(f).is_file(), "{f}");
         }
-        let toml = std::fs::read_to_string(d.path().join(".llm-bridge.toml")).unwrap();
+        let toml = std::fs::read_to_string(d.path().join(".handdown.toml")).unwrap();
         assert!(toml.contains("cargo check"));
     }
 
@@ -704,20 +711,20 @@ mod tests {
     }
 
     #[test]
-    fn uninit_notes_leftover_bridge_dir() {
+    fn uninit_notes_leftover_state_dir() {
         let d = repo();
         let p = d.path();
         run_init(&opts(p)).unwrap();
-        std::fs::create_dir_all(p.join(".llm-bridge/tasks/t1")).unwrap();
+        std::fs::create_dir_all(p.join(".handdown/tasks/t1")).unwrap();
         let o = run_uninit(&opts(p)).unwrap();
         let notes = o.notes.join("\n");
-        assert!(notes.contains(".llm-bridge/"), "{notes}");
+        assert!(notes.contains(".handdown/"), "{notes}");
         assert!(notes.contains("revert_task"), "{notes}");
-        assert!(p.join(".llm-bridge/tasks/t1").is_dir());
+        assert!(p.join(".handdown/tasks/t1").is_dir());
     }
 
     #[test]
-    fn uninit_has_no_note_without_bridge_dir() {
+    fn uninit_has_no_note_without_state_dir() {
         let d = repo();
         let p = d.path();
         run_init(&opts(p)).unwrap();
@@ -771,7 +778,7 @@ mod tests {
         let err = run_init(&opts(d.path())).unwrap_err();
         assert!(err.contains(".mcp.json"), "{err}");
         assert!(!d.path().join("CLAUDE.md").exists());
-        assert!(!d.path().join(".llm-bridge.toml").exists());
+        assert!(!d.path().join(".handdown.toml").exists());
     }
 
     #[test]
@@ -801,29 +808,26 @@ mod tests {
             .into_keys()
             .filter(|k| !k.ends_with('/'))
             .collect();
-        assert_eq!(
-            files,
-            [".codex/config.toml", ".llm-bridge.toml", "AGENTS.md"]
-        );
+        assert_eq!(files, [".codex/config.toml", ".handdown.toml", "AGENTS.md"]);
     }
 
     #[test]
     fn force_updates_verify() {
         let d = repo();
-        std::fs::write(d.path().join(".llm-bridge.toml"), "verify = \"old\"\n").unwrap();
+        std::fs::write(d.path().join(".handdown.toml"), "verify = \"old\"\n").unwrap();
         let mut o = opts(d.path());
         o.verify = Some("new".into());
         run_init(&o).unwrap();
         assert!(
-            std::fs::read_to_string(d.path().join(".llm-bridge.toml"))
+            std::fs::read_to_string(d.path().join(".handdown.toml"))
                 .unwrap()
                 .contains("old")
         );
         o.force = true;
         let out = run_init(&o).unwrap();
-        assert_eq!(action_of(&out, ".llm-bridge.toml"), Some(Action::Updated));
+        assert_eq!(action_of(&out, ".handdown.toml"), Some(Action::Updated));
         assert!(
-            std::fs::read_to_string(d.path().join(".llm-bridge.toml"))
+            std::fs::read_to_string(d.path().join(".handdown.toml"))
                 .unwrap()
                 .contains("new")
         );
@@ -842,13 +846,13 @@ mod tests {
     }
 
     #[test]
-    fn uninit_keeps_preexisting_bridge_toml() {
+    fn uninit_keeps_preexisting_project_toml() {
         let d = repo();
-        std::fs::write(d.path().join(".llm-bridge.toml"), "verify = \"make\"\n").unwrap();
+        std::fs::write(d.path().join(".handdown.toml"), "verify = \"make\"\n").unwrap();
         run_init(&opts(d.path())).unwrap();
         run_uninit(&opts(d.path())).unwrap();
         assert_eq!(
-            std::fs::read_to_string(d.path().join(".llm-bridge.toml")).unwrap(),
+            std::fs::read_to_string(d.path().join(".handdown.toml")).unwrap(),
             "verify = \"make\"\n"
         );
     }
@@ -861,9 +865,9 @@ mod tests {
         o.targets = vec![Target::Codex];
         run_uninit(&o).unwrap();
         assert!(!d.path().join(".codex/config.toml").exists());
-        // Antigravity still reads AGENTS.md; every client still uses .llm-bridge.toml.
+        // Antigravity still reads AGENTS.md; every client still uses .handdown.toml.
         assert!(d.path().join("AGENTS.md").is_file());
-        assert!(d.path().join(".llm-bridge.toml").is_file());
+        assert!(d.path().join(".handdown.toml").is_file());
         // Removing the last users of the shared files removes them too.
         o.targets = vec![Target::Claude, Target::Antigravity];
         run_uninit(&o).unwrap();
@@ -942,10 +946,10 @@ mod tests {
         ".mcp.json",
         ".claude/settings.local.json",
         ".codex/config.toml",
-        ".agents/plugins/llm-bridge/plugin.json",
-        ".agents/plugins/llm-bridge/mcp_config.json",
-        ".agents/rules/llm-bridge.md",
-        ".llm-bridge.toml",
+        ".agents/plugins/handdown/plugin.json",
+        ".agents/plugins/handdown/mcp_config.json",
+        ".agents/rules/handdown.md",
+        ".handdown.toml",
     ];
 
     #[test]
@@ -958,9 +962,9 @@ mod tests {
         assert_eq!(read(p, "CLAUDE.md"), "# Mine\n");
         assert_eq!(read(p, "AGENTS.md"), "# Agents\n");
         assert!(!p.join("CLAUDE.local.md").exists());
-        assert!(read(p, ".claude/settings.local.json").contains("llm-bridge guidance"));
+        assert!(read(p, ".claude/settings.local.json").contains("handdown guidance"));
         assert!(read(p, ".codex/config.toml").contains("developer_instructions"));
-        assert!(read(p, ".agents/rules/llm-bridge.md").starts_with("---\ntrigger: always_on\n"));
+        assert!(read(p, ".agents/rules/handdown.md").starts_with("---\ntrigger: always_on\n"));
         for f in LOCAL_FILES {
             assert_eq!(action_of(&o, f), Some(Action::Created), "{f}");
         }
@@ -1030,14 +1034,14 @@ mod tests {
         assert!(!p.join("CLAUDE.md").exists(), "only our section was in it");
         assert!(!p.join("AGENTS.md").exists());
         assert_eq!(action_of(&o, "CLAUDE.md"), Some(Action::Removed));
-        assert!(p.join(".agents/rules/llm-bridge.md").is_file());
-        assert!(read(p, ".claude/settings.local.json").contains("llm-bridge guidance"));
+        assert!(p.join(".agents/rules/handdown.md").is_file());
+        assert!(read(p, ".claude/settings.local.json").contains("handdown guidance"));
         assert!(read(p, ".codex/config.toml").contains("developer_instructions"));
 
         run_init(&opts(p)).unwrap();
-        assert!(!p.join(".agents/rules/llm-bridge.md").exists());
+        assert!(!p.join(".agents/rules/handdown.md").exists());
         assert!(!p.join(".agents/rules").exists());
-        assert!(!read(p, ".claude/settings.local.json").contains("llm-bridge guidance"));
+        assert!(!read(p, ".claude/settings.local.json").contains("handdown guidance"));
         assert!(!read(p, ".codex/config.toml").contains("developer_instructions"));
         for f in ["CLAUDE.md", "AGENTS.md"] {
             assert_eq!(read(p, f).matches(markdown::START).count(), 1, "{f}");
@@ -1105,7 +1109,7 @@ mod tests {
         assert_eq!(git(p, &["status", "--porcelain"]), "");
         run_uninit(&opts(p)).unwrap();
         assert_eq!(git(p, &["status", "--porcelain"]), "");
-        assert!(!exclude_text(p).contains("llm-bridge"));
+        assert!(!exclude_text(p).contains("handdown"));
     }
 
     #[test]
@@ -1154,7 +1158,7 @@ mod tests {
         run_uninit(&o).unwrap();
         let text = exclude_text(p);
         assert!(text.contains("/.mcp.json\n"), "{text}");
-        assert!(text.contains("/.llm-bridge.toml\n"), "{text}");
+        assert!(text.contains("/.handdown.toml\n"), "{text}");
         assert!(!text.contains("/.codex/config.toml"), "{text}");
     }
 
@@ -1164,11 +1168,7 @@ mod tests {
         let p = d.path();
         run_init(&local_opts(p)).unwrap();
         run_init(&opts(p)).unwrap();
-        assert!(
-            !exclude_text(p).contains("llm-bridge"),
-            "{}",
-            exclude_text(p)
-        );
+        assert!(!exclude_text(p).contains("handdown"), "{}", exclude_text(p));
     }
 
     #[test]
@@ -1182,10 +1182,10 @@ mod tests {
         let notes = o.notes.join("\n");
         assert!(notes.contains(".mcp.json is already tracked"), "{notes}");
         assert!(
-            !notes.contains(".llm-bridge.toml is already tracked"),
+            !notes.contains(".handdown.toml is already tracked"),
             "{notes}"
         );
-        assert!(read(p, ".mcp.json").contains("llm-bridge"));
+        assert!(read(p, ".mcp.json").contains("handdown"));
     }
 
     #[test]
@@ -1242,7 +1242,7 @@ mod tests {
         let d = repo();
         let p = d.path();
         // A folder where the temp file of the exclude write goes: that write fails.
-        std::fs::create_dir_all(p.join(".git/info/exclude.llm-bridge-tmp")).unwrap();
+        std::fs::create_dir_all(p.join(".git/info/exclude.handdown-tmp")).unwrap();
         let err = run_init(&local_opts(p)).unwrap_err();
         assert!(err.contains("exclude"), "{err}");
         assert!(
@@ -1270,5 +1270,41 @@ mod tests {
         u.targets = vec![Target::Claude];
         run_uninit(&u).unwrap();
         assert!(read(p, "AGENTS.md").contains(markdown::START));
+    }
+
+    #[test]
+    fn init_and_uninit_leave_a_former_setup_alone() {
+        let d = repo();
+        let p = d.path();
+        let block = "<!-- llm-bridge:start -->\nold\n<!-- llm-bridge:end -->";
+        std::fs::write(p.join("CLAUDE.md"), format!("# Mine\n\n{block}\n")).unwrap();
+        std::fs::write(
+            p.join(".mcp.json"),
+            "{\"mcpServers\":{\"llm-bridge\":{\"command\":\"llm-bridge\"}}}",
+        )
+        .unwrap();
+        run_init(&opts(p)).unwrap();
+        assert!(read(p, "CLAUDE.md").contains(block));
+        assert!(read(p, "CLAUDE.md").contains("<!-- handdown:start -->"));
+        assert!(read(p, ".mcp.json").contains("\"llm-bridge\""));
+        run_uninit(&opts(p)).unwrap();
+        assert!(read(p, "CLAUDE.md").contains(block));
+        assert!(read(p, ".mcp.json").contains("\"llm-bridge\""));
+    }
+
+    #[test]
+    fn init_points_out_a_former_settings_file() {
+        let d = repo();
+        let p = d.path();
+        std::fs::write(p.join(".llm-bridge.toml"), "verify = \"make\"\n").unwrap();
+        let o = run_init(&opts(p)).unwrap();
+        assert!(
+            o.notes.iter().any(|n| n == FORMER_SETTINGS_NOTE),
+            "{:?}",
+            o.notes
+        );
+        // .handdown.toml exists now, so there is nothing left to point out.
+        let o = run_init(&opts(p)).unwrap();
+        assert!(!o.notes.iter().any(|n| n == FORMER_SETTINGS_NOTE));
     }
 }

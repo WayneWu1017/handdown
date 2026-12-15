@@ -73,7 +73,7 @@ pub enum CancelOutcome {
     Stopped(TaskState),
     /// Cancel requested, but it had not stopped within the grace period.
     Stopping,
-    /// The task belongs to another llm-bridge process, which is still alive.
+    /// The task belongs to another handdown process, which is still alive.
     OtherSession,
 }
 
@@ -106,7 +106,7 @@ impl TaskManager {
         &self.inner.config.llm
     }
 
-    /// One line for `bridge_status`: can tasks search the web, and if not, why.
+    /// One line for `handdown_status`: can tasks search the web, and if not, why.
     pub fn web_line(&self) -> String {
         match crate::web::off_reason(&self.inner.config.web, &self.inner.config.limits) {
             None => "web search: on (Exa)".into(),

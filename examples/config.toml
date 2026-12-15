@@ -1,10 +1,10 @@
-# llm-bridge global config. Every key is optional; these are the defaults.
-# Windows: %APPDATA%\llm-bridge\config\config.toml
-# Linux:   ~/.config/llm-bridge/config.toml
+# handdown global config. Every key is optional; these are the defaults.
+# Windows: %APPDATA%\handdown\config\config.toml
+# Linux:   ~/.config/handdown/config.toml
 
 [llm]
 # Which kind of server this is: "strata" (default), "basalt", "ollama", "llamacpp", "lmstudio",
-# "vllm" or "other". `llm-bridge config` sets it and the matching base_url. Only Strata and Basalt have been
+# "vllm" or "other". `handdown config` sets it and the matching base_url. Only Strata and Basalt have been
 # tested; the other kinds are not sent reasoning_effort / thinking_budget
 # unless you say so below.
 # server = "strata"
@@ -37,7 +37,7 @@ request_timeout_secs = 600  # give up when the model sends nothing for this long
 # max_web_fetches = 5       # web_fetch calls per run of a task; 0 = no page tool
 
 # Web search for the local model (Exa, https://exa.ai). Off until a key is set:
-# llm-bridge config --exa-key <KEY>
+# handdown config --exa-key <KEY>
 [web]
 # exa_api_key = ""
 # Trusted sites, "host" or "host/path"; subdomains count. Setting this replaces the built-in list.

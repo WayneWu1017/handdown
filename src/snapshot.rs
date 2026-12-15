@@ -227,7 +227,7 @@ fn list(sb: &Sandbox) -> Listing {
     out
 }
 
-/// Never looked at: `.git`, the root's `.llm-bridge`, and a nested checkout under an agent
+/// Never looked at: `.git`, the root's `.handdown`, and a nested checkout under an agent
 /// directory (another checkout's files).
 fn skipped(root: &Path, path: &Path, is_dir: bool) -> bool {
     let Some(name) = path.file_name() else {
@@ -239,7 +239,7 @@ fn skipped(root: &Path, path: &Path, is_dir: bool) -> bool {
     let Some(rel) = relative_to(root, path) else {
         return false;
     };
-    if rel.eq_ignore_ascii_case(crate::sandbox::BRIDGE_DIR) {
+    if crate::sandbox::is_state_dir_name(&rel) {
         return true;
     }
     is_dir

@@ -712,6 +712,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "handdown"
+version = "0.10.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "clap",
+ "directories",
+ "dunce",
+ "grep-regex",
+ "grep-searcher",
+ "ignore",
+ "reqwest",
+ "rmcp",
+ "rpassword",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "similar",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "toml_edit",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "wiremock",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1137,38 +1169,6 @@ name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
-
-[[package]]
-name = "llm-bridge"
-version = "0.10.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "clap",
- "directories",
- "dunce",
- "grep-regex",
- "grep-searcher",
- "ignore",
- "reqwest",
- "rmcp",
- "rpassword",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "similar",
- "tempfile",
- "thiserror",
- "tokio",
- "tokio-util",
- "toml",
- "toml_edit",
- "tracing",
- "tracing-subscriber",
- "uuid",
- "wiremock",
-]
 
 [[package]]
 name = "lock_api"

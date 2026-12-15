@@ -1,6 +1,6 @@
 use super::*;
 
-/// A running task as another llm-bridge process would have saved it.
+/// A running task as another handdown process would have saved it.
 fn foreign(store: &TaskStore, id: &str, root: &std::path::Path, heartbeat_at: u64) {
     store
         .save(&TaskState {

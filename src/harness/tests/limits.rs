@@ -37,7 +37,7 @@ async fn tool_limit_asks_what_is_done_and_what_is_not() {
     assert_eq!(out.status, TaskStatus::GaveUp);
     assert!(
         out.report.contains(
-            "note: stopped after 2 tool calls without finishing\nthe model's own account of the work (llm-bridge has not checked it):\nDone: read src/a.txt.\nNot done: the edit and the test."
+            "note: stopped after 2 tool calls without finishing\nthe model's own account of the work (handdown has not checked it):\nDone: read src/a.txt.\nNot done: the edit and the test."
         ),
         "{}",
         out.report

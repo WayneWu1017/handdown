@@ -1,7 +1,7 @@
 //! Takes, compares and describes screenshots around a code change.
 //!
 //! The project's screenshot command writes PNG files into a folder that is passed to it in
-//! `LLM_BRIDGE_SHOTS`; `capture` runs it once before and once after the change, `compare` splits
+//! `HANDDOWN_SHOTS`; `capture` runs it once before and once after the change, `compare` splits
 //! the file names into unchanged / changed / missing / added, and `judge_prompt` asks a vision
 //! model about the AFTER screenshot.
 
@@ -14,14 +14,14 @@ use tokio_util::sync::CancellationToken;
 use crate::verify::run_verify_cancellable;
 
 /// The environment variable the screenshot folder is passed in.
-pub const SHOTS_ENV: &str = "LLM_BRIDGE_SHOTS";
+pub const SHOTS_ENV: &str = "HANDDOWN_SHOTS";
 /// How many changed screens one check sends to the model at most.
 pub const MAX_JUDGED: usize = 20;
 
 /// File name -> file contents.
 pub type Shots = BTreeMap<String, Vec<u8>>;
 
-/// Runs the project's screenshot command in `root` with `LLM_BRIDGE_SHOTS` set to a fresh `dir`
+/// Runs the project's screenshot command in `root` with `HANDDOWN_SHOTS` set to a fresh `dir`
 /// and returns what it wrote there. `dir` must be absolute. A failed, timed-out or cancelled
 /// command returns `Err` with the last lines of its output.
 pub async fn capture(
@@ -337,9 +337,9 @@ mod tests {
         // Relative to `root`, and only when the project's env arrived.
         std::fs::write(d.path().join("from.txt"), b"new").unwrap();
         let cmd = if cfg!(windows) {
-            r#"if "%LB_TEST%"=="ok" copy from.txt "%LLM_BRIDGE_SHOTS%\new.png" >nul"#
+            r#"if "%LB_TEST%"=="ok" copy from.txt "%HANDDOWN_SHOTS%\new.png" >nul"#
         } else {
-            r#"test "$LB_TEST" = ok && cp from.txt "$LLM_BRIDGE_SHOTS/new.png""#
+            r#"test "$LB_TEST" = ok && cp from.txt "$HANDDOWN_SHOTS/new.png""#
         };
         let env = vec![("LB_TEST".to_string(), "ok".to_string())];
         let shots = capture(

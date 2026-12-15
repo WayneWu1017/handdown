@@ -1,4 +1,4 @@
-//! `llm-bridge wait`: block until a task ends, by reading its state file.
+//! `handdown wait`: block until a task ends, by reading its state file.
 //!
 //! The CLI runs as its own process (a background command of the cloud agent), so it
 //! cannot see the MCP server's memory; the heartbeat in the state file tells whether

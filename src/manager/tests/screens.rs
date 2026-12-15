@@ -1,4 +1,4 @@
-//! The project's `screenshot` setting, from `.llm-bridge.toml` to the judge.
+//! The project's `screenshot` setting, from `.handdown.toml` to the judge.
 
 use super::*;
 use crate::testing::Looked;
@@ -7,9 +7,9 @@ use crate::testing::Looked;
 /// whenever the model edits `hello` to `bye`.
 fn shots_cmd() -> &'static str {
     if cfg!(windows) {
-        r#"copy src\a.txt "%LLM_BRIDGE_SHOTS%\page.png" >nul"#
+        r#"copy src\a.txt "%HANDDOWN_SHOTS%\page.png" >nul"#
     } else {
-        r#"cp src/a.txt "$LLM_BRIDGE_SHOTS/page.png""#
+        r#"cp src/a.txt "$HANDDOWN_SHOTS/page.png""#
     }
 }
 
@@ -59,7 +59,7 @@ async fn screenshot_setting_reaches_the_judge() {
     );
     let e = env(b.clone());
     let p = git_project();
-    std::fs::write(p.path().join(".llm-bridge.toml"), shots_toml()).unwrap();
+    std::fs::write(p.path().join(".handdown.toml"), shots_toml()).unwrap();
     let id = e
         .mgr
         .delegate(with_reasoning(req(p.path()), "low"))
@@ -97,7 +97,7 @@ async fn continue_instructions_reach_the_judge() {
     );
     let e = env(b.clone());
     let p = git_project();
-    std::fs::write(p.path().join(".llm-bridge.toml"), shots_toml()).unwrap();
+    std::fs::write(p.path().join(".handdown.toml"), shots_toml()).unwrap();
     let id = e.mgr.delegate(limited(p.path(), 1)).await.unwrap();
     assert_eq!(e.mgr.wait(&id, 5).await.unwrap().status, TaskStatus::GaveUp);
     e.mgr
@@ -137,7 +137,7 @@ async fn old_saved_input_without_instructions_loads() {
     let p = git_project();
     let id = e.mgr.delegate(limited(p.path(), 1)).await.unwrap();
     assert_eq!(e.mgr.wait(&id, 5).await.unwrap().status, TaskStatus::GaveUp);
-    let file = p.path().join(format!(".llm-bridge/tasks/{id}/input.json"));
+    let file = p.path().join(format!(".handdown/tasks/{id}/input.json"));
     let mut text: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     text.as_object_mut().unwrap().remove("instructions");
@@ -166,7 +166,7 @@ async fn no_screenshot_setting_never_looks() {
     assert!(looks(&b).is_empty(), "{:?}", looks(&b));
     assert!(
         !p.path()
-            .join(format!(".llm-bridge/tasks/{id}/shots"))
+            .join(format!(".handdown/tasks/{id}/shots"))
             .exists(),
         "a baseline was taken without a screenshot setting"
     );

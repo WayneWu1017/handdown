@@ -1,4 +1,4 @@
-//! Task state, pre-write snapshots and revert, persisted under `<project>/.llm-bridge/tasks/<id>/`.
+//! Task state, pre-write snapshots and revert, persisted under `<project>/.handdown/tasks/<id>/`.
 
 mod io;
 mod recorder;

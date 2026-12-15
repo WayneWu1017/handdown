@@ -269,14 +269,14 @@ src/hidden.rs
     }
 
     #[test]
-    fn list_dir_hides_bridge_dir() {
+    fn list_dir_hides_state_dir() {
         let (d, sb) = project();
         // No .gitignore of its own in here: the hiding must not depend on one.
-        std::fs::create_dir_all(d.path().join(".llm-bridge/tasks")).unwrap();
+        std::fs::create_dir_all(d.path().join(".handdown/tasks")).unwrap();
         std::fs::write(d.path().join("README.md"), "x").unwrap();
         let out = list_dir(&sb, ".").unwrap();
         assert!(out.contains("README.md"));
-        assert!(!out.contains(".llm-bridge"), "{out}");
+        assert!(!out.contains(".handdown"), "{out}");
     }
 
     #[test]

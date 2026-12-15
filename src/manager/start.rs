@@ -183,7 +183,7 @@ re-read a file before you edit it."
             let started_on = saved.model.as_deref().unwrap_or_default().trim();
             return Err(format!(
                 "task '{id}' started on model '{started_on}', but this server ({}) cannot switch models per task; \
-set `model` in the llm-bridge config back to '{started_on}' and restart the client, or start over with delegate_task",
+set `model` in the handdown config back to '{started_on}' and restart the client, or start over with delegate_task",
                 self.inner.config.llm.server.as_str()
             ));
         }
@@ -397,7 +397,7 @@ set `model` in the llm-bridge config back to '{started_on}' and restart the clie
                     tracing::error!("task {} failed: {e}", state.id);
                     state.status = TaskStatus::Error;
                     state.report = Some(format!(
-                        "task: {}\nstatus: error\nnote: internal error in llm-bridge ({e}). \
+                        "task: {}\nstatus: error\nnote: internal error in handdown ({e}). \
 Changes made so far are kept; use revert_task to undo them.",
                         state.id
                     ));
