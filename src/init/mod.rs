@@ -272,6 +272,9 @@ fn rels(kinds: &[Kind]) -> Vec<&'static str> {
     kinds.iter().map(|k| k.rel()).collect()
 }
 
+const FORMER_SETTINGS_NOTE: &str =
+    ".llm-bridge.toml is from llm-bridge and is not read: move its settings into .handdown.toml";
+
 pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
     let root = find_repo_root(&opts.path)?;
     let verify = opts.verify.clone().or_else(|| detect::detect_verify(&root));
@@ -357,6 +360,10 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
                 ));
             }
         }
+    }
+    // Looked at before anything is written, so the new file is not there yet.
+    if root.join(".llm-bridge.toml").is_file() && !root.join(Kind::ProjectToml.rel()).exists() {
+        notes.push(FORMER_SETTINGS_NOTE.to_string());
     }
     if !on_path("handdown") {
         notes.push(
@@ -1263,5 +1270,41 @@ mod tests {
         u.targets = vec![Target::Claude];
         run_uninit(&u).unwrap();
         assert!(read(p, "AGENTS.md").contains(markdown::START));
+    }
+
+    #[test]
+    fn init_and_uninit_leave_a_former_setup_alone() {
+        let d = repo();
+        let p = d.path();
+        let block = "<!-- llm-bridge:start -->\nold\n<!-- llm-bridge:end -->";
+        std::fs::write(p.join("CLAUDE.md"), format!("# Mine\n\n{block}\n")).unwrap();
+        std::fs::write(
+            p.join(".mcp.json"),
+            "{\"mcpServers\":{\"llm-bridge\":{\"command\":\"llm-bridge\"}}}",
+        )
+        .unwrap();
+        run_init(&opts(p)).unwrap();
+        assert!(read(p, "CLAUDE.md").contains(block));
+        assert!(read(p, "CLAUDE.md").contains("<!-- handdown:start -->"));
+        assert!(read(p, ".mcp.json").contains("\"llm-bridge\""));
+        run_uninit(&opts(p)).unwrap();
+        assert!(read(p, "CLAUDE.md").contains(block));
+        assert!(read(p, ".mcp.json").contains("\"llm-bridge\""));
+    }
+
+    #[test]
+    fn init_points_out_a_former_settings_file() {
+        let d = repo();
+        let p = d.path();
+        std::fs::write(p.join(".llm-bridge.toml"), "verify = \"make\"\n").unwrap();
+        let o = run_init(&opts(p)).unwrap();
+        assert!(
+            o.notes.iter().any(|n| n == FORMER_SETTINGS_NOTE),
+            "{:?}",
+            o.notes
+        );
+        // .handdown.toml exists now, so there is nothing left to point out.
+        let o = run_init(&opts(p)).unwrap();
+        assert!(!o.notes.iter().any(|n| n == FORMER_SETTINGS_NOTE));
     }
 }

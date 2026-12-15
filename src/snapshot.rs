@@ -208,7 +208,7 @@ fn skipped(root: &Path, path: &Path, is_dir: bool) -> bool {
     let Some(rel) = relative_to(root, path) else {
         return false;
     };
-    if rel.eq_ignore_ascii_case(crate::sandbox::STATE_DIR) {
+    if crate::sandbox::is_state_dir_name(&rel) {
         return true;
     }
     is_dir
