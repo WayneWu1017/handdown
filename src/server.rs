@@ -296,7 +296,16 @@ impl HanddownServer {
         wait_secs: Option<u64>,
     ) -> Result<CallToolResult, ErrorData> {
         match self.manager.wait(id, effective_wait(wait_secs)).await {
-            Ok(state) => ok(state_text(&state, now_secs())),
+            Ok(state) => {
+                let mut text = state_text(&state, now_secs());
+                if !state.status.is_finished()
+                    && let Some(note) = cap_note(wait_secs)
+                {
+                    text.push('\n');
+                    text.push_str(&note);
+                }
+                ok(text)
+            }
             Err(e) => fail(e),
         }
     }
@@ -311,6 +320,17 @@ impl ServerHandler for HanddownServer {}
 
 /// Long-poll seconds actually used. Capped so a call never outlives a client's
 /// tool timeout (Codex defaults to about 60s).
+/// A note for the caller when it asked to wait longer than one call can: the wait was shortened, and
+/// repeating the call is a polling loop that costs a model turn each time.
+pub fn cap_note(requested: Option<u64>) -> Option<String> {
+    requested.filter(|w| *w > MAX_WAIT_SECS).map(|w| {
+        format!(
+            "note: you asked to wait {w}s but one call waits at most {MAX_WAIT_SECS}s. To wait \
+longer without spending a turn every {MAX_WAIT_SECS}s, run `handdown wait <task_id>` as a background command."
+        )
+    })
+}
+
 pub fn effective_wait(wait_secs: Option<u64>) -> u64 {
     wait_secs.unwrap_or(DEFAULT_WAIT_SECS).min(MAX_WAIT_SECS)
 }
@@ -318,6 +338,15 @@ pub fn effective_wait(wait_secs: Option<u64>) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cap_note_only_when_the_wait_was_cut() {
+        assert_eq!(cap_note(None), None);
+        assert_eq!(cap_note(Some(MAX_WAIT_SECS)), None);
+        let n = cap_note(Some(900)).unwrap();
+        assert!(n.contains("900s") && n.contains("at most 50s"), "{n}");
+        assert!(n.contains("handdown wait <task_id>"), "{n}");
+    }
 
     #[test]
     fn wait_is_defaulted_and_capped() {
