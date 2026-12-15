@@ -19,7 +19,8 @@
 | `basalt-0.7.1` | Basalt v0.7.1（Strata 的分支，Blackwell 專用引擎） | 是（依請求的 `model` 欄位；2026-12-07 已用 llm-bridge 實測） | Windows 上無法把模型停放在 RAM，每次換模型都重新載入：qwen4 → flash-next 約 35 秒，反向約 27 秒 |
 | `basalt-0.7.1-effortend` | Basalt v0.7.1 加一個本機 patch：`serve/service.py` 讓 `effort_end`（非預設的思考等級改成放在 prompt 最後的 system 輪，與 Strata 的 `effort_position: end` 相同）由環境變數 `BASALT_EFFORT_END=1` 開啟 | 是（同 `basalt-0.7.1`） | **必須以 `BASALT_EFFORT_END=1` 啟動才有效；沒帶就等於 `basalt-0.7.1`，而 llm-bridge 與報告都看不出差別。** 發行檔沒有這個設定，透過本機 patch 套用；已向上游提 [issue #1881](https://github.com/jesdga95/basalt/issues/1881)。原因與驗證見 [2026-12-08 報告](model-comparison/2026-12-08-isolating-version-engine-quant.md) §2.6、§2.7 |
 | `basalt-0.7.2-effortend` | Basalt v0.7.2 加同一個 `effort_end` 本機 patch（`BASALT_EFFORT_END=1`） | 是（同 `basalt-0.7.1`） | 2026-12-09 至 2026-12-10 現場實測使用；需自行套用本機 patch 並以 `BASALT_EFFORT_END=1` 啟動 |
-| `basalt-0.7.3` | Basalt v0.7.3（檔案套過本機 `effort_end` patch；啟動是否帶 `BASALT_EFFORT_END=1` 未確認） | 是（同 `basalt-0.7.1`） | 2026-12-12 至 2026-12-13 現場實測使用；`v0.7.0` 批次執行時未確認是否啟用 `BASALT_EFFORT_END=1` |
+| `basalt-0.7.3` | Basalt v0.7.3（檔案套過本機 `effort_end` patch；啟動是否帶 `BASALT_EFFORT_END=1` 未確認） | 是（同 `basalt-0.7.1`） | 2026-12-12 至 2026-12-15 現場實測使用（`win-5060ti`、`win-5090`）；`v0.7.0` 批次執行時未確認是否啟用 `BASALT_EFFORT_END=1`，`win-5090` 上是否套 patch 未確認 |
+| `basalt` | Basalt，版本未確認 | 是 | 2026-12-14 至 2026-12-15 `win-5090` 現場實測，紀錄未寫版本 |
 
 ## 模型設定
 
@@ -33,6 +34,7 @@
 | `flash-next-iq3xxs` | `basalt-0.7.1` | `Qwen3.8-Flash-Next UD-IQ3_XXS`（`Qwen3.8-FN-UD-IQ3_XXS.basalt`，87.6 GB） | `flash-next-xxs` | KV `int8`，`max-context: 262144` | 約 125B（同 `flash-next-iq3s` 的基底模型） |
 | `flash-next-gsq` | `basalt-0.7.1` | `Qwen3.8-Flash-Next GSQ-RCO IQ3_S`（`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`，87.6 GB，由 Strata 用的 GGUF 轉出，權重與 `flash-next-iq3s` 相同） | `flash-next-gsq` | KV `int8`，`max-context: 262144` | 約 125B（同 `flash-next-iq3s` 的基底模型） |
 | `flash-next-gsq-effortend` | `basalt-0.7.1-effortend` | 同 `flash-next-gsq`（`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`） | `flash-next-gsq` | KV `int8`，`max-context: 262144`，`tail-role-token: 8678`（`system` 的 token id，只幫忙保住 prompt cache 的檢查點） | 約 125B（同 `flash-next-gsq`） |
+| `qwen4-35b-a3b` | `basalt` | `Qwen4-35B-A3B`（量化未確認） | 未記錄 | `n_ctx: 262144` | 35B（A3B） |
 
 > 備註：`Qwen4-35B-A3B-NVFP4.basalt` 作者曾於 2026-12-07 22:08 UTC 以同名檔案重傳更新 MTP 權重；受影響批次會在個別報告標註新舊權重版本。
 

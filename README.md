@@ -19,13 +19,14 @@ The cloud agent only has to describe the task. The local model finds its own con
 
 Much of a cloud agent's cost goes into the loop of reading files, editing, hitting a compile error and editing again, and every turn of that loop re-reads the whole conversation. With the loop handed to a local model, the cloud agent only writes the task, reads the report and spot-checks the diff.
 
-Results from 12 batches of work on real projects, up to v0.7.0 ([full reports](docs/reports/field/README.md), in Traditional Chinese):
+Results from 20 batches of work on real projects, up to v0.10.0 ([full reports](docs/reports/field/README.md), in Traditional Chinese):
 
 | Metric | Result |
 | --- | --- |
-| Delegated tasks that passed | 66/94 (about 70%) |
-| Code and tests written by the local model | about 20,800 lines |
-| Local prompt cache hit rate | 79%–100% |
+| Delegated tasks that passed | 93/131 (about 71%) |
+| Tasks whose local code shipped, counting those the cloud agent had to fix | 130/131 (about 99%) |
+| Code and tests written by the local model | about 43,400 lines |
+| Local prompt cache hit rate | 50%–100% (only a few tasks below 79%) |
 
 A separate comparison ran the same set of tasks on different local models ([model comparisons](docs/reports/model-comparison/README.md), in Traditional Chinese). In the latest run on Strata with an RTX 5060 Ti 16 GB, Qwen4-35B and Qwen3.8-Flash-Next both passed 12/12, and the 35B model was clearly faster.
 
@@ -33,7 +34,7 @@ Limitations to know before you start:
 
 - **There is no clean measurement of the net cloud quota saved yet.** The measured sessions also contained planning, review and manual testing, which cannot be separated out. In one batch the net figure was negative once cloud spending was subtracted.
 - **Small changes are cheaper to make yourself.** For roughly 40 lines or less, writing the task, waiting and reading the report costs more than the edit.
-- **The most common failure is running out of tool calls**, especially for multi-file wiring and interfaces with many states.
+- **Running out of tool calls is a recurring failure**, especially for multi-file wiring and interfaces with many states.
 - **Passing static checks does not mean it works.** The more behavior your verify command exercises, the more reliable the result.
 
 The reports explain how lines are counted and what went wrong in each batch.
