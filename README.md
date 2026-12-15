@@ -19,12 +19,12 @@ The cloud agent only has to describe the task. The local model finds its own con
 
 Much of a cloud agent's cost goes into the loop of reading files, editing, hitting a compile error and editing again, and every turn of that loop re-reads the whole conversation. With the loop handed to a local model, the cloud agent only writes the task, reads the report and spot-checks the diff.
 
-Results from 9 batches of work on real projects ([full reports](docs/reports/field/README.md), in Traditional Chinese):
+Results from 12 batches of work on real projects, up to v0.7.0 ([full reports](docs/reports/field/README.md), in Traditional Chinese):
 
 | Metric | Result |
 | --- | --- |
-| Delegated tasks that passed | 56/74 (about 76%) |
-| Code and tests written by the local model | about 18,600 lines |
+| Delegated tasks that passed | 66/94 (about 70%) |
+| Code and tests written by the local model | about 20,800 lines |
 | Local prompt cache hit rate | 79%–100% |
 
 A separate comparison ran the same set of tasks on different local models ([model comparisons](docs/reports/model-comparison/README.md), in Traditional Chinese). In the latest run on Strata with an RTX 5060 Ti 16 GB, Qwen4-35B and Qwen3.8-Flash-Next both passed 12/12, and the 35B model was clearly faster.
@@ -112,3 +112,9 @@ Then use your cloud agent as usual. It delegates on its own any implementation w
 - [Usage guide](docs/usage.md): configuration, other servers, thinking levels, tool parameters, saving quota, troubleshooting
 - [Example config files](examples/)
 - [Measurement reports](docs/reports/README.md) (Traditional Chinese)
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

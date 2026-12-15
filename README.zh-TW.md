@@ -19,12 +19,12 @@
 
 雲端 agent 的花費很大一部分來自「讀檔、改碼、編譯失敗、再改」的迴圈，而且每一輪都要重讀整段對話。把這個迴圈交給地端模型，雲端只需要寫任務、看報告、抽查 diff。
 
-9 批真實專案的實測（[完整報告](docs/reports/field/README.md)）：
+12 批真實專案的實測，做到 v0.7.0 為止（[完整報告](docs/reports/field/README.md)）：
 
 | 指標 | 結果 |
 | --- | --- |
-| 委派任務通過率 | 56/74（約 76%） |
-| 地端累計寫出的程式碼與測試 | 約 18,600 行 |
+| 委派任務通過率 | 66/94（約 70%） |
+| 地端累計寫出的程式碼與測試 | 約 20,800 行 |
 | 地端 prompt cache 命中率 | 79%–100% |
 
 另外用同一批任務比較不同地端模型（[模型比較](docs/reports/model-comparison/README.md)）：在 RTX 5060 Ti 16 GB 的 Strata 上，Qwen4-35B 與 Qwen3.8-Flash-Next 最近一次都是 12/12 通過，35B 明顯比較快。
@@ -112,3 +112,9 @@ llm-bridge uninit            # 移除 init 加過的所有東西
 - [使用說明](docs/usage.zh-TW.md)：設定、其他 server、thinking 等級、工具參數、省額度的用法、疑難排解
 - [設定檔範例](examples/)
 - [實測報告](docs/reports/README.md)
+
+## 授權
+
+本專案採 [Apache License 2.0](LICENSE-APACHE) 或 [MIT](LICENSE-MIT) 雙授權，任選其一。
+
+除非你另外明確聲明，你提交給本專案的貢獻（依 Apache-2.0 授權條款的定義），都以上述雙授權釋出，不附加其他條件。
