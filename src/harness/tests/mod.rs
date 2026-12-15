@@ -20,6 +20,7 @@ mod run_check;
 mod run_command;
 mod screens;
 mod todo;
+mod verify_timeout;
 mod web;
 
 struct Env {
@@ -108,6 +109,7 @@ fn limits() -> Limits {
         max_web_searches: 5,
         max_web_fetches: 5,
         check_timeout_secs: 60,
+        verify_timeout_secs: 60,
         task_timeout_secs: 60,
         request_timeout_secs: 60,
     }

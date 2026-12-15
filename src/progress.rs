@@ -102,8 +102,10 @@ pub fn state_text(s: &TaskState, now: u64) -> String {
     }
     lines.push(format!(
         "To wait without polling, run `handdown wait {}` as a background command \
-(see the handdown section in AGENTS.md / CLAUDE.md), or call await_task again.",
-        s.id
+(see the handdown section in AGENTS.md / CLAUDE.md). await_task returns after at most {} seconds \
+and every call costs you a model turn: use it only when background commands are not available.",
+        s.id,
+        crate::server::MAX_WAIT_SECS
     ));
     lines.join("\n")
 }
@@ -199,6 +201,9 @@ mod tests {
         assert!(t.contains("context: 46.3k tokens"), "{t}");
         assert!(t.contains("last tool: edit_file a.dart"), "{t}");
         assert!(t.contains("run `handdown wait 01a2`"), "{t}");
+        assert!(t.contains("returns after at most 50 seconds"), "{t}");
+        assert!(t.contains("costs you a model turn"), "{t}");
+        assert!(!t.contains("or call await_task again"), "{t}");
     }
 
     #[test]

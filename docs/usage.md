@@ -78,6 +78,8 @@ A command runs like verify (same shell, same `[env]`), in its own directory, lim
 
 Named commands are not a security boundary: they run code the model may have written (build scripts, tests, `package.json` scripts) with your permissions.
 
+The final verify after `finish` has its own time limit, `verify_timeout_secs` under `[limits]` (default 600 seconds, also capped by the time the task has left). A verify that hangs (for example a test that deadlocks) is stopped when it runs out, counts as a failed attempt, and the model is told it was stopped for hanging so it looks for a deadlock or a wait that never ends instead of running the same command again.
+
 When verify or a check fails, what the model and the report get is an excerpt of the output, not the last lines: ANSI colour codes are stripped, the blocks around each error line (a line such as `FAIL`, `error:`, `--- FAIL`, `panicked at`, `✕` …, with 8 lines on either side) come first, then the end of the output; gaps are marked `… (N lines omitted)` and every line is cut at 300 characters. The model gets up to 120 lines, the report to the cloud a compact 40.
 
 After a failed verification, calling `finish` again without any successful file change since that verify (`edit_file` / `create_file` / `delete_file` / `move_file`) does not run verify and does not count an attempt: the answer tells the model that nothing changed since the failed verification, to edit the files the errors point at, and that calling finish again will run verify anyway. The refusal happens once per failed verify; the next `finish` runs verify even with no change (the failure may be a flaky test).

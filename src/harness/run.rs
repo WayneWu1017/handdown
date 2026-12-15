@@ -135,7 +135,8 @@ pub async fn run_task(
             if let (true, Some(cmd)) = (changed, input.verify.as_deref()) {
                 let remaining = Duration::from_secs(input.timeout_secs)
                     .saturating_sub(started.elapsed())
-                    .max(Duration::from_secs(60));
+                    .max(Duration::from_secs(60))
+                    .min(Duration::from_secs(limits.verify_timeout_secs));
                 match run.run_verify(cmd, &input, remaining, &cancel).await {
                     None => status = TaskStatus::Cancelled,
                     Some(v) if v.passed => {
@@ -252,6 +253,12 @@ pub(super) struct Run {
 /// The tool result of an accepted `ask_cloud` call. Saved conversations are read back by this
 /// exact text (`questions_in`, `awaits_answer`): changing it forgets the questions of old tasks.
 /// The least time left for screen problems to be worth sending back to the model.
+/// Added to the feedback when the verify command ran out of time instead of failing.
+const VERIFY_TIMEOUT_HINT: &str = "\nThe command did not fail; it hung until it was stopped. In a test run \
+this usually means a deadlock, a wait that nothing wakes up, or a loop that never ends in the code you wrote. \
+Look for locks held across a wait, threads or tasks that are never joined or signalled, and channels that are \
+never closed, then fix that instead of running the same command again.";
+
 const MIN_FIX_ROUND: Duration = Duration::from_secs(30);
 const QUESTION_SENT: &str =
     "Question sent. The task pauses now; the answer arrives in the next message.";
@@ -789,7 +796,8 @@ Stop exploring: make the remaining edits now and call finish.",
             Some(cmd) => {
                 let remaining = budget
                     .saturating_sub(started.elapsed())
-                    .max(Duration::from_secs(10));
+                    .max(Duration::from_secs(10))
+                    .min(Duration::from_secs(limits.verify_timeout_secs));
                 let Some(result) = self.run_verify(cmd, input, remaining, cancel).await else {
                     return FinishOutcome::Done(
                         TaskStatus::Cancelled,
@@ -833,10 +841,12 @@ Stop exploring: make the remaining edits now and call finish.",
                 None => FinishOutcome::Done(TaskStatus::Success, "finished".into()),
             };
         }
+        let timed_out = self.last_verify.as_ref().is_some_and(|v| v.timed_out);
         let feedback = format!(
-            "Verification `{}` failed. Fix the problem, then call finish again.\n{}",
+            "Verification `{}` failed. Fix the problem, then call finish again.\n{}{}",
             input.verify.as_deref().unwrap_or_default(),
-            self.last_verify.as_ref().map_or("", |v| v.detail.as_str())
+            self.last_verify.as_ref().map_or("", |v| v.detail.as_str()),
+            if timed_out { VERIFY_TIMEOUT_HINT } else { "" }
         );
         if self.stats.verify_attempts >= limits.max_verify_attempts {
             FinishOutcome::Done(TaskStatus::VerifyFailed, truncate_output(feedback))

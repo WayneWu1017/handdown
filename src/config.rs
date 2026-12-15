@@ -145,6 +145,9 @@ pub struct Limits {
     pub max_web_fetches: u32,
     /// Timeout of one `run_check` (also capped by the time the task has left).
     pub check_timeout_secs: u64,
+    /// Timeout of the final verify after `finish` (also capped by the time the task has left). Without its own
+    /// limit a verify that hangs would hold the task until `task_timeout_secs` ran out.
+    pub verify_timeout_secs: u64,
     pub task_timeout_secs: u64,
     pub request_timeout_secs: u64,
 }
@@ -184,6 +187,7 @@ impl Default for Limits {
             max_web_searches: 5,
             max_web_fetches: 5,
             check_timeout_secs: 300,
+            verify_timeout_secs: 600,
             task_timeout_secs: 3600,
             request_timeout_secs: 600,
         }
@@ -516,6 +520,7 @@ thinking_budget = 0\n",
         assert_eq!(c.limits.max_check_calls, 6);
         assert_eq!(c.limits.max_command_calls, 12);
         assert_eq!(c.limits.check_timeout_secs, 300);
+        assert_eq!(c.limits.verify_timeout_secs, 600);
         assert_eq!(c.limits.max_questions, 1);
     }
 
