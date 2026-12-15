@@ -32,7 +32,7 @@ handdown config --show                # 顯示目前生效的值和設定檔位�
 verify = "cargo check && cargo test --quiet"
 ```
 
-**任務紀錄放在專案裡。** 每個任務的狀態、對話歷史（`continue_task` 要用）和修改前的快照（`revert_task` 要用）都在 `<專案>/.handdown/tasks/<task_id>/`。這個資料夾自帶一個內容為 `*` 的 `.gitignore`，所以不會進 git，也不需要改你自己的 `.gitignore`。地端模型讀不到、也改不了它。它跟 `.handdown.toml`（設定檔）是兩個不同的東西。`handdown uninit` 會保留 `.handdown/`，因為快照可能還用得到，不需要時自己刪掉。升級前留在全域資料目錄的舊任務仍然讀得到，但不能 `continue_task`。
+**任務紀錄放在專案裡。** 每個任務的狀態、對話歷史（`continue_task` 要用）和修改前的快照（`revert_task` 要用）都在 `<專案>/.handdown/tasks/<task_id>/`。這個資料夾自帶一個內容為 `*` 的 `.gitignore`，所以不會進 git，也不需要改你自己的 `.gitignore`。地端模型讀不到、也改不了它。它跟 `.handdown.toml`（設定檔）是兩個不同的東西。`handdown uninit` 會保留 `.handdown/`，因為快照可能還用得到，不需要時自己刪掉。
 
 驗證指令的優先順序：`delegate_task` 的 `verify` 參數 → `.handdown.toml` → 不驗證（報告會標示 unverified）。
 

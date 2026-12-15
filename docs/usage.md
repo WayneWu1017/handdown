@@ -32,7 +32,7 @@ Each project can have a `.handdown.toml` in its root to set the verify command (
 verify = "cargo check && cargo test --quiet"
 ```
 
-**Task records live in the project.** Each task's status, conversation history (used by `continue_task`) and pre-change snapshots (used by `revert_task`) are in `<project>/.handdown/tasks/<task_id>/`. The folder contains its own `.gitignore` with `*`, so it never enters git and your `.gitignore` needs no change. The local model cannot read or modify it. It is not the same thing as `.handdown.toml`, the config file. `handdown uninit` keeps `.handdown/` because the snapshots may still be useful; delete it yourself when you no longer need it. Tasks left in the global data directory by older versions can still be read, but not continued with `continue_task`.
+**Task records live in the project.** Each task's status, conversation history (used by `continue_task`) and pre-change snapshots (used by `revert_task`) are in `<project>/.handdown/tasks/<task_id>/`. The folder contains its own `.gitignore` with `*`, so it never enters git and your `.gitignore` needs no change. The local model cannot read or modify it. It is not the same thing as `.handdown.toml`, the config file. `handdown uninit` keeps `.handdown/` because the snapshots may still be useful; delete it yourself when you no longer need it.
 
 The verify command is chosen in this order: the `verify` parameter of `delegate_task` → `.handdown.toml` → none (the report says unverified).
 

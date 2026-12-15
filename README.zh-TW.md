@@ -96,7 +96,9 @@ v0.10.0 以前叫 llm-bridge。不會自動搬移。
    - 把 `.llm-bridge.toml` 改名成 `.handdown.toml`；
    - 截圖指令裡的 `LLM_BRIDGE_SHOTS` 改成 `HANDDOWN_SHOTS`；
    - 執行 `llm-bridge uninit`，再執行 `handdown init`（原本用 `--local` 的照樣加）。
-4. llm-bridge 開始的任務，不能用 handdown 續做或還原。
+4. 重開已經開著的 Claude Code、Codex、Antigravity session。重開之前它們還在跑舊版，舊版不會保護 `.handdown.toml`。
+5. llm-bridge 開始的任務，不能用 handdown 續做或還原。
+6. 確認都正常後，可以刪掉舊的 `llm-bridge` 和 `llm-bridge-update` 執行檔、舊的 `llm-bridge` 設定與資料資料夾，以及各專案的 `.llm-bridge/`。
 
 ## 在專案裡啟用
 

@@ -96,7 +96,9 @@ handdown was called llm-bridge up to v0.10.0. Nothing is migrated automatically.
    - rename `.llm-bridge.toml` to `.handdown.toml`;
    - in a screenshot command, change `LLM_BRIDGE_SHOTS` to `HANDDOWN_SHOTS`;
    - run `llm-bridge uninit`, then `handdown init` (add `--local` if you used it before).
-4. Tasks started with llm-bridge cannot be continued or reverted with handdown.
+4. Restart any open Claude Code, Codex or Antigravity session. Until then it keeps running the old server, which does not protect `.handdown.toml`.
+5. Tasks started with llm-bridge cannot be continued or reverted with handdown.
+6. Once everything works, you can delete the old `llm-bridge` and `llm-bridge-update` executables, the old `llm-bridge` settings and data folders, and each project's `.llm-bridge/`.
 
 ## Enable it in a project
 
