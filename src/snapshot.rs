@@ -2,7 +2,7 @@
 //! command runs and settled afterwards: what changed goes to the task's recorder so
 //! `revert_task` can undo it, and what happened to a protected file is put back.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -14,6 +14,9 @@ pub const MAX_SNAPSHOT_BYTES: u64 = 100 * 1024 * 1024;
 
 /// The agent directories a nested checkout (`.claude/worktrees/<w>/.git`) lives in.
 const AGENT_DIRS: [&str; 3] = [".claude", ".codex", ".agents"];
+
+/// How a valid `CACHEDIR.TAG` begins (https://bford.info/cachedir/).
+const CACHE_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
 
 /// One file the snapshot knows about. `original` is None when the file existed but its
 /// content could not be read at snapshot time; such a file is never recorded, rewritten
@@ -66,13 +69,16 @@ struct Found {
 /// One look at the project.
 #[derive(Debug, Default)]
 struct Listing {
-    /// Every file that is not ignored, plus every protected file in a directory of `dirs`.
+    /// Every file that is not ignored or build output, plus every protected file in a
+    /// directory of `dirs`.
     files: BTreeMap<String, Found>,
     /// The directories the ignore rules let the walk into ("" is the root).
     dirs: BTreeSet<String>,
     /// Every `.gitignore` in those directories.
     rules: BTreeMap<String, PathBuf>,
     complete: bool,
+    /// Whether each directory asked about so far is [`generated`].
+    generated: HashMap<PathBuf, bool>,
 }
 
 impl Listing {
@@ -87,6 +93,11 @@ impl Listing {
 
     fn add(&mut self, sb: &Sandbox, rel: String, abs: PathBuf, len: u64) {
         let protected = sb.check_writable(&rel, &abs).is_err();
+        // A project without an ignore rule for its build output must not have it tracked:
+        // it can be made again, and it soon passes the size limit.
+        if !protected && self.in_generated(sb.root(), &abs) {
+            return;
+        }
         self.files.insert(
             rel,
             Found {
@@ -95,6 +106,18 @@ impl Listing {
                 len,
             },
         );
+    }
+
+    fn in_generated(&mut self, root: &Path, file: &Path) -> bool {
+        file.ancestors()
+            .skip(1)
+            .take_while(|dir| *dir != root)
+            .any(|dir| {
+                *self
+                    .generated
+                    .entry(dir.to_path_buf())
+                    .or_insert_with(|| generated(dir))
+            })
     }
 
     /// Every file under a protected folder.
@@ -119,6 +142,14 @@ impl Listing {
             }
         }
     }
+}
+
+/// A directory a build tool or package manager fills and can fill again.
+fn generated(dir: &Path) -> bool {
+    dir.file_name()
+        .is_some_and(|n| n == "node_modules" || n == "__pycache__")
+        || std::fs::read(dir.join("CACHEDIR.TAG"))
+            .is_ok_and(|bytes| bytes.starts_with(CACHE_SIGNATURE))
 }
 
 /// The non-ignored files (git's ignore rules only, symlinks not followed), then what those
@@ -697,5 +728,58 @@ mod tests {
         });
         assert_eq!(out.changed, ["src/made.txt"], "{out:?}");
         assert!(out.unrecorded.is_empty(), "{out:?}");
+    }
+
+    const CACHE_TAG: &str = "Signature: 8a477f597d28d172789f06886806bc55\n# cache\n";
+
+    fn put(root: &Path, rel: &str, content: &str) {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+
+    #[test]
+    fn build_output_without_an_ignore_rule_is_not_tracked() {
+        let (_d, _data, sb, _store, rec) = env();
+        put(sb.root(), "node_modules/dep/index.js", &"x".repeat(4000));
+        assert!(Snapshot::take(&sb, 2000).is_some(), "not counted");
+
+        let out = run(&sb, &rec, |root| {
+            put(root, "node_modules/dep/index.js", "changed");
+            put(root, "pkg/__pycache__/m.pyc", "x");
+            put(root, "target/CACHEDIR.TAG", CACHE_TAG);
+            put(root, "target/debug/x.o", "x");
+            put(root, "made.rs", "x");
+        });
+        assert_eq!(out.changed, vec!["made.rs".to_string()], "{out:?}");
+    }
+
+    #[test]
+    fn a_folder_only_named_like_build_output_is_still_tracked() {
+        let (_d, _data, sb, _store, rec) = env();
+        let out = run(&sb, &rec, |root| {
+            put(root, "target/mod.rs", "x");
+            put(root, "other/CACHEDIR.TAG", "not the signature\n");
+        });
+        assert_eq!(
+            out.changed,
+            vec!["other/CACHEDIR.TAG".to_string(), "target/mod.rs".into()],
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn a_protected_file_in_build_output_is_still_taken_away() {
+        let (_d, _data, sb, _store, rec) = env();
+        let out = run(&sb, &rec, |root| {
+            put(root, "target/CACHEDIR.TAG", CACHE_TAG);
+            put(root, "target/.claude/settings.json", "{}");
+        });
+        assert_eq!(
+            out.restored,
+            vec!["target/.claude/settings.json".to_string()],
+            "{out:?}"
+        );
+        assert!(!sb.root().join("target/.claude/settings.json").exists());
     }
 }
