@@ -86,6 +86,18 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
 **從原始碼安裝**：需要 Rust stable（Windows 要有 MSVC Build Tools），在 clone 下來的 repo 裡執行 `cargo install --path .`。
 
+## 從 llm-bridge 升級
+
+v0.10.0 以前叫 llm-bridge。不會自動搬移。
+
+1. 舊的安裝網址和 `llm-bridge-update` 拿不到新版。用上面第 1 步的指令安裝。
+2. 全域設定不會帶過來：重跑 `handdown config`，或把舊的 `config.toml` 複製到 `handdown config --show` 顯示的新位置。
+3. 每個專案：
+   - 把 `.llm-bridge.toml` 改名成 `.handdown.toml`；
+   - 截圖指令裡的 `LLM_BRIDGE_SHOTS` 改成 `HANDDOWN_SHOTS`；
+   - 執行 `llm-bridge uninit`，再執行 `handdown init`（原本用 `--local` 的照樣加）。
+4. llm-bridge 開始的任務，不能用 handdown 續做或還原。
+
 ## 在專案裡啟用
 
 安裝不會自動啟用任何東西。handdown 一律逐專案啟用，不寫全域設定。到你的專案目錄執行：

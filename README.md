@@ -86,6 +86,18 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
 **Build from source:** with Rust stable installed (plus MSVC Build Tools on Windows), run `cargo install --path .` in a clone of the repository.
 
+## Upgrading from llm-bridge
+
+handdown was called llm-bridge up to v0.10.0. Nothing is migrated automatically.
+
+1. The old install URL and `llm-bridge-update` do not give you the new versions. Install with the command in step 1 above.
+2. The global settings are not carried over: run `handdown config` again, or copy your old `config.toml` to where `handdown config --show` says the new one lives.
+3. In each project:
+   - rename `.llm-bridge.toml` to `.handdown.toml`;
+   - in a screenshot command, change `LLM_BRIDGE_SHOTS` to `HANDDOWN_SHOTS`;
+   - run `llm-bridge uninit`, then `handdown init` (add `--local` if you used it before).
+4. Tasks started with llm-bridge cannot be continued or reverted with handdown.
+
 ## Enable it in a project
 
 Installing does not enable anything by itself. handdown is enabled per project and writes no global settings. In your project directory, run:

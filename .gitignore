@@ -2,4 +2,5 @@
 *.log
 .codegraph/
 .handdown/
+.llm-bridge/
 __pycache__/
