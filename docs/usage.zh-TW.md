@@ -74,7 +74,7 @@ lint = ""                                                     # 關掉這個名�
 
 執行方式和 `verify` 相同（同一套 shell、同樣的 `[env]`），在指令自己的目錄執行，時間上限是 `check_timeout_secs`。每個任務最多執行 `max_command_calls` 次（預設 12，在 `[limits]`，和 `run_check` 分開算）。任務改過某個 `package.json` script（或它的 `pre…`／`post…`）之後，該指令拒絕執行。報告會列出跑過哪些，例如 `commands: format (passed), test parser (failed)`。
 
-**指令改到的檔案。** `run_command` 和 `run_check` 會比對執行前後的專案檔案。被改、新增、刪除的檔案算這個任務的改動：列在 `changed`，`revert_task` 還原得了。能執行指令或指揮 agent 的檔案會直接寫回，被忽略的也一樣（被忽略的目錄內部不看）。其他被忽略的檔案不追蹤。指令如果改變了忽略規則，新檔案不記錄，避免 `revert_task` 刪掉本來就在的檔案。未忽略的檔案超過 100 MB 時，不提供 `run_command`，`run_check` 照常執行但不追蹤。指令執行期間你或另一個 client 改的檔案，會算成這個任務的改動。
+**指令改到的檔案。** `run_command` 和 `run_check` 會比對執行前後的專案檔案。被改、新增、刪除的檔案算這個任務的改動：列在 `changed`，`revert_task` 還原得了。能執行指令或指揮 agent 的檔案會直接寫回，被忽略的也一樣（被忽略的目錄內部不看）。其他被忽略的檔案不追蹤。編譯產物不論有沒有忽略規則都不追蹤：`node_modules`、`__pycache__`，以及帶標準 `CACHEDIR.TAG` 的資料夾（例如 Cargo 的 `target`）。指令如果改變了忽略規則，新檔案不記錄，避免 `revert_task` 刪掉本來就在的檔案。未忽略的檔案超過 100 MB 時，不提供 `run_command`，`run_check` 照常執行但不追蹤。指令執行期間你或另一個 client 改的檔案，會算成這個任務的改動。
 
 具名指令不是安全邊界：它用你的權限執行模型可能改過的程式（建置腳本、測試、`package.json` scripts）。
 
