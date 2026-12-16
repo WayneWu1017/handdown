@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Raise the package version in Cargo.toml and Cargo.lock and print the new version.
+"""Raise the package version in Cargo.toml and Cargo.lock, move the release notes in
+CHANGELOG.md under it, and print the new version.
 
-usage: bump_version.py <patch|minor|major> <Cargo.toml> <Cargo.lock>
+usage: bump_version.py <patch|minor|major> <Cargo.toml> <Cargo.lock> <CHANGELOG.md>
 
 Only plain `MAJOR.MINOR.PATCH` versions are handled; a pre-release suffix is an error,
-so a human has to decide what to do with it.
+so a human has to decide what to do with it. An empty "## Unreleased" section is an
+error too: cargo-dist puts the section of the new version on the release page.
 """
 import re
 import sys
+from datetime import datetime, timezone
 
 PARTS = ("patch", "minor", "major")
 
@@ -58,17 +61,35 @@ def rewrite(cargo_toml: str, cargo_lock: str, part: str) -> tuple[str, str, str]
     return new_toml, new_lock, new
 
 
+def release_notes(changelog: str, version: str, date: str) -> str:
+    """The changelog with what is under "## Unreleased" filed under `version`."""
+    section = re.search(
+        r"^## Unreleased[ \t]*(\r?\n)(.*?)(?=^## |\Z)", changelog, re.S | re.M
+    )
+    lines = section.group(2).splitlines() if section else []
+    if not any(line.strip() and not line.startswith("#") for line in lines):
+        raise ValueError('nothing to release: write it under "## Unreleased" in CHANGELOG.md')
+    eol = section.group(1)
+    start = section.start(2)
+    heading = f"{eol}## v{version} - {date}{eol}"
+    return changelog[:start] + heading + changelog[start:]
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 4:
+    if len(argv) != 5:
         print(__doc__, file=sys.stderr)
         return 2
-    part, toml_path, lock_path = argv[1:]
+    part, toml_path, lock_path, changelog_path = argv[1:]
     try:
         with open(toml_path, encoding="utf-8", newline="") as f:
             toml = f.read()
         with open(lock_path, encoding="utf-8", newline="") as f:
             lock = f.read()
+        with open(changelog_path, encoding="utf-8", newline="") as f:
+            changelog = f.read()
         new_toml, new_lock, new = rewrite(toml, lock, part)
+        today = datetime.now(timezone.utc).date().isoformat()
+        new_changelog = release_notes(changelog, new, today)
     except (ValueError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -76,6 +97,8 @@ def main(argv: list[str]) -> int:
         f.write(new_toml)
     with open(lock_path, "w", encoding="utf-8", newline="") as f:
         f.write(new_lock)
+    with open(changelog_path, "w", encoding="utf-8", newline="") as f:
+        f.write(new_changelog)
     print(new)
     return 0
 
