@@ -40,6 +40,12 @@ async fn start_with(extra_llm: &str) -> Harness {
 
 /// Like `start_with`, with the model ids the mock server lists on `/v1/models`.
 async fn start_full(extra_llm: &str, listed: &[&str]) -> Harness {
+    start_at(extra_llm, listed, false).await
+}
+
+/// `in_project`: run the server in the project directory, as a client does. Otherwise it
+/// runs in a git repository that was never set up for handdown.
+async fn start_at(extra_llm: &str, listed: &[&str], in_project: bool) -> Harness {
     let mock = MockServer::start().await;
     let data: Vec<serde_json::Value> = listed
         .iter()
@@ -95,8 +101,15 @@ async fn start_full(extra_llm: &str, listed: &[&str]) -> Harness {
     )
     .unwrap();
 
+    std::fs::create_dir(data.path().join(".git")).unwrap();
+    let cwd = if in_project {
+        project.path()
+    } else {
+        data.path()
+    };
     let cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_handdown")).configure(|c| {
-        c.env("HANDDOWN_CONFIG", &config)
+        c.current_dir(cwd)
+            .env("HANDDOWN_CONFIG", &config)
             .env("HANDDOWN_DATA_DIR", data.path());
     });
     let client = ().serve(TokioChildProcess::new(cmd).unwrap()).await.unwrap();
@@ -167,6 +180,7 @@ async fn e2e_delegate_edits_file_then_revert() {
     assert_ne!(r.is_error, Some(true), "{report}");
     assert!(report.contains("status: success"), "{report}");
     assert!(report.contains("a.txt (+1 -1)"), "{report}");
+    assert!(!report.contains("project_root was not given"), "{report}");
     assert!(report.contains("verify: `exit 0` passed"), "{report}");
     assert!(
         !report.contains("thinking"),
@@ -182,6 +196,57 @@ async fn e2e_delegate_edits_file_then_revert() {
     assert_eq!(
         std::fs::read_to_string(h.project.path().join("a.txt")).unwrap(),
         "hello\n"
+    );
+}
+
+#[tokio::test]
+async fn e2e_delegate_without_project_root_uses_the_project_the_server_runs_in() {
+    let h = start_at("", &["iq3_s"], true).await;
+    let r = call(
+        &h,
+        "delegate_task",
+        json!({"task": "change hello to bye", "wait_secs": 30}),
+    )
+    .await;
+    let report = text(&r);
+    assert_ne!(r.is_error, Some(true), "{report}");
+    assert!(report.contains("status: success"), "{report}");
+    let note = report
+        .lines()
+        .find(|l| l.contains("project_root was not given"))
+        .expect("the caller is told which directory was used");
+    let name = h.project.path().file_name().unwrap().to_string_lossy();
+    assert!(note.contains(name.as_ref()), "{note}");
+    assert_eq!(
+        std::fs::read_to_string(h.project.path().join("a.txt")).unwrap(),
+        "bye\n"
+    );
+}
+
+#[tokio::test]
+async fn e2e_delegate_without_project_root_is_refused_outside_a_handdown_project() {
+    let h = start().await;
+    for args in [
+        json!({"task": "x"}),
+        json!({"task": "x", "project_root": "  "}),
+    ] {
+        let r = call(&h, "delegate_task", args).await;
+        assert_eq!(r.is_error, Some(true), "{}", text(&r));
+        assert!(text(&r).contains("pass project_root"), "{}", text(&r));
+    }
+}
+
+#[tokio::test]
+async fn e2e_the_schema_still_asks_for_project_root() {
+    let h = start().await;
+    let tools = h.client.list_all_tools().await.unwrap();
+    let delegate = tools.iter().find(|t| t.name == "delegate_task").unwrap();
+    let schema = serde_json::Value::Object((*delegate.input_schema).clone());
+    let required = schema["required"].as_array().unwrap();
+    assert!(required.contains(&json!("project_root")), "{schema}");
+    assert_eq!(
+        schema["properties"]["project_root"]["type"], "string",
+        "{schema}"
     );
 }
 

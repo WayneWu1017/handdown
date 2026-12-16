@@ -341,7 +341,7 @@ tool_timeout_sec = 120
 
 | 工具 | 用途 |
 |---|---|
-| `delegate_task` | 交辦任務，參數有 `project_root`、`task`，選填 `files`、`verify`、`wait_secs`、`reasoning`（`none`/`low`/`medium`/`high`）、`max_tool_calls`、`timeout_secs`（後兩者不能超過全域上限）。45 秒內完成就直接回傳報告，否則回傳 `status: running`、task id 和目前進度 |
+| `delegate_task` | 交辦任務，參數有 `project_root`、`task`，選填 `files`、`verify`、`wait_secs`、`reasoning`（`none`/`low`/`medium`/`high`）、`max_tool_calls`、`timeout_secs`（後兩者不能超過全域上限）。server 在有 `.handdown.toml` 的專案目錄裡執行時，沒給 `project_root` 就用該目錄，報告會註明。45 秒內完成就直接回傳報告，否則回傳 `status: running`、task id 和目前進度 |
 | `continue_task` | 接續已經結束的任務：同一個 task id，保留已經改的檔案和地端模型讀過的內容。參數有 `task_id`，選填 `instruction`、`extra_tool_calls`、`wait_secs`。`gave_up` 或 `verify_failed` 而且方向對的時候用它，不必重做；`success` 之後想補一點東西也可以；任務結束在 `needs_input` 時也用它回答（`instruction` 帶你的答案，此時必填）。`revert_task` 還原的是整個任務（所有次的接續） |
 | `await_task` | 繼續等一個任務，用長輪詢（最多 50 秒） |
 | `cancel_task` | 中止任務，最多等 10 秒讓它收尾，已經做的修改會保留。任務已經結束時會回傳它實際的狀態 |

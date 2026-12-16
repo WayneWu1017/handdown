@@ -341,7 +341,7 @@ tool_timeout_sec = 120
 
 | Tool | Purpose |
 |---|---|
-| `delegate_task` | Hand over a task. Parameters: `project_root`, `task`; optional `files`, `verify`, `wait_secs`, `reasoning` (`none`/`low`/`medium`/`high`), `max_tool_calls`, `timeout_secs` (the last two cannot exceed the global limits). If it finishes within 45 seconds the report is returned directly; otherwise you get `status: running`, the task id and the current progress |
+| `delegate_task` | Hand over a task. Parameters: `project_root`, `task`; optional `files`, `verify`, `wait_secs`, `reasoning` (`none`/`low`/`medium`/`high`), `max_tool_calls`, `timeout_secs` (the last two cannot exceed the global limits). When the server runs in a project that has a `.handdown.toml`, a call without `project_root` uses that directory and the report says so. If it finishes within 45 seconds the report is returned directly; otherwise you get `status: running`, the task id and the current progress |
 | `continue_task` | Resume a finished task: same task id, keeping the files already changed and what the local model has read. Parameters: `task_id`; optional `instruction`, `extra_tool_calls`, `wait_secs`. Use it on `gave_up` or `verify_failed` when the direction is right, instead of starting over; it also works for a small addition after `success`, and for answering a task that ended `needs_input` (then `instruction` carries your answer and is required). `revert_task` reverts the whole task, including every continuation |
 | `await_task` | Keep waiting for a task, by long polling (up to 50 seconds) |
 | `cancel_task` | Stop a task, waiting up to 10 seconds for it to wrap up; changes already made are kept. If the task has already ended, its actual status is returned |
