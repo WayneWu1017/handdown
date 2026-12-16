@@ -5,6 +5,12 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Fixed
+
+- On Windows, a formatter such as `gofmt -w .` no longer turns a CRLF checkout into LF. Files
+  it left alone apart from line endings are no longer listed as changed in the report, and the
+  files the task did change keep CRLF and show their real line counts.
+
 ## v0.12.0 - 2026-12-16
 
 ### Added

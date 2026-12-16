@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::sandbox::Sandbox;
 use crate::store::TaskRecorder;
+use crate::tools::looks_binary;
 
 /// The most bytes of non-ignored files a snapshot holds.
 pub const MAX_SNAPSHOT_BYTES: u64 = 100 * 1024 * 1024;
@@ -327,6 +328,17 @@ impl Snapshot {
             if now.as_deref() == Some(original) {
                 continue;
             }
+            // Line endings a formatter dropped go back first, so a file it changed in
+            // nothing else is not the task's change. Written in place, and only to a
+            // regular file: a write would go through a symlink.
+            if !e.protected
+                && let Some(crlf) = now.as_deref().and_then(|n| with_crlf_back(original, n))
+                && e.abs.symlink_metadata().is_ok_and(|m| m.is_file())
+                && std::fs::write(&e.abs, &crlf).is_ok()
+                && crlf == original
+            {
+                continue;
+            }
             // Protected files are never recorded, always put back.
             let (done, list) = if e.protected {
                 (restore(&e.abs, original), &mut out.restored)
@@ -407,6 +419,25 @@ fn is_ignore_file(rel: &str) -> bool {
 /// The bytes of `<root>/.git/info/exclude`, if it could be read.
 fn read_exclude(root: &Path) -> Option<Vec<u8>> {
     std::fs::read(root.join(".git").join("info").join("exclude")).ok()
+}
+
+/// `now` with CRLF line endings, when every line of the text file `original` ended in
+/// CRLF and none of `now` does: what `gofmt -w` does to a Windows checkout.
+fn with_crlf_back(original: &[u8], now: &[u8]) -> Option<Vec<u8>> {
+    let newlines = |b: &[u8]| b.iter().filter(|&&c| c == b'\n').count();
+    let crlfs = |b: &[u8]| b.windows(2).filter(|w| *w == b"\r\n").count();
+    let all_crlf = crlfs(original) > 0 && crlfs(original) == newlines(original);
+    if !all_crlf || crlfs(now) > 0 || looks_binary(original) || looks_binary(now) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(now.len() + newlines(now));
+    for &c in now {
+        if c == b'\n' {
+            out.push(b'\r');
+        }
+        out.push(c);
+    }
+    Some(out)
 }
 
 /// Put `original` back at `abs`: delete first (a write would go through a symlink),
@@ -507,6 +538,62 @@ mod tests {
             "{out:?}"
         );
         assert!(rec.touched().is_empty());
+    }
+
+    /// `gofmt -w .` on a Windows checkout turns every CRLF file into LF.
+    #[test]
+    fn a_command_that_only_drops_crlf_changes_nothing() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("src/w.go"), "a\r\nb\r\n").unwrap();
+
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join("src/w.go"), "a\nb\n").unwrap();
+        });
+
+        assert!(out.changed.is_empty(), "{out:?}");
+        assert!(out.failed.is_empty(), "{out:?}");
+        assert_eq!(read(root, "src/w.go"), "a\r\nb\r\n");
+        assert!(rec.touched().is_empty());
+    }
+
+    #[test]
+    fn a_file_a_command_rewrites_keeps_its_crlf() {
+        let (_d, _data, sb, store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("src/w.go"), "a\r\nb\r\n").unwrap();
+
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join("src/w.go"), "a\nc\n").unwrap();
+        });
+
+        assert_eq!(out.changed, ["src/w.go"], "{out:?}");
+        assert_eq!(read(root, "src/w.go"), "a\r\nc\r\n");
+        rec.finalize().unwrap();
+        store.revert("t1", false).unwrap();
+        assert_eq!(read(root, "src/w.go"), "a\r\nb\r\n");
+    }
+
+    /// Only a whole CRLF file turned into LF is put back: a mixed one has no one ending
+    /// to restore, and a binary file is not text.
+    #[test]
+    fn mixed_and_binary_files_keep_what_the_command_wrote() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("src/mixed.txt"), "a\r\nb\n").unwrap();
+        std::fs::write(root.join("src/bin.dat"), b"\x00\r\n\x01\r\n").unwrap();
+
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join("src/mixed.txt"), "a\nb\n").unwrap();
+            std::fs::write(root.join("src/bin.dat"), b"\x00\n\x01\n").unwrap();
+        });
+
+        assert_eq!(out.changed, ["src/bin.dat", "src/mixed.txt"], "{out:?}");
+        assert_eq!(read(root, "src/mixed.txt"), "a\nb\n");
+        assert_eq!(
+            std::fs::read(root.join("src/bin.dat")).unwrap(),
+            b"\x00\n\x01\n"
+        );
     }
 
     #[test]
