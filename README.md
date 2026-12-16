@@ -19,6 +19,11 @@ The cloud agent only has to describe the task. The local model finds its own con
 
 Much of a cloud agent's cost goes into the loop of reading files, editing, hitting a compile error and editing again, and every turn of that loop re-reads the whole conversation. With the loop handed to a local model, the cloud agent only writes the task, reads the report and spot-checks the diff.
 
+**Measured saving.** In a controlled comparison, asking the cloud agent to delegate used about **30% less cloud quota** than letting it do the same tasks alone (29.0% and 33.6% in two batches; [experiment reports](docs/reports/ab-experiment/README.md), in Traditional Chinese). The setup was 8 tasks with 2 runs each, Claude Code with `claude-sonnet-5-5`, and Qwen4-35B on one RTX 5060 Ti; usage is tokens weighted by their price.
+
+- It depends on the task. The largest saving was 68%, on a multi-file Python feature. A task the cloud agent finishes in a few turns can cost more when delegated (up to 33% more).
+- Delegating took about twice as long.
+
 Results from 20 batches of work on real projects, up to v0.10.0 ([full reports](docs/reports/field/README.md), in Traditional Chinese):
 
 | Metric | Result |
@@ -32,7 +37,7 @@ A separate comparison ran the same set of tasks on different local models ([mode
 
 Limitations to know before you start:
 
-- **There is no clean measurement of the net cloud quota saved yet.** The measured sessions also contained planning, review and manual testing, which cannot be separated out. In one batch the net figure was negative once cloud spending was subtracted.
+- **The saving above applies when you ask for delegation.** Without being asked, the cloud agent often does the work itself, and no saving has been shown for that case. It has not been measured with Codex or Antigravity, or with other local models.
 - **Small changes are cheaper to make yourself.** For roughly 40 lines or less, writing the task, waiting and reading the report costs more than the edit.
 - **Running out of tool calls is a recurring failure**, especially for multi-file wiring and interfaces with many states.
 - **Passing static checks does not mean it works.** The more behavior your verify command exercises, the more reliable the result.
@@ -113,7 +118,7 @@ handdown uninit            # remove everything init added
 
 `init` registers the MCP server, adds delegation guidance to `CLAUDE.md` / `AGENTS.md`, and detects a verify command from the project type (override it with `--verify "make test"`). Claude Code and Codex also need to trust the project; see [per-project setup](docs/usage.md#one-command-per-project-setup-recommended).
 
-Then use your cloud agent as usual. It delegates on its own any implementation work bigger than a small edit that tests or another command can check, and you can also just say "hand this to the local model", or type `/handdown <task>` (`$handdown` in Codex).
+Then use your cloud agent. To delegate reliably, say "hand this to the local model", or type `/handdown <task>` (`$handdown` in Codex). The guidance also asks the agent to delegate on its own any implementation work bigger than a small edit that tests or another command can check, but it does not always do so.
 
 ## Safety
 
