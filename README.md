@@ -113,7 +113,7 @@ handdown uninit            # remove everything init added
 
 `init` registers the MCP server, adds delegation guidance to `CLAUDE.md` / `AGENTS.md`, and detects a verify command from the project type (override it with `--verify "make test"`). Claude Code and Codex also need to trust the project; see [per-project setup](docs/usage.md#one-command-per-project-setup-recommended).
 
-Then use your cloud agent as usual. It delegates on its own any implementation work bigger than a small edit that tests or another command can check, and you can also just say "hand this to the local model".
+Then use your cloud agent as usual. It delegates on its own any implementation work bigger than a small edit that tests or another command can check, and you can also just say "hand this to the local model", or type `/handdown <task>` (`$handdown` in Codex).
 
 ## Safety
 

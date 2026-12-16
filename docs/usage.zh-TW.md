@@ -287,8 +287,11 @@ handdown uninit                            # 移除 init 加過的所有東西
 | Codex | `.codex/config.toml` | `[mcp_servers.handdown]`，並設 `default_tools_approval_mode = "approve"`（沒有這行時，`codex exec` 會拒絕呼叫 handdown 的工具） |
 | Codex / Antigravity | `AGENTS.md` | 委派說明段落 |
 | Antigravity CLI | `.agents/plugins/handdown/` | 工作區 plugin（`plugin.json` + `mcp_config.json`） |
+| Claude Code | `.claude/skills/handdown/` | `handdown` skill（見下） |
+| Codex / Antigravity | `.agents/skills/handdown/` | 同一個 skill；Codex 另有 `agents/openai.yaml`，讓它不會自己叫用 |
 | 共用 | `.handdown.toml` | `verify` 指令 |
 
+- **指定委派（`handdown` skill）：** 在 Claude Code 或 Antigravity 打 `/handdown <任務>`，在 Codex 打 `$handdown <任務>`，agent 就會把這個任務交給地端模型。Claude Code 和 Codex 設定成不會自己叫用這個 skill；Antigravity 沒有這種設定，只能在說明欄請它等你指名。`init` 會改寫它自己寫的檔案；你自己的 `handdown` skill 不會被動到，`uninit` 也不會刪。目前只在 Claude Code 試過。
 - **`--local`（完全乾淨）：** 個人使用、不想讓任何檔案進 PR 時用。所有 init 寫的檔案都列進 `.git/info/exclude`（只在你的 clone 有效，不碰共用的 `.gitignore`），`git status` 什麼都看不到。委派說明不再寫進 `CLAUDE.md` / `AGENTS.md`，改放各 client 的本機專用位置：
 
   | Client | `--local` 時說明放在 |
