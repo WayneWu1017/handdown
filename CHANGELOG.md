@@ -1,0 +1,164 @@
+# Changelog
+
+What changed in each release. Up to v0.10.0 handdown was called llm-bridge, and the
+entries for those versions use the names of that time.
+
+## Unreleased
+
+## v0.12.0 - 2026-12-16
+
+### Added
+
+- `handdown init` installs a `handdown` skill, to delegate a task when you ask for it:
+  `/handdown` in Claude Code and Antigravity, `$handdown` in Codex. `uninit` removes it, and
+  a `handdown` skill you wrote yourself is left alone.
+- `delegate_task` works without `project_root` when the server runs in a folder that has a
+  `.handdown.toml`. The report says which folder was used.
+
+## v0.11.1 - 2026-12-15
+
+### Fixed
+
+- The final verify has its own timeout, `verify_timeout_secs` under `[limits]` (default 600
+  seconds), so a test that hangs no longer holds the task for up to an hour.
+- `await_task` says when it shortened a wait, and a running task no longer invites the cloud
+  agent to poll it over and over.
+
+## v0.11.0 - 2026-12-15
+
+### Changed
+
+- **Breaking:** llm-bridge is now handdown: the package, the commands, the MCP server and
+  tool names, the project files and the environment variables. Nothing is migrated
+  automatically; follow
+  [Upgrading from llm-bridge](https://github.com/WayneWu1017/handdown#upgrading-from-llm-bridge).
+- Licensed under MIT or Apache-2.0.
+
+### Fixed
+
+- In a project with no ignore rule for them, build output such as `node_modules`,
+  `__pycache__` and Cargo's `target` is no longer listed in reports as changed files, and no
+  longer causes `run_command` to be withheld.
+
+## v0.10.0 - 2026-12-14
+
+### Added
+
+- Named commands: the local model can format, lint, test and build by name (`run_command`).
+  They are detected from the project (Cargo, Go, Flutter, Python, .NET, Maven, Gradle,
+  `package.json`); `[commands]` in `.llm-bridge.toml` overrides or turns them off.
+- Files that `run_command` and `run_check` change are recorded, so `revert_task` undoes them.
+- `init` also detects a verify command for .NET, Maven and Gradle projects.
+
+## v0.9.0 - 2026-12-14
+
+### Added
+
+- One `edit_file` call can change several files, all or nothing, and `replace_all` changes
+  every occurrence.
+
+### Fixed
+
+- A failed verify or check shows the errors, not just the last lines of the output.
+- Calling `finish` again after a failed verify without changing anything is refused once and
+  does not use up a verify attempt.
+
+## v0.8.0 - 2026-12-13
+
+### Added
+
+- Screenshot check: set `screenshot` in the project settings and llm-bridge compares the
+  screens before and after a task, and sends broken layouts back to the local model. It needs
+  a model and server that accept images; so far it has only been tested with Basalt.
+
+## v0.7.0 - 2026-12-12
+
+### Added
+
+- Web search for the local model, limited to trusted sites (`web_search`, `web_fetch`). Set
+  an Exa key with `llm-bridge config --exa-key`. Reports list everything that was sent.
+
+### Changed
+
+- The local model can no longer change files that run commands or instruct agents, such as
+  `.llm-bridge.toml`, `.mcp.json`, `.claude/`, `.vscode/`, `CLAUDE.md` and `AGENTS.md`.
+
+### Fixed
+
+- On Windows, a verify command that starts with a quoted path runs correctly.
+
+## v0.6.0 - 2026-12-11
+
+### Added
+
+- The local model can pause a task to ask a question; answer it with `continue_task`.
+- A task wraps up before the model's context is full. The size comes from the config or the
+  server's model list.
+- A task that keeps repeating the same call is nudged, then stopped.
+
+### Changed
+
+- The default limits are now 120 tool calls and 60 minutes.
+- Cloud agents are told to delegate anything a command can check, and to keep small edits and
+  decisions that are yours.
+
+## v0.5.1 - 2026-12-11
+
+### Added
+
+- `glob` tool to find files by name.
+- `edit_file` takes a list of edits for one file.
+- `todo_write` keeps a checklist, shown in the report and kept when a task is continued.
+
+## v0.5.0 - 2026-12-11
+
+Documentation only: English is now the default, with Traditional Chinese alongside. The tools
+planned for this release are in v0.5.1.
+
+## v0.4.0 - 2026-12-09
+
+### Added
+
+- [Basalt](https://github.com/jesdga95/basalt) server type.
+- Choose the model per task with `delegate_task`'s `model`, on servers that can switch.
+  `bridge_status` says whether yours can.
+- A task that runs out of tool calls reports what it finished and what it did not.
+- `--version` shows which commit was built.
+
+## v0.3.0 - 2026-12-07
+
+### Added
+
+- The local model can read the source of your Rust dependencies (read-only `dep:` paths).
+- `delete_file` and `move_file`, undone by `revert_task` like other changes.
+- `run_check`: the local model can run a quick build or type check in the middle of a task.
+
+## v0.2.0 - 2026-12-04
+
+### Added
+
+- Servers other than Strata: pick a server type with `llm-bridge config` (Ollama, llama.cpp,
+  LM Studio, vLLM, or another OpenAI-compatible one; only Strata is tested).
+
+### Changed
+
+- Cloud agents are told to delegate big tasks, not small edits.
+
+## v0.1.1 - 2026-12-03
+
+### Fixed
+
+- The API key prompt is no longer garbled on Traditional Chinese Windows.
+
+## v0.1.0 - 2026-12-03
+
+First release.
+
+- An MCP server that lets a cloud agent hand coding work to a local model: `delegate_task`,
+  `await_task`, `continue_task`, `cancel_task`, `revert_task` and `bridge_status`.
+- The local model reads, searches and edits inside the project, then a verify command checks
+  the result.
+- `llm-bridge init` sets up Claude Code, Codex and Antigravity per project (`--local` keeps
+  it out of git), `llm-bridge config` sets the model server, and `llm-bridge wait` waits for
+  tasks in the background.
+- Installers for Windows and Linux.
