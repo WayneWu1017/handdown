@@ -287,8 +287,11 @@ Running it from a subdirectory works too; it walks up to the git repository root
 | Codex | `.codex/config.toml` | `[mcp_servers.handdown]` with `default_tools_approval_mode = "approve"` (without it, `codex exec` refuses to call handdown's tools) |
 | Codex / Antigravity | `AGENTS.md` | delegation guidance section |
 | Antigravity CLI | `.agents/plugins/handdown/` | workspace plugin (`plugin.json` + `mcp_config.json`) |
+| Claude Code | `.claude/skills/handdown/` | the `handdown` skill (see below) |
+| Codex / Antigravity | `.agents/skills/handdown/` | the same skill; for Codex also `agents/openai.yaml`, which stops it from using the skill on its own |
 | Shared | `.handdown.toml` | the `verify` command |
 
+- **Delegate on request (the `handdown` skill):** type `/handdown <task>` in Claude Code or Antigravity, or `$handdown <task>` in Codex, and the agent hands that task to the local model. Claude Code and Codex are set not to use the skill on their own; Antigravity has no such setting, so its description only asks the agent to wait to be named. `init` rewrites the files it wrote; a `handdown` skill of your own is left alone, and `uninit` does not remove it. Tried in Claude Code only so far.
 - **`--local` (completely clean):** for personal use, when you do not want any of these files in a PR. Everything init writes is listed in `.git/info/exclude` (valid only in your clone; the shared `.gitignore` is not touched), and `git status` shows nothing. The guidance is not written to `CLAUDE.md` / `AGENTS.md` but to each client's machine-local location:
 
   | Client | Where the guidance goes with `--local` |

@@ -5,6 +5,7 @@ pub mod edit_json;
 pub mod edit_toml;
 pub mod exclude;
 pub mod markdown;
+pub mod skill;
 
 use std::path::{Path, PathBuf};
 
@@ -98,6 +99,10 @@ enum Kind {
     AgPlugin,
     AgMcp,
     AgRule,
+    ClaudeSkill,
+    /// `.agents/skills`, read by both Codex and Antigravity.
+    AgentsSkill,
+    CodexSkillPolicy,
     ProjectToml,
 }
 
@@ -112,8 +117,20 @@ impl Kind {
             Kind::AgPlugin => ".agents/plugins/handdown/plugin.json",
             Kind::AgMcp => ".agents/plugins/handdown/mcp_config.json",
             Kind::AgRule => ".agents/rules/handdown.md",
+            Kind::ClaudeSkill => ".claude/skills/handdown/SKILL.md",
+            Kind::AgentsSkill => ".agents/skills/handdown/SKILL.md",
+            Kind::CodexSkillPolicy => ".agents/skills/handdown/agents/openai.yaml",
             Kind::ProjectToml => ".handdown.toml",
         }
+    }
+
+    /// The skill is an extra: a problem with it never stops init or uninit, and a file of
+    /// the user's own in its place is left alone.
+    fn is_skill(self) -> bool {
+        matches!(
+            self,
+            Kind::ClaudeSkill | Kind::AgentsSkill | Kind::CodexSkillPolicy
+        )
     }
 }
 
@@ -140,9 +157,9 @@ fn kinds_for(targets: &[Target], mode: Mode) -> Vec<Kind> {
     let mut kinds = Vec::new();
     for t in targets {
         let mut add: Vec<Kind> = match t {
-            Target::Claude => vec![Kind::McpJson, Kind::ClaudeSettings],
-            Target::Codex => vec![Kind::CodexToml],
-            Target::Antigravity => vec![Kind::AgPlugin, Kind::AgMcp],
+            Target::Claude => vec![Kind::McpJson, Kind::ClaudeSettings, Kind::ClaudeSkill],
+            Target::Codex => vec![Kind::CodexToml, Kind::AgentsSkill, Kind::CodexSkillPolicy],
+            Target::Antigravity => vec![Kind::AgPlugin, Kind::AgMcp, Kind::AgentsSkill],
         };
         if shared {
             match t {
@@ -164,7 +181,12 @@ fn kinds_for(targets: &[Target], mode: Mode) -> Vec<Kind> {
 }
 
 /// Directories `uninit` may remove, deepest first, and only when empty.
-const OWNED_DIRS: [&str; 6] = [
+const OWNED_DIRS: [&str; 11] = [
+    ".agents/skills/handdown/agents",
+    ".agents/skills/handdown",
+    ".agents/skills",
+    ".claude/skills/handdown",
+    ".claude/skills",
     ".agents/rules",
     ".agents/plugins/handdown",
     ".agents/plugins",
@@ -195,7 +217,11 @@ fn resolve_kinds(root: &Path, kinds: Vec<Kind>) -> Result<Vec<(Kind, PathBuf)>, 
     let mut out: Vec<(Kind, PathBuf)> = Vec::new();
     for kind in kinds {
         let rel = kind.rel();
-        let path = sb.resolve_new(rel).map_err(|e| format!("{rel}: {e}"))?;
+        let path = match sb.resolve_new(rel) {
+            Ok(p) => p,
+            Err(_) if kind.is_skill() => continue,
+            Err(e) => return Err(format!("{rel}: {e}")),
+        };
         if !out.iter().any(|(_, p)| *p == path) {
             out.push((kind, path));
         }
@@ -211,6 +237,35 @@ fn read_existing(path: &Path, rel: &str) -> Result<Option<String>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("{rel}: {e}")),
     }
+}
+
+/// Skill files this run must not touch, with why.
+fn skills_to_leave(root: &Path, kinds: &[Kind]) -> Vec<(Kind, String)> {
+    let Ok(sb) = crate::sandbox::Sandbox::new(root) else {
+        return Vec::new();
+    };
+    let taken = |kind: Kind| match sb.resolve_new(kind.rel()) {
+        Err(e) => Some(format!("{}: skill not installed ({e})", kind.rel())),
+        Ok(path) => match std::fs::read(&path) {
+            Ok(bytes) if !std::str::from_utf8(&bytes).is_ok_and(skill::is_ours) => Some(format!(
+                "{} is not handdown's: left as it is, so the handdown skill is not installed there",
+                kind.rel()
+            )),
+            _ => None,
+        },
+    };
+    let mut out = Vec::new();
+    for &kind in kinds.iter().filter(|k| k.is_skill()) {
+        // Nothing is added to a skill folder whose SKILL.md is not ours.
+        let why = match kind {
+            Kind::CodexSkillPolicy => taken(Kind::AgentsSkill).or_else(|| taken(kind)),
+            _ => taken(kind),
+        };
+        if let Some(why) = why {
+            out.push((kind, why));
+        }
+    }
+    out
 }
 
 /// Reported name of the exclude file (the real location can differ, see `exclude_path`).
@@ -279,11 +334,17 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
     let root = find_repo_root(&opts.path)?;
     let verify = opts.verify.clone().or_else(|| detect::detect_verify(&root));
     let mut plan = Vec::new();
-    let wanted = kinds_for(&opts.targets, Mode::of(opts.local));
+    let mut wanted = kinds_for(&opts.targets, Mode::of(opts.local));
+    let left = skills_to_leave(&root, &wanted);
+    let leave = |k: Kind| left.iter().any(|(l, _)| *l == k);
+    wanted.retain(|k| !leave(*k));
     let mut tracked_with_section: Vec<&str> = Vec::new();
     // Everything either form could have written: what is not wanted this time is the
     // other form's guidance, and it goes, so only one copy of the guidance is ever loaded.
     for (kind, path) in resolve_kinds(&root, kinds_for(&opts.targets, Mode::Both))? {
+        if leave(kind) {
+            continue;
+        }
         let rel = kind.rel();
         let old = read_existing(&path, rel)?;
         let o = old.as_deref();
@@ -319,6 +380,9 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
             Kind::AgPlugin => Some(Ok(edit_json::antigravity_plugin_json())),
             Kind::AgMcp => Some(Ok(edit_json::antigravity_mcp_config())),
             Kind::AgRule => Some(Ok(markdown::antigravity_rule())),
+            Kind::ClaudeSkill => Some(Ok(skill::skill_md(true))),
+            Kind::AgentsSkill => Some(Ok(skill::skill_md(false))),
+            Kind::CodexSkillPolicy => Some(Ok(skill::codex_policy())),
             Kind::ProjectToml => edit_toml::project_toml(o, verify.as_deref(), opts.force)
                 .map_err(|e| format!("{rel}: {e}"))?
                 .map(Ok),
@@ -342,7 +406,24 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
         plan_exclude(&root, &[], &all, false)?
     };
 
-    let mut notes = Vec::new();
+    let mut notes: Vec<String> = left.iter().map(|(_, why)| why.clone()).collect();
+    let installed: Vec<&str> = [
+        (Kind::ClaudeSkill, "/handdown in Claude Code"),
+        (
+            Kind::AgentsSkill,
+            "$handdown in Codex or /handdown in Antigravity",
+        ),
+    ]
+    .iter()
+    .filter(|(k, _)| wanted.contains(k))
+    .map(|(_, how)| *how)
+    .collect();
+    if !installed.is_empty() {
+        notes.push(format!(
+            "To delegate a task on request: {}",
+            installed.join(", ")
+        ));
+    }
     for rel in tracked_with_section {
         notes.push(format!(
             "{rel} is tracked and still has the handdown section: left as it is, because --local never edits a tracked file. Remove the section yourself, or the guidance is loaded twice"
@@ -425,7 +506,11 @@ pub fn run_uninit(opts: &InitOptions) -> Result<Outcome, String> {
         .filter(|k| !still_needed(*k, &root, &opts.targets))
         .collect();
     let removing = rels(&kinds);
+    let left = skills_to_leave(&root, &kinds);
     for (kind, path) in resolve_kinds(&root, kinds)? {
+        if left.iter().any(|(k, _)| *k == kind) {
+            continue;
+        }
         let rel = kind.rel();
         let Some(old) = read_existing(&path, rel)? else {
             continue;
@@ -478,6 +563,7 @@ fn remove_text(kind: Kind, old: &str) -> Result<Option<String>, String> {
         Kind::ClaudeMd | Kind::AgentsMd => markdown::remove_section(old),
         Kind::CodexToml => edit_toml::codex_remove(old),
         Kind::AgPlugin | Kind::AgMcp | Kind::AgRule => Ok(None),
+        Kind::ClaudeSkill | Kind::AgentsSkill | Kind::CodexSkillPolicy => Ok(None),
         // Delete only a file init generated; a hand-written one is the user's.
         Kind::ProjectToml if edit_toml::project_toml_is_generated(old) => Ok(None),
         Kind::ProjectToml => Ok(Some(old.to_string())),
@@ -490,17 +576,22 @@ fn section_needed_elsewhere(kind: Kind, path: &Path, root: &Path, removing: &[Ta
     if still_needed(kind, root, removing) {
         return true;
     }
-    kind == Kind::ClaudeMd
-        && crate::sandbox::Sandbox::new(root)
-            .and_then(|sb| sb.resolve_new(Kind::AgentsMd.rel()))
-            .is_ok_and(|agents| agents == path)
-        && still_needed(Kind::AgentsMd, root, removing)
+    // The same for a `.claude/skills` that links to `.agents/skills`.
+    let shared = match kind {
+        Kind::ClaudeMd => Kind::AgentsMd,
+        Kind::ClaudeSkill => Kind::AgentsSkill,
+        _ => return false,
+    };
+    crate::sandbox::Sandbox::new(root)
+        .and_then(|sb| sb.resolve_new(shared.rel()))
+        .is_ok_and(|other| other == path)
+        && still_needed(shared, root, removing)
 }
 
 /// Shared files stay while a target that is not being removed still uses them.
 fn still_needed(kind: Kind, root: &Path, removing: &[Target]) -> bool {
     let users: &[Target] = match kind {
-        Kind::AgentsMd => &[Target::Codex, Target::Antigravity],
+        Kind::AgentsMd | Kind::AgentsSkill => &[Target::Codex, Target::Antigravity],
         Kind::ProjectToml => &ALL_TARGETS,
         _ => return false,
     };
@@ -675,7 +766,10 @@ mod tests {
         o.files.iter().find(|f| f.rel == rel).map(|f| f.action)
     }
 
-    const ALL_FILES: [&str; 8] = [
+    const ALL_FILES: [&str; 11] = [
+        ".claude/skills/handdown/SKILL.md",
+        ".agents/skills/handdown/SKILL.md",
+        ".agents/skills/handdown/agents/openai.yaml",
         ".mcp.json",
         ".claude/settings.local.json",
         "CLAUDE.md",
@@ -808,7 +902,16 @@ mod tests {
             .into_keys()
             .filter(|k| !k.ends_with('/'))
             .collect();
-        assert_eq!(files, [".codex/config.toml", ".handdown.toml", "AGENTS.md"]);
+        assert_eq!(
+            files,
+            [
+                ".agents/skills/handdown/SKILL.md",
+                ".agents/skills/handdown/agents/openai.yaml",
+                ".codex/config.toml",
+                ".handdown.toml",
+                "AGENTS.md"
+            ]
+        );
     }
 
     #[test]
@@ -942,7 +1045,10 @@ mod tests {
         std::fs::read_to_string(root.join(rel)).unwrap()
     }
 
-    const LOCAL_FILES: [&str; 7] = [
+    const LOCAL_FILES: [&str; 10] = [
+        ".claude/skills/handdown/SKILL.md",
+        ".agents/skills/handdown/SKILL.md",
+        ".agents/skills/handdown/agents/openai.yaml",
         ".mcp.json",
         ".claude/settings.local.json",
         ".codex/config.toml",
@@ -1306,5 +1412,125 @@ mod tests {
         // .handdown.toml exists now, so there is nothing left to point out.
         let o = run_init(&opts(p)).unwrap();
         assert!(!o.notes.iter().any(|n| n == FORMER_SETTINGS_NOTE));
+    }
+
+    const CLAUDE_SKILL: &str = ".claude/skills/handdown/SKILL.md";
+    const AGENTS_SKILL: &str = ".agents/skills/handdown/SKILL.md";
+    const CODEX_POLICY: &str = ".agents/skills/handdown/agents/openai.yaml";
+
+    #[test]
+    fn the_skill_is_written_for_each_client_and_only_runs_when_asked() {
+        let d = repo();
+        let p = d.path();
+        let o = run_init(&local_opts(p)).unwrap();
+        for f in [CLAUDE_SKILL, AGENTS_SKILL] {
+            let text = read(p, f);
+            assert!(
+                text.starts_with("---\nname: handdown\ndescription: "),
+                "{text}"
+            );
+            assert!(text.contains("`delegate_task`"), "{text}");
+        }
+        assert!(read(p, CLAUDE_SKILL).contains("\ndisable-model-invocation: true\n"));
+        assert!(read(p, CODEX_POLICY).contains("allow_implicit_invocation: false"));
+        let notes = o.notes.join("\n");
+        assert!(
+            notes.contains("/handdown") && notes.contains("$handdown"),
+            "{notes}"
+        );
+    }
+
+    #[test]
+    fn each_target_gets_only_its_own_skill_files() {
+        for (target, claude, agents, policy) in [
+            (Target::Claude, true, false, false),
+            (Target::Codex, false, true, true),
+            (Target::Antigravity, false, true, false),
+        ] {
+            let d = repo();
+            let mut o = opts(d.path());
+            o.targets = vec![target];
+            run_init(&o).unwrap();
+            assert_eq!(d.path().join(CLAUDE_SKILL).is_file(), claude, "{target:?}");
+            assert_eq!(d.path().join(AGENTS_SKILL).is_file(), agents, "{target:?}");
+            assert_eq!(d.path().join(CODEX_POLICY).is_file(), policy, "{target:?}");
+        }
+    }
+
+    #[test]
+    fn uninit_of_codex_keeps_the_skill_antigravity_uses() {
+        let d = repo();
+        let p = d.path();
+        run_init(&local_opts(p)).unwrap();
+        let mut o = opts(p);
+        o.targets = vec![Target::Codex];
+        run_uninit(&o).unwrap();
+        assert!(p.join(AGENTS_SKILL).is_file());
+        assert!(!p.join(CODEX_POLICY).exists());
+        assert!(exclude_text(p).contains(AGENTS_SKILL));
+        o.targets = vec![Target::Antigravity];
+        run_uninit(&o).unwrap();
+        assert!(!p.join(".agents/skills").exists());
+    }
+
+    #[test]
+    fn a_skill_of_the_users_own_is_left_alone() {
+        for local in [false, true] {
+            let d = repo();
+            let p = d.path();
+            let mine = "---\nname: handdown\ndescription: mine\n---\nmine\n";
+            for f in [CLAUDE_SKILL, AGENTS_SKILL] {
+                std::fs::create_dir_all(p.join(f).parent().unwrap()).unwrap();
+                std::fs::write(p.join(f), mine).unwrap();
+            }
+            let o = run_init(&InitOptions { local, ..opts(p) }).unwrap();
+            for f in [CLAUDE_SKILL, AGENTS_SKILL] {
+                assert_eq!(read(p, f), mine, "{f}");
+                assert_eq!(action_of(&o, f), None, "{f}");
+                assert!(!exclude_text(p).contains(f), "{f} must stay visible to git");
+                assert!(o.notes.iter().any(|n| n.starts_with(f)), "{:?}", o.notes);
+            }
+            // Nothing is added to a skill folder that is not ours.
+            assert!(!p.join(CODEX_POLICY).exists());
+            run_uninit(&opts(p)).unwrap();
+            assert_eq!(read(p, CLAUDE_SKILL), mine);
+            assert_eq!(read(p, AGENTS_SKILL), mine);
+        }
+    }
+
+    #[test]
+    fn a_skills_folder_linked_outside_the_project_does_not_stop_init() {
+        let d = repo();
+        let p = d.path();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::create_dir(p.join(".claude")).unwrap();
+        if !try_symlink(outside.path(), &p.join(".claude/skills")) {
+            return;
+        }
+        let o = run_init(&opts(p)).unwrap();
+        assert!(p.join(".mcp.json").is_file());
+        assert!(std::fs::read_dir(outside.path()).unwrap().next().is_none());
+        assert!(
+            o.notes.iter().any(|n| n.starts_with(CLAUDE_SKILL)),
+            "{:?}",
+            o.notes
+        );
+        run_uninit(&opts(p)).unwrap();
+    }
+
+    #[test]
+    fn a_shared_skills_folder_survives_the_uninit_of_one_client() {
+        let d = repo();
+        let p = d.path();
+        std::fs::create_dir_all(p.join(".agents/skills")).unwrap();
+        std::fs::create_dir(p.join(".claude")).unwrap();
+        if !try_symlink(&p.join(".agents/skills"), &p.join(".claude/skills")) {
+            return;
+        }
+        run_init(&opts(p)).unwrap();
+        let mut o = opts(p);
+        o.targets = vec![Target::Claude];
+        run_uninit(&o).unwrap();
+        assert!(p.join(AGENTS_SKILL).is_file());
     }
 }
