@@ -1,6 +1,6 @@
 //! The MCP surface the cloud agent sees: delegate / await / cancel / revert / status.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rmcp::handler::server::router::tool::ToolRouter;
@@ -21,7 +21,10 @@ pub const MAX_WAIT_SECS: u64 = 50;
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct DelegateParams {
     /// Absolute path of the git repository to work in.
-    pub project_root: String,
+    // Listed as required so that clients send it, but a call without it is not refused: a
+    // client that deferred this schema guesses the names and tends to miss this one.
+    #[schemars(required)]
+    pub project_root: Option<String>,
     /// What to change, with a clear definition of done.
     pub task: String,
     /// Files or symbols the local model should look at first.
@@ -151,8 +154,14 @@ impl HanddownServer {
         &self,
         Parameters(p): Parameters<DelegateParams>,
     ) -> Result<CallToolResult, ErrorData> {
+        let (project_root, defaulted) =
+            match resolve_project_root(p.project_root, std::env::current_dir()) {
+                Ok(r) => r,
+                Err(e) => return fail(e),
+            };
+        let note = defaulted.then(|| default_root_note(&project_root));
         let req = DelegateRequest {
-            project_root: PathBuf::from(&p.project_root),
+            project_root,
             task: p.task,
             files: p.files.unwrap_or_default(),
             verify: p.verify,
@@ -165,7 +174,7 @@ impl HanddownServer {
             Ok(id) => id,
             Err(e) => return fail(e),
         };
-        self.wait_text(&id, p.wait_secs).await
+        self.wait_text(&id, p.wait_secs, note).await
     }
 
     #[tool(
@@ -184,7 +193,7 @@ impl HanddownServer {
             Ok(id) => id,
             Err(e) => return fail(e),
         };
-        self.wait_text(&id, p.wait_secs).await
+        self.wait_text(&id, p.wait_secs, None).await
     }
 
     #[tool(description = "Keep waiting for a delegated task; returns its report when done.")]
@@ -192,7 +201,7 @@ impl HanddownServer {
         &self,
         Parameters(p): Parameters<AwaitParams>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.wait_text(&p.task_id, p.wait_secs).await
+        self.wait_text(&p.task_id, p.wait_secs, None).await
     }
 
     #[tool(description = "Stop a running delegated task. Changes made so far are kept.")]
@@ -294,6 +303,7 @@ impl HanddownServer {
         &self,
         id: &str,
         wait_secs: Option<u64>,
+        extra: Option<String>,
     ) -> Result<CallToolResult, ErrorData> {
         match self.manager.wait(id, effective_wait(wait_secs)).await {
             Ok(state) => {
@@ -303,6 +313,10 @@ impl HanddownServer {
                 {
                     text.push('\n');
                     text.push_str(&note);
+                }
+                if let Some(extra) = extra {
+                    text.push('\n');
+                    text.push_str(&extra);
                 }
                 ok(text)
             }
@@ -317,6 +331,35 @@ impl HanddownServer {
     instructions = "Delegates coding work to a local model to save cloud quota.\nGood fits: any task where you can say what done looks like and a command can check it, not only that it compiles (a feature across several files, a new module, a long test suite, a compile-and-fix loop). Put the definition of done and the decisions already made in `task`, known files/symbols in `files`.\nKeep for yourself what no command can judge: requirements, design, how a screen compares with a design, cross-system behaviour no test exercises, the final review.\nWhen the project's .handdown.toml sets `screenshot`, handdown checks screenshots for broken layouts, so front-end changes are good fits too; read any WARNING in the report.\nPoor fits: edits of about 40 lines or less (do them yourself, the round trip costs more) and splitting test and implementation into two delegations (hand over both in one task).\nSize it: `reasoning: \"low\"` for small, fully specified changes; default `medium`; `high` only for tricky logic; avoid `none`. `max_tool_calls`: 30 for one file, otherwise leave it unset (limit 120 by default).\nIf the result says status: running, wait without polling: run `handdown wait <task_id> [<task_id> ...]` as a background command (see AGENTS.md / CLAUDE.md), or call await_task.\nTo compare local models, pass `model` to delegate_task, but only when handdown_status says model switching is supported.\nOn gave_up or verify_failed with a diff that heads the right way, call continue_task instead of starting over.\nOn needs_input, answer the question with continue_task (instruction); answer it yourself only when that follows from what the user asked, the code or decisions already made, otherwise ask the user first.\nThe report is compact on purpose: spot-check with `git diff` on the listed files instead of re-reading everything. A passing verify covers only what it runs: read tests the local model wrote.\nIf the change is wrong, call revert_task, or fix it yourself."
 )]
 impl ServerHandler for HanddownServer {}
+
+/// The root to work in: the one given, else the directory the server runs in, but only when
+/// that is a project set up for handdown, so a server started somewhere else never edits
+/// whatever it happens to be in. The bool says the default was used.
+fn resolve_project_root(
+    given: Option<String>,
+    cwd: std::io::Result<PathBuf>,
+) -> Result<(PathBuf, bool), String> {
+    if let Some(root) = given.filter(|r| !r.trim().is_empty()) {
+        return Ok((PathBuf::from(root), false));
+    }
+    match cwd {
+        Ok(dir) if dir.join(".handdown.toml").is_file() => Ok((dir, true)),
+        _ => Err(
+            "missing project_root: pass project_root, the absolute path of the git \
+                  repository to work in (it may be left out only when the server runs in a \
+                  project with a .handdown.toml)"
+                .to_string(),
+        ),
+    }
+}
+
+fn default_root_note(root: &Path) -> String {
+    format!(
+        "note: project_root was not given, so the directory the handdown server runs in was \
+         used: {}. If you meant another checkout, revert_task and pass project_root.",
+        root.display()
+    )
+}
 
 /// Long-poll seconds actually used. Capped so a call never outlives a client's
 /// tool timeout (Codex defaults to about 60s).
