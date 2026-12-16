@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.12.1 - 2026-12-16
+
 ### Fixed
 
 - On Windows, a formatter such as `gofmt -w .` no longer turns a CRLF checkout into LF. Files
