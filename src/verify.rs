@@ -1,11 +1,19 @@
 //! Runs the project's verify command (build/test) after the model says it is done.
 
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[cfg(windows)]
+use process_wrap::tokio::JobObject;
+use process_wrap::tokio::KillOnDrop;
+use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::ProjectConfig;
+
+#[cfg(not(windows))]
+use process_wrap::tokio::ProcessGroup;
 
 /// Lines the model gets when a verify or check fails, error blocks first.
 pub const VERIFY_DETAIL_LINES: usize = 120;
@@ -14,6 +22,13 @@ pub const VERIFY_REPORT_LINES: usize = 40;
 /// Characters each line of an excerpt may take, so the result stays far below
 /// `crate::tools::MAX_TOOL_OUTPUT_CHARS`.
 const EXCERPT_LINE_CHARS: usize = 300;
+/// How long the pipe readers get to finish after the shell exited, before the command counts
+/// as leaving a process running (the pipes are held open by whatever is left).
+const LEFTOVER_GRACE: Duration = Duration::from_millis(500);
+/// How long the pipe readers get to finish after the shell and its leftovers were killed.
+const DRAIN_AFTER_KILL: Duration = Duration::from_secs(2);
+/// Appended to both excerpts when the command left a process running that handdown stopped.
+const LEFTOVER_NOTE: &str = "note: handdown stopped processes the command left running.";
 
 /// Tool parameter first, then `.handdown.toml`; blank means none.
 pub fn resolve_verify(param: Option<&str>, project: &ProjectConfig) -> Option<String> {
@@ -102,6 +117,10 @@ pub async fn run_verify(
 }
 
 /// Like [`run_verify`], but `cancel` stops the command (whole process tree) early.
+///
+/// The shell runs in its own job (Windows) or process group (Unix). When the shell ends, the
+/// job or group is stopped as a whole, so nothing the command left running outlives it and
+/// nothing keeps the output pipes open; on a timeout or a cancel the same happens right away.
 pub async fn run_verify_cancellable(
     cmd: &str,
     cwd: &Path,
@@ -109,56 +128,85 @@ pub async fn run_verify_cancellable(
     cancel: &CancellationToken,
     env: &[(String, String)],
 ) -> VerifyResult {
-    let mut command = shell_command(cmd);
-    command.envs(env.iter().map(|(k, v)| (k, v)));
+    let mut command = process_wrap::tokio::CommandWrap::from(shell_command(cmd));
     command
+        .command_mut()
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .current_dir(cwd)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true);
-    let child = match command.spawn() {
+        .stderr(std::process::Stdio::piped());
+    command.wrap(KillOnDrop);
+    #[cfg(windows)]
+    command.wrap(JobObject);
+    #[cfg(not(windows))]
+    command.wrap(ProcessGroup::leader());
+    let mut child = match command.spawn() {
         Ok(c) => c,
         Err(e) => {
             return failure(&format!("failed to start verify command: {e}"));
         }
     };
-    let pid = child.id();
-    let wait = child.wait_with_output();
-    tokio::pin!(wait);
-    let outcome = tokio::select! {
-        r = tokio::time::timeout(timeout, &mut wait) => Some(r),
-        _ = cancel.cancelled() => None,
+    // Reading a pipe to its end also waits for every process that still holds it, so each
+    // stream is read in a task into a shared buffer and only ever waited for within a limit.
+    let out = Arc::new(Mutex::new(Vec::new()));
+    let err = Arc::new(Mutex::new(Vec::new()));
+    let mut readers = JoinSet::new();
+    readers.spawn(read_into(child.stdout().take(), out.clone()));
+    readers.spawn(read_into(child.stderr().take(), err.clone()));
+
+    // Only the shell is waited for here (`inner_mut`): the job's own `wait` would also wait
+    // for everything the shell left running.
+    let ended = tokio::select! {
+        r = tokio::time::timeout(timeout, child.inner_mut().wait()) => match r {
+            Ok(Ok(status)) => Ended::Shell(status),
+            Ok(Err(e)) => Ended::Failed(e),
+            Err(_) => Ended::Timeout,
+        },
+        _ = cancel.cancelled() => Ended::Cancelled,
     };
-    if !matches!(outcome, Some(Ok(_))) {
-        // Kill the whole tree while the shell is still alive, so its children are found.
-        if let Some(pid) = pid {
-            kill_tree(pid).await;
-        }
-    }
-    let Some(outcome) = outcome else {
-        return failure("verify command cancelled");
+
+    // The shell is done: the pipes close at once unless something else still holds them.
+    let left_over = match ended {
+        Ended::Shell(_) => !drain(&mut readers, LEFTOVER_GRACE).await,
+        _ => false,
     };
-    match outcome {
-        Ok(Ok(out)) => {
-            let mut all = String::from_utf8_lossy(&out.stdout).into_owned();
-            all.push_str(&String::from_utf8_lossy(&out.stderr));
-            VerifyResult {
-                passed: out.status.success(),
-                exit_code: out.status.code(),
+    // Stop the job or group whatever is in it (nothing is the usual case), then collect what
+    // the pipes still hold, within a limit; a reader that is still running is given up.
+    let _ = child.start_kill();
+    // The job's (group's) own `wait` ends when nothing is left in it, so what was stopped is
+    // really gone (its files are released) when this returns.
+    let _ = tokio::time::timeout(DRAIN_AFTER_KILL, child.wait()).await;
+    drain(&mut readers, DRAIN_AFTER_KILL).await;
+    readers.abort_all();
+    match ended {
+        Ended::Shell(status) => {
+            let mut all = String::from_utf8_lossy(&out.lock().unwrap()).into_owned();
+            all.push_str(&String::from_utf8_lossy(&err.lock().unwrap()));
+            let mut result = VerifyResult {
+                passed: status.success(),
+                exit_code: status.code(),
                 detail: excerpt(&all, VERIFY_DETAIL_LINES),
                 tail: excerpt(&all, VERIFY_REPORT_LINES),
                 timed_out: false,
+            };
+            if left_over {
+                for text in [&mut result.detail, &mut result.tail] {
+                    text.push('\n');
+                    text.push_str(LEFTOVER_NOTE);
+                }
             }
+            result
         }
-        Ok(Err(e)) => failure(&format!("verify command failed: {e}")),
-        Err(_) => VerifyResult {
+        Ended::Failed(e) => failure(&format!("verify command failed: {e}")),
+        Ended::Timeout => VerifyResult {
             timed_out: true,
             ..failure(&format!(
                 "verify command timed out after {}s",
                 timeout.as_secs()
             ))
         },
+        Ended::Cancelled => failure("verify command cancelled"),
     }
 }
 
@@ -173,6 +221,37 @@ fn failure(text: &str) -> VerifyResult {
     }
 }
 
+/// How the command ended.
+enum Ended {
+    Shell(std::process::ExitStatus),
+    Failed(std::io::Error),
+    Timeout,
+    Cancelled,
+}
+
+/// Reads a pipe to its end (or its first error) into `buf`, so what was read survives a
+/// reader that is given up on.
+async fn read_into(pipe: Option<impl tokio::io::AsyncRead + Unpin>, buf: Arc<Mutex<Vec<u8>>>) {
+    use tokio::io::AsyncReadExt;
+    let Some(mut pipe) = pipe else { return };
+    let mut chunk = [0u8; 8192];
+    while let Ok(n) = pipe.read(&mut chunk).await {
+        if n == 0 {
+            break;
+        }
+        buf.lock().unwrap().extend_from_slice(&chunk[..n]);
+    }
+}
+
+/// Waits at most `limit` for every reader to finish; true when they all did.
+async fn drain(readers: &mut JoinSet<()>, limit: Duration) -> bool {
+    tokio::time::timeout(limit, async {
+        while readers.join_next().await.is_some() {}
+    })
+    .await
+    .is_ok()
+}
+
 #[cfg(windows)]
 fn shell_command(cmd: &str) -> tokio::process::Command {
     let mut c = tokio::process::Command::new("cmd");
@@ -185,29 +264,8 @@ fn shell_command(cmd: &str) -> tokio::process::Command {
 #[cfg(not(windows))]
 fn shell_command(cmd: &str) -> tokio::process::Command {
     let mut c = tokio::process::Command::new("sh");
-    // Own process group, so a timeout can kill everything the shell started.
-    c.arg("-c").arg(cmd).process_group(0);
+    c.arg("-c").arg(cmd);
     c
-}
-
-#[cfg(windows)]
-async fn kill_tree(pid: u32) {
-    let _ = tokio::process::Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &pid.to_string()])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .await;
-}
-
-#[cfg(not(windows))]
-async fn kill_tree(pid: u32) {
-    let _ = tokio::process::Command::new("kill")
-        .args(["-KILL", "--", &format!("-{pid}")])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .await;
 }
 
 /// True when the line (after stripping ANSI) looks like a failure.
@@ -344,6 +402,8 @@ pub fn excerpt(output: &str, max_lines: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
 
     fn project(verify: Option<&str>) -> ProjectConfig {
@@ -669,6 +729,228 @@ mod tests {
         let env = vec![("LB_TEST".to_string(), "ok".to_string())];
         let r = run_verify(cmd, d.path(), Duration::from_secs(30), &env).await;
         assert!(r.passed, "{r:?}");
+    }
+
+    /// A leftover child of the command: it writes `after.txt` into the project after a delay.
+    /// `tail` is what the command itself runs after starting the child.
+    fn leftover_cmd(delay: u32, tail: &str) -> String {
+        if cfg!(windows) {
+            format!(
+                r#"start /b cmd /C "ping -n {delay} 127.0.0.1 >nul & echo x > after.txt" & {tail}"#
+            )
+        } else {
+            format!("sh -c 'sleep {delay}; echo x > after.txt' & {tail}")
+        }
+    }
+
+    /// The measured bug: a command that starts a background child and exits must not wait for
+    /// it (the pipes stay open), and the child must be stopped, not left running.
+    #[tokio::test]
+    async fn a_leftover_child_is_stopped_when_the_command_ends() {
+        let d = tempfile::tempdir().unwrap();
+        let start = Instant::now();
+        let r = run_verify_cancellable(
+            &leftover_cmd(4, "exit /b 0"),
+            d.path(),
+            Duration::from_secs(30),
+            &CancellationToken::new(),
+            &[],
+        )
+        .await;
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(r.passed, "{r:?}");
+        assert!(!r.timed_out);
+        assert!(r.detail.ends_with(LEFTOVER_NOTE), "{r:?}");
+        assert!(r.tail.ends_with(LEFTOVER_NOTE), "{r:?}");
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert!(
+            !d.path().join("after.txt").exists(),
+            "the leftover child survived"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failing_command_with_a_leftover_is_stopped_too() {
+        let d = tempfile::tempdir().unwrap();
+        let cmd = leftover_cmd(4, if cfg!(windows) { "exit /b 3" } else { "exit 3" });
+        let start = Instant::now();
+        let r = run_verify_cancellable(
+            &cmd,
+            d.path(),
+            Duration::from_secs(30),
+            &CancellationToken::new(),
+            &[],
+        )
+        .await;
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(!r.passed);
+        assert!(!r.timed_out);
+        assert_eq!(r.exit_code, Some(3), "{r:?}");
+        assert!(r.detail.ends_with(LEFTOVER_NOTE), "{r:?}");
+        assert!(r.tail.ends_with(LEFTOVER_NOTE), "{r:?}");
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert!(
+            !d.path().join("after.txt").exists(),
+            "the leftover child survived"
+        );
+    }
+
+    /// A command that ends with no leftovers keeps its output exactly: no note, no extra wait.
+    #[tokio::test]
+    async fn a_command_without_leftovers_is_unchanged() {
+        let d = tempfile::tempdir().unwrap();
+        let start = Instant::now();
+        let r = run_verify_cancellable(
+            "echo hello",
+            d.path(),
+            Duration::from_secs(30),
+            &CancellationToken::new(),
+            &[],
+        )
+        .await;
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(r.passed);
+        assert_eq!(r.exit_code, Some(0));
+        assert!(r.detail.contains("hello"), "{r:?}");
+        assert!(r.tail.contains("hello"), "{r:?}");
+        assert!(!r.detail.contains("note:"), "{r:?}");
+        assert!(!r.tail.contains("note:"), "{r:?}");
+    }
+
+    #[tokio::test]
+    async fn a_large_output_is_read_completely() {
+        let d = tempfile::tempdir().unwrap();
+        let cmd = if cfg!(windows) {
+            "for /L %i in (1,1,20000) do @echo line %i"
+        } else {
+            "seq 1 20000 | sed 's/^/line /'"
+        };
+        let r = run_verify_cancellable(
+            cmd,
+            d.path(),
+            Duration::from_secs(30),
+            &CancellationToken::new(),
+            &[],
+        )
+        .await;
+        assert!(r.passed, "{r:?}");
+        let last = r.tail.lines().last().unwrap().trim_end();
+        assert_eq!(last, "line 20000", "{r:?}");
+        assert!(!r.tail.contains("note:"), "{r:?}");
+    }
+
+    #[tokio::test]
+    async fn a_timeout_stops_a_leftover() {
+        let d = tempfile::tempdir().unwrap();
+        // The command itself keeps running, so the timeout hits, with a leftover beside it.
+        let tail = if cfg!(windows) {
+            "ping -n 30 127.0.0.1 >nul"
+        } else {
+            "sleep 30"
+        };
+        let cmd = leftover_cmd(2, tail);
+        let cancel = CancellationToken::new();
+        let start = Instant::now();
+        let r =
+            run_verify_cancellable(&cmd, d.path(), Duration::from_millis(300), &cancel, &[]).await;
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(r.timed_out);
+        assert!(
+            r.tail.starts_with("verify command timed out after"),
+            "{r:?}"
+        );
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert!(
+            !d.path().join("after.txt").exists(),
+            "the leftover child survived the timeout"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cancel_stops_a_leftover() {
+        let d = tempfile::tempdir().unwrap();
+        let tail = if cfg!(windows) {
+            "ping -n 30 127.0.0.1 >nul"
+        } else {
+            "sleep 30"
+        };
+        let cmd = leftover_cmd(2, tail);
+        let cancel = CancellationToken::new();
+        let cancel2 = cancel.clone();
+        let stopper = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            cancel2.cancel();
+        });
+        let start = Instant::now();
+        let r = run_verify_cancellable(&cmd, d.path(), Duration::from_secs(30), &cancel, &[]).await;
+        stopper.await.unwrap();
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(r.tail.starts_with("verify command cancelled"), "{r:?}");
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert!(
+            !d.path().join("after.txt").exists(),
+            "the leftover child survived the cancellation"
+        );
+    }
+
+    /// The measured lock: a leftover child still running must not hold an .exe of the project.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_leftover_does_not_keep_an_exe_locked() {
+        let d = tempfile::tempdir().unwrap();
+        let ping = std::env::var_os("SystemRoot")
+            .map(|root| Path::new(&root).join("System32").join("ping.exe"))
+            .expect("%SystemRoot%");
+        let held = d.path().join("held.exe");
+        std::fs::copy(&ping, &held).unwrap();
+        let cmd = format!(
+            r#"start /b "" "{}" -n 30 127.0.0.1 >nul 2>&1 & exit 0"#,
+            held.display()
+        );
+        let start = Instant::now();
+        let r = run_verify_cancellable(
+            &cmd,
+            d.path(),
+            Duration::from_secs(30),
+            &CancellationToken::new(),
+            &[],
+        )
+        .await;
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(r.passed, "{r:?}");
+        // The leftover is still within its 30 seconds; the copy must be deletable anyway. Windows
+        // lets go of a killed program's file a moment later (about 0.1 s), so it is retried.
+        let began = Instant::now();
+        let mut removed = std::fs::remove_file(&held);
+        while removed.is_err() && began.elapsed() < Duration::from_secs(8) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            removed = std::fs::remove_file(&held);
+        }
+        removed.expect("the leftover child still locks held.exe");
     }
 
     #[test]
