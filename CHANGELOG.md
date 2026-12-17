@@ -5,6 +5,11 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- The report now includes the whole diff when it is 600 lines or fewer (it was 40), so the
+  cloud agent need not run `git diff` for it.
+
 ## v0.12.1 - 2026-12-16
 
 ### Fixed

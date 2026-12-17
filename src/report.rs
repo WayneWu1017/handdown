@@ -7,8 +7,9 @@ use crate::sandbox::Sandbox;
 use crate::store::TaskStatus;
 use crate::verify::VerifyResult;
 
-/// Diffs are attached only when all of them together fit in this many lines.
-pub const MAX_INLINE_DIFF_LINES: usize = 40;
+/// The report attaches the diff only when all file diffs together fit in this many lines.
+/// Measured diffs are mostly within 600 lines; a longer one is read with `git diff`.
+pub const MAX_INLINE_DIFF_LINES: usize = 600;
 /// Binary or larger content gets no diff; the report only says which file it was.
 pub const MAX_DIFF_BYTES: usize = 1024 * 1024;
 /// The `changed:` line lists at most this many files.
@@ -1005,16 +1006,48 @@ b
 
     #[test]
     fn render_omits_large_diff() {
+        // Each file is below the limit, but their sum is one line over.
         let out = render(
             "t1",
             TaskStatus::Success,
-            &[change("a", 30), change("b", 30)],
+            &[
+                change("a", MAX_INLINE_DIFF_LINES / 2),
+                change("b", MAX_INLINE_DIFF_LINES / 2 + 1),
+            ],
             None,
             None,
             &stats(),
             "",
         );
         assert!(!out.contains("diff:"));
+    }
+
+    #[test]
+    fn render_includes_a_diff_of_exactly_the_limit() {
+        let out = render(
+            "t1",
+            TaskStatus::Success,
+            &[change("a", MAX_INLINE_DIFF_LINES)],
+            None,
+            None,
+            &stats(),
+            "",
+        );
+        assert!(out.contains("\ndiff:\n+l0"), "{out}");
+    }
+
+    #[test]
+    fn render_includes_a_diff_of_several_hundred_lines() {
+        let out = render(
+            "t1",
+            TaskStatus::Success,
+            &[change("a", 400)],
+            None,
+            None,
+            &stats(),
+            "",
+        );
+        assert!(out.contains("\ndiff:\n+l0"), "{out}");
     }
 
     #[test]
