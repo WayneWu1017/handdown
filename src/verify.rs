@@ -750,7 +750,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let start = Instant::now();
         let r = run_verify_cancellable(
-            &leftover_cmd(4, "exit /b 0"),
+            &leftover_cmd(4, if cfg!(windows) { "exit /b 0" } else { "exit 0" }),
             d.path(),
             Duration::from_secs(30),
             &CancellationToken::new(),
