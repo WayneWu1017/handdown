@@ -27,10 +27,9 @@
 
 雲端 agent 的花費很大一部分來自「讀檔、改碼、編譯失敗、再改」的迴圈，而且每一輪都要重讀整段對話。把這個迴圈交給地端模型，雲端只需要寫任務、看報告、抽查 diff。
 
-**量到的節省。** 對照實驗裡，同樣的任務，要求雲端 agent 委派比讓它自己做，雲端額度少用約 **30%**（兩批分別是 29.0% 與 33.6%；[實驗報告](docs/reports/ab-experiment/README.md)）。條件是 8 題各跑 2 次、Claude Code 用 `claude-sonnet-5-5`、地端是單張 RTX 5060 Ti 上的 Qwen4-35B；用量是照價格比加權的 token。
+**實際省多少？** 在七題對照實驗中，要求 Claude Code（Sonnet 5.5）把實作委派給單張 RTX 5060 Ti 上的 Qwen4-35B，合計比純雲端少用 **27.2% 的雲端加權 token**，耗時為純雲端的 **2.7 倍**。每題兩組各跑兩次，token 依 API 價格比加權。
 
-- 省多少看任務。省最多的是一個多檔案的 Python 功能（68%）。雲端幾輪就能做完的任務，委派後可能反而更貴（最多多 33%）。
-- 委派花的時間約是兩倍。
+多檔案的 Python API 省了 67.4% 的雲端用量，TypeScript API 用戶端則多用了 12.0%。詳見[中文實驗報告](docs/reports/ab-experiment/README.md)與[英文實測摘要](docs/benchmarks.md)。
 
 20 批真實專案的實測，做到 v0.10.0 為止（[完整報告](docs/reports/field/README.md)）：
 

@@ -1,6 +1,6 @@
 # 委派對照實驗
 
-> 返回 [實測報告](../README.md) ｜ [機台規格對照表](../hardware-profiles.md)
+> 返回 [實測報告](../README.md) ｜ [機台規格對照表](../hardware-profiles.md) ｜ [English benchmark summary](../../benchmarks.md)
 
 這裡的報告回答一個問題：**同樣的任務，雲端助理用 handdown 委派給地端模型，和完全自己做，雲端用量差多少？**
 
