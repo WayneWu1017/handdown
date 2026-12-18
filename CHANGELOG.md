@@ -5,6 +5,12 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Fixed
+
+- A verify or check command that prints a huge amount of output no longer makes handdown hold
+  all of it in memory: only the start and the end of the output are kept, and the middle is
+  replaced with a note saying how many bytes were left out.
+
 ## v0.13.0 - 2026-12-18
 
 ### Changed

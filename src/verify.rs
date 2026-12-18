@@ -1,5 +1,6 @@
 //! Runs the project's verify command (build/test) after the model says it is done.
 
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -29,6 +30,11 @@ const LEFTOVER_GRACE: Duration = Duration::from_millis(500);
 const DRAIN_AFTER_KILL: Duration = Duration::from_secs(2);
 /// Appended to both excerpts when the command left a process running that handdown stopped.
 const LEFTOVER_NOTE: &str = "note: handdown stopped processes the command left running.";
+/// First bytes of each stream a verify or check command prints that handdown keeps, so a
+/// command that prints hundreds of MB does not make handdown hold all of it in memory.
+const VERIFY_HEAD_BYTES: usize = 256 * 1024;
+/// Last bytes of each stream handdown keeps (stdout and stderr each have their own buffer).
+const VERIFY_TAIL_BYTES: usize = 768 * 1024;
 
 /// Tool parameter first, then `.handdown.toml`; blank means none.
 pub fn resolve_verify(param: Option<&str>, project: &ProjectConfig) -> Option<String> {
@@ -149,8 +155,14 @@ pub async fn run_verify_cancellable(
     };
     // Reading a pipe to its end also waits for every process that still holds it, so each
     // stream is read in a task into a shared buffer and only ever waited for within a limit.
-    let out = Arc::new(Mutex::new(Vec::new()));
-    let err = Arc::new(Mutex::new(Vec::new()));
+    let out = Arc::new(Mutex::new(Capped::new(
+        VERIFY_HEAD_BYTES,
+        VERIFY_TAIL_BYTES,
+    )));
+    let err = Arc::new(Mutex::new(Capped::new(
+        VERIFY_HEAD_BYTES,
+        VERIFY_TAIL_BYTES,
+    )));
     let mut readers = JoinSet::new();
     readers.spawn(read_into(child.stdout().take(), out.clone()));
     readers.spawn(read_into(child.stderr().take(), err.clone()));
@@ -181,8 +193,8 @@ pub async fn run_verify_cancellable(
     readers.abort_all();
     match ended {
         Ended::Shell(status) => {
-            let mut all = String::from_utf8_lossy(&out.lock().unwrap()).into_owned();
-            all.push_str(&String::from_utf8_lossy(&err.lock().unwrap()));
+            let mut all = out.lock().unwrap().text();
+            all.push_str(&err.lock().unwrap().text());
             let mut result = VerifyResult {
                 passed: status.success(),
                 exit_code: status.code(),
@@ -231,7 +243,10 @@ enum Ended {
 
 /// Reads a pipe to its end (or its first error) into `buf`, so what was read survives a
 /// reader that is given up on.
-async fn read_into(pipe: Option<impl tokio::io::AsyncRead + Unpin>, buf: Arc<Mutex<Vec<u8>>>) {
+///
+/// [`Capped`] only keeps the head and the tail, but the pipe is read to the end even once the
+/// cap is reached (the middle is dropped), so the command never blocks on a full pipe.
+async fn read_into(pipe: Option<impl tokio::io::AsyncRead + Unpin>, buf: Arc<Mutex<Capped>>) {
     use tokio::io::AsyncReadExt;
     let Some(mut pipe) = pipe else { return };
     let mut chunk = [0u8; 8192];
@@ -239,7 +254,65 @@ async fn read_into(pipe: Option<impl tokio::io::AsyncRead + Unpin>, buf: Arc<Mut
         if n == 0 {
             break;
         }
-        buf.lock().unwrap().extend_from_slice(&chunk[..n]);
+        buf.lock().unwrap().push(&chunk[..n]);
+    }
+}
+
+/// The head and the tail of one output stream, with the number of bytes dropped in between.
+///
+/// A verify or check command can print hundreds of MB, so only the first `head` and the last
+/// `tail` bytes are kept and the rest is counted; [`Capped::text`] builds the output text,
+/// with an omission marker when bytes were dropped.
+struct Capped {
+    head_cap: usize,
+    head: Vec<u8>,
+    tail_cap: usize,
+    tail: VecDeque<u8>,
+    /// Bytes dropped in between the two, so far.
+    dropped: usize,
+}
+
+impl Capped {
+    /// Keeps the first `head` and the last `tail` bytes.
+    fn new(head: usize, tail: usize) -> Self {
+        Capped {
+            head_cap: head,
+            head: Vec::with_capacity(head),
+            tail_cap: tail,
+            tail: VecDeque::with_capacity(tail),
+            dropped: 0,
+        }
+    }
+
+    /// Keeps `bytes`, dropping the middle once head + tail are full.
+    fn push(&mut self, bytes: &[u8]) {
+        let mut rest = bytes;
+        while !rest.is_empty() && self.head.len() < self.head_cap {
+            let take = (self.head_cap - self.head.len()).min(rest.len());
+            self.head.extend_from_slice(&rest[..take]);
+            rest = &rest[take..];
+        }
+        // The newest bytes push the oldest out of the tail; what leaves it is dropped.
+        self.tail.extend(rest.iter().copied());
+        let overflow = self.tail.len().saturating_sub(self.tail_cap);
+        self.dropped += overflow;
+        self.tail.drain(..overflow);
+    }
+
+    /// The output text: everything when nothing was dropped, otherwise head, then a
+    /// `… (N bytes omitted)` line, then the tail. Bytes cut mid-character become U+FFFD.
+    fn text(&self) -> String {
+        if self.dropped == 0 {
+            let mut all = Vec::with_capacity(self.head.len() + self.tail.len());
+            all.extend_from_slice(&self.head);
+            all.extend(self.tail.iter().copied());
+            return String::from_utf8_lossy(&all).into_owned();
+        }
+        let mut text = String::from_utf8_lossy(&self.head).into_owned();
+        text.push_str(&format!("\n… ({} bytes omitted)\n", self.dropped));
+        let tail: Vec<u8> = self.tail.iter().copied().collect();
+        text.push_str(&String::from_utf8_lossy(&tail));
+        text
     }
 }
 
@@ -524,6 +597,71 @@ mod tests {
             r.tail
         );
         assert_eq!(r.tail.lines().last().unwrap().trim(), "line 200");
+    }
+
+    fn capped(head: usize, tail: usize, chunks: &[&[u8]]) -> Capped {
+        let mut c = Capped::new(head, tail);
+        for chunk in chunks {
+            c.push(chunk);
+        }
+        c
+    }
+
+    #[test]
+    fn capped_under_the_cap_is_unchanged() {
+        let c = capped(8, 8, &[b"abc", b"def"]);
+        assert_eq!(c.text(), "abcdef");
+        assert_eq!(c.text(), c.text());
+    }
+
+    #[test]
+    fn capped_exactly_at_the_cap_is_unchanged() {
+        assert_eq!(capped(8, 8, &[b"abcdefg", b"h"]).text(), "abcdefgh");
+        assert_eq!(
+            capped(8, 8, &[b"abcdefghijklmnop"]).text(),
+            "abcdefghijklmnop"
+        );
+    }
+
+    #[test]
+    fn capped_over_the_cap_keeps_head_and_tail_in_order() {
+        // 14 bytes, 8 kept: 6 dropped.
+        let c = capped(4, 4, &[b"0123456789abcd"]);
+        assert_eq!(c.text(), "0123\n… (6 bytes omitted)\nabcd");
+        // 26 bytes over two pushes, 8 kept: 18 dropped.
+        let c = capped(4, 4, &[&[b'x'; 20], b"tail!!"]);
+        assert_eq!(c.text(), "xxxx\n… (18 bytes omitted)\nil!!");
+    }
+
+    #[test]
+    fn capped_many_small_pushes_match_one_big_push() {
+        let bytes: Vec<u8> = (0..30u8).collect();
+        let one = capped(4, 4, &[bytes.as_slice()]);
+        let many: Vec<&[u8]> = bytes.chunks(3).collect();
+        let small = capped(4, 4, &many);
+        assert_eq!(one.text(), small.text());
+        assert_eq!(one.dropped, small.dropped);
+        assert_eq!(
+            one.text(),
+            format!("\u{0}\u{1}\u{2}\u{3}\n… ({} bytes omitted)\n", 22)
+                + "\u{1a}\u{1b}\u{1c}\u{1d}"
+        );
+    }
+
+    #[test]
+    fn capped_survives_a_char_cut_at_the_boundaries() {
+        // The 2-byte é sits on both boundaries: the head ends on its first byte and the
+        // tail starts on its second. 8 bytes, 4 kept: 4 dropped.
+        let c = capped(2, 2, &[b"a\xc3\xa9bb\xc3\xa9c"]);
+        assert_eq!(c.dropped, 4);
+        assert_eq!(c.text(), "a\u{fffd}\n… (4 bytes omitted)\n\u{fffd}c");
+    }
+
+    #[test]
+    fn capped_handles_one_huge_line_without_a_newline() {
+        let bytes = vec![b'x'; 1000];
+        let c = capped(10, 10, &[bytes.as_slice()]);
+        assert_eq!(c.text(), "xxxxxxxxxx\n… (980 bytes omitted)\nxxxxxxxxxx");
     }
 
     fn numbered(n: usize) -> String {
@@ -849,6 +987,40 @@ mod tests {
         let last = r.tail.lines().last().unwrap().trim_end();
         assert_eq!(last, "line 20000", "{r:?}");
         assert!(!r.tail.contains("note:"), "{r:?}");
+    }
+
+    /// More output than the head + tail cap must not stop the pipe from being read: the
+    /// command ends, and the end of its output is kept.
+    #[tokio::test]
+    async fn a_huge_output_is_capped_but_still_drained() {
+        let d = tempfile::tempdir().unwrap();
+        // ~1.2 MB of output (6000 numbered lines of ~200 bytes), past the head + tail cap.
+        // A loop of short lines is far too slow on Windows (cmd's `echo` alone takes
+        // seconds), so each line is long. The whole thing ends in `exit 1`, so the shell's
+        // status is that of `exit`.
+        let long = "abcdefghij".repeat(20);
+        let cmd: String = if cfg!(windows) {
+            format!("(for /L %i in (1,1,6000) do @echo line %i {long}) & exit 1")
+        } else {
+            format!("seq 1 6000 | sed 's/^/line /; s/$/ {long}/' && exit 1")
+        };
+        let r = run_verify(&cmd, d.path(), Duration::from_secs(10), &[]).await;
+        // A reader that stopped at the cap would leave the command blocked on a full pipe
+        // until the timeout.
+        assert!(!r.timed_out, "{r:?}");
+        assert!(!r.passed, "{r:?}");
+        assert_eq!(r.exit_code, Some(1), "{r:?}");
+        // The omission marker sits mid-output, so the excerpt may drop it (the buffer's own
+        // tests cover it); the end of the output is what must be visible: the last numbered
+        // line is the one the command printed last.
+        let last_line = r.detail.lines().last().unwrap();
+        let number: usize = last_line
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(number, 6000, "{r:?}");
     }
 
     #[tokio::test]
