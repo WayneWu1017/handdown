@@ -10,6 +10,9 @@ use crate::verify::VerifyResult;
 /// The report attaches the diff only when all file diffs together fit in this many lines.
 /// Measured diffs are mostly within 600 lines; a longer one is read with `git diff`.
 pub const MAX_INLINE_DIFF_LINES: usize = 600;
+/// ... and only when their text together fits in this many bytes: one line of minified
+/// JSON can be megabytes, so the line limit alone does not bound the report.
+pub const MAX_INLINE_DIFF_BYTES: usize = 48_000;
 /// Binary or larger content gets no diff; the report only says which file it was.
 pub const MAX_DIFF_BYTES: usize = 1024 * 1024;
 /// The `changed:` line lists at most this many files.
@@ -30,8 +33,21 @@ pub struct FileChange {
     pub removed: usize,
     /// Unified diff with 3 lines of context.
     pub diff: String,
-    /// Binary or over [`MAX_DIFF_BYTES`]: no diff, `added` and `removed` are 0.
+    /// No diff was made: the file is binary or over [`MAX_DIFF_BYTES`]; `added` and `removed` are 0.
     pub binary: bool,
+    /// True only when the file is text-like but over [`MAX_DIFF_BYTES`], so the reason
+    /// is its size and not binary content.
+    pub too_large: bool,
+}
+
+/// The label a no-diff file gets in the `changed:` line.
+fn no_diff_label(c: &FileChange) -> String {
+    let size = if c.too_large { "too large" } else { "binary" };
+    match c.kind {
+        ChangeKind::Modified => size.to_string(),
+        ChangeKind::Created => format!("new, {size}"),
+        ChangeKind::Deleted => format!("deleted, {size}"),
+    }
 }
 
 /// Why the verify line reads the way it does when the task stopped at a limit.
@@ -168,6 +184,9 @@ pub fn compute_changes(
             || after_bytes.len() > MAX_DIFF_BYTES
             || crate::tools::looks_binary(&after_bytes);
         if binary {
+            // Why it has no diff: a NUL byte says binary, otherwise it is the size.
+            let too_large = !original.as_deref().is_some_and(crate::tools::looks_binary)
+                && !crate::tools::looks_binary(&after_bytes);
             out.push(FileChange {
                 rel,
                 kind,
@@ -175,6 +194,7 @@ pub fn compute_changes(
                 removed: 0,
                 diff: String::new(),
                 binary: true,
+                too_large,
             });
             continue;
         }
@@ -207,6 +227,7 @@ pub fn compute_changes(
             removed,
             diff: unified,
             binary: false,
+            too_large: false,
         });
     }
     out
@@ -388,11 +409,7 @@ pub fn render(
             .iter()
             .map(|c| {
                 let state = if c.binary {
-                    match c.kind {
-                        ChangeKind::Modified => "binary".to_string(),
-                        ChangeKind::Created => "new, binary".to_string(),
-                        ChangeKind::Deleted => "deleted, binary".to_string(),
-                    }
+                    no_diff_label(c)
                 } else {
                     match c.kind {
                         ChangeKind::Modified => format!("+{} -{}", c.added, c.removed),
@@ -500,13 +517,35 @@ pub fn render(
         lines.push(format!("note: {}", note.trim()));
     }
     let diff_lines: usize = changes.iter().map(|c| c.diff.lines().count()).sum();
-    // A binary change has no diff; a report of only binary files shows no diff section.
+    let diff_bytes: usize = changes.iter().map(|c| c.diff.len()).sum();
+    // A binary or too-large change has no diff; a report of only such files shows none either.
     let has_diff = changes.iter().any(|c| !c.diff.is_empty());
-    if has_diff && diff_lines <= MAX_INLINE_DIFF_LINES {
+    if has_diff && diff_lines <= MAX_INLINE_DIFF_LINES && diff_bytes <= MAX_INLINE_DIFF_BYTES {
         lines.push("diff:".into());
         for c in changes {
             lines.push(c.diff.trim_end().to_string());
         }
+        // Name the files whose change is not in the section, as the `changed:` line does.
+        let missing: Vec<&FileChange> = changes.iter().filter(|c| c.binary).collect();
+        let (shown, rest) = missing.split_at(MAX_CHANGED_LISTED.min(missing.len()));
+        let list: Vec<String> = shown
+            .iter()
+            .map(|c| {
+                let reason = if c.too_large { "too large" } else { "binary" };
+                format!("{} ({reason})", c.rel)
+            })
+            .chain((!rest.is_empty()).then(|| format!("… and {} more", rest.len())))
+            .collect();
+        if !list.is_empty() {
+            lines.push(format!("not in the diff: {}", list.join(", ")));
+        }
+    } else if has_diff {
+        lines.push(format!(
+            "diff omitted: {diff_lines} {}, {diff_bytes} bytes; the limits are \
+             {MAX_INLINE_DIFF_LINES} lines and {MAX_INLINE_DIFF_BYTES} bytes. \
+             Read it with git diff.",
+            if diff_lines == 1 { "line" } else { "lines" },
+        ));
     }
     lines.join("\n")
 }
@@ -541,6 +580,7 @@ mod tests {
             removed: 0,
             diff: (0..diff_lines).map(|i| format!("+l{i}\n")).collect(),
             binary: false,
+            too_large: false,
         }
     }
 
@@ -690,6 +730,26 @@ b
         assert_eq!(changes[0].kind, ChangeKind::Created);
     }
 
+    /// A text file over [`MAX_DIFF_BYTES`] is too large, a NUL file is binary.
+    #[test]
+    fn large_text_and_binary_files_are_told_apart() {
+        let (d, sb) = project();
+        std::fs::create_dir(d.path().join("data")).unwrap();
+        std::fs::create_dir(d.path().join("bin")).unwrap();
+        let abs = sb.resolve_new("data/blob.json").unwrap();
+        std::fs::write(&abs, vec![b'a'; MAX_DIFF_BYTES + 1]).unwrap();
+        let changes = compute_changes(&sb, &[(abs, true, Some(b"old".to_vec()))]);
+        assert_eq!(changes.len(), 1);
+        assert!(changes[0].binary && changes[0].too_large, "{changes:?}");
+        assert_eq!(changes[0].diff, "");
+
+        let abs = sb.resolve_new("bin/app.exe").unwrap();
+        std::fs::write(&abs, b"old\x00newer").unwrap();
+        let changes = compute_changes(&sb, &[(abs, true, Some(b"old\x00new".to_vec()))]);
+        assert_eq!(changes.len(), 1);
+        assert!(changes[0].binary && !changes[0].too_large, "{changes:?}");
+    }
+
     #[test]
     fn created_then_deleted_file_is_omitted() {
         let (_d, sb) = project();
@@ -706,6 +766,7 @@ b
             removed,
             diff: String::new(),
             binary: false,
+            too_large: false,
         };
         let changes = [
             mk("n.rs", ChangeKind::Created, 40, 0),
@@ -753,7 +814,10 @@ b
             "",
         );
         assert!(out.contains("changed: bin/app.exe (new, binary)"), "{out}");
+        assert!(!changes[0].too_large);
         assert!(!out.contains("\ndiff:"), "{out}");
+        assert!(!out.contains("diff omitted:"), "{out}");
+        assert!(!out.contains("not in the diff:"), "{out}");
 
         // Unchanged content is still left out.
         std::fs::write(d.path().join("src/a.txt"), "hello\n").unwrap();
@@ -773,6 +837,7 @@ b
                 removed: 0,
                 diff: String::new(),
                 binary: false,
+                too_large: false,
             })
             .collect();
         let out = render(
@@ -1007,19 +1072,215 @@ b
     #[test]
     fn render_omits_large_diff() {
         // Each file is below the limit, but their sum is one line over.
+        let changes = [
+            change("a", MAX_INLINE_DIFF_LINES / 2),
+            change("b", MAX_INLINE_DIFF_LINES / 2 + 1),
+        ];
+        let bytes: usize = changes.iter().map(|c| c.diff.len()).sum();
         let out = render(
             "t1",
             TaskStatus::Success,
-            &[
-                change("a", MAX_INLINE_DIFF_LINES / 2),
-                change("b", MAX_INLINE_DIFF_LINES / 2 + 1),
-            ],
+            &changes,
             None,
             None,
             &stats(),
             "",
         );
         assert!(!out.contains("diff:"));
+        assert!(out.contains(&format!(
+            "diff omitted: {} lines, {} bytes; the limits are {MAX_INLINE_DIFF_LINES} lines \
+             and {MAX_INLINE_DIFF_BYTES} bytes. Read it with git diff.",
+            MAX_INLINE_DIFF_LINES + 1,
+            bytes
+        )));
+    }
+
+    #[test]
+    fn render_omits_a_diff_over_the_byte_limit() {
+        // One line of "minified JSON": 1 line but far over the byte limit.
+        let mut c = change("a", 1);
+        c.diff = format!("+{}\n", "x".repeat(MAX_INLINE_DIFF_BYTES));
+        let out = render("t1", TaskStatus::Success, &[c], None, None, &stats(), "");
+        assert!(!out.contains("diff:"));
+        assert!(out.contains(&format!(
+            "diff omitted: 1 line, {} bytes; the limits are {MAX_INLINE_DIFF_LINES} lines \
+             and {MAX_INLINE_DIFF_BYTES} bytes. Read it with git diff.",
+            2 + MAX_INLINE_DIFF_BYTES
+        )));
+    }
+
+    /// The byte limit counts bytes, not characters.
+    #[test]
+    fn render_counts_multi_byte_text_in_bytes() {
+        // Each `é` is 2 bytes: 16 000 of them are 32 000 bytes of diff text, under the
+        // limit in characters but over it in bytes.
+        let mut wide = change("a", 1);
+        wide.diff = format!("+{}\n", "\u{e9}".repeat(16_000));
+        assert!(wide.diff.chars().count() < wide.diff.len());
+        let out = render(
+            "t1",
+            TaskStatus::Success,
+            &[change("b", 1), wide],
+            None,
+            None,
+            &stats(),
+            "",
+        );
+        assert!(out.contains("\ndiff:"));
+        assert!(!out.contains("diff omitted:"));
+        let mut wide = change("a", 1);
+        wide.diff = format!("+{}\n", "\u{e9}".repeat(MAX_INLINE_DIFF_BYTES / 2));
+        let out = render(
+            "t1",
+            TaskStatus::Success,
+            &[change("b", 1), wide],
+            None,
+            None,
+            &stats(),
+            "",
+        );
+        // "+l0\n" is 4 bytes; the wide line is "+", 24000 two-byte characters and "\n".
+        assert!(!out.contains("\ndiff:"));
+        assert!(out.contains(&format!(
+            "diff omitted: 2 lines, {} bytes;",
+            4 + 1 + MAX_INLINE_DIFF_BYTES + 1
+        )));
+    }
+
+    /// Exactly at both limits is still attached; one byte over the byte limit is not.
+    #[test]
+    fn render_diff_at_the_limits() {
+        let at_limit = format!("+{}", "x".repeat(MAX_INLINE_DIFF_BYTES - 1));
+        assert_eq!(at_limit.len(), MAX_INLINE_DIFF_BYTES);
+        let c = FileChange {
+            rel: "a".into(),
+            kind: ChangeKind::Modified,
+            added: 1,
+            removed: 0,
+            diff: at_limit,
+            binary: false,
+            too_large: false,
+        };
+        let out = render("t1", TaskStatus::Success, &[c], None, None, &stats(), "");
+        assert!(out.contains("\ndiff:\n+x"));
+        assert!(!out.contains("diff omitted:"));
+        let mut over = change("a", 1);
+        over.diff = format!("+{}\n", "x".repeat(MAX_INLINE_DIFF_BYTES - 1));
+        let out = render("t1", TaskStatus::Success, &[over], None, None, &stats(), "");
+        assert!(!out.contains("diff:"));
+        assert!(out.contains(&format!(
+            "diff omitted: 1 line, {} bytes;",
+            2 + MAX_INLINE_DIFF_BYTES - 1
+        )));
+    }
+
+    /// Nothing is missing from a normal diff: no `not in the diff:` line, and a new empty
+    /// file (no diff, but not binary either) is not named as if it were.
+    #[test]
+    fn render_has_no_missing_line_when_every_file_has_its_diff() {
+        let mut empty = change("empty.txt", 0);
+        empty.kind = ChangeKind::Created;
+        let out = render(
+            "t1",
+            TaskStatus::Success,
+            &[change("src/a.rs", 2), empty],
+            None,
+            None,
+            &stats(),
+            "",
+        );
+        assert!(out.contains("\ndiff:\n+l0"), "{out}");
+        assert!(!out.contains("not in the diff:"), "{out}");
+    }
+
+    /// With a diff attached, the files that have none are named with their reason.
+    #[test]
+    fn render_names_files_missing_from_the_diff() {
+        let mut bin = change("bin/app.exe", 0);
+        bin.binary = true;
+        let mut big = change("data/blob.json", 0);
+        big.binary = true;
+        big.too_large = true;
+        let out = render(
+            "t1",
+            TaskStatus::Success,
+            &[change("src/a.rs", 2), bin, big],
+            None,
+            None,
+            &stats(),
+            "",
+        );
+        assert!(out.contains("\ndiff:\n+l0"));
+        assert!(
+            out.lines()
+                .any(|l| l == "not in the diff: bin/app.exe (binary), data/blob.json (too large)"),
+            "{out}"
+        );
+        assert!(
+            out.contains(
+                "changed: src/a.rs (+2 -0), bin/app.exe (binary), data/blob.json (too large)"
+            ),
+            "{out}"
+        );
+        assert!(!out.contains("diff omitted:"), "{out}");
+
+        // Labels for every kind of too-large file.
+        let mk = |rel: &str, kind, too_large| FileChange {
+            rel: rel.into(),
+            kind,
+            added: 0,
+            removed: 0,
+            diff: String::new(),
+            binary: true,
+            too_large,
+        };
+        let out = render(
+            "t1",
+            TaskStatus::Success,
+            &[
+                change("src/a.rs", 1),
+                mk("m.txt", ChangeKind::Modified, true),
+                mk("n.txt", ChangeKind::Created, true),
+                mk("d.txt", ChangeKind::Deleted, true),
+            ],
+            None,
+            None,
+            &stats(),
+            "",
+        );
+        assert!(
+            out.contains(
+                "changed: src/a.rs (+1 -0), m.txt (too large), n.txt (new, too large), \
+                 d.txt (deleted, too large)"
+            ),
+            "{out}"
+        );
+        assert!(
+            out.contains(
+                "not in the diff: m.txt (too large), n.txt (too large), d.txt (too large)"
+            ),
+            "{out}"
+        );
+
+        // Over MAX_CHANGED_LISTED: cut like the `changed:` line.
+        let many: Vec<FileChange> = (0..60)
+            .map(|i| {
+                let mut c = change(&format!("f{i:02}.txt"), 0);
+                c.binary = true;
+                c
+            })
+            .collect();
+        let mut all = vec![change("src/a.rs", 1)];
+        all.extend(many);
+        let out = render("t1", TaskStatus::Success, &all, None, None, &stats(), "");
+        assert!(out.contains("f49.txt (binary)"));
+        assert!(
+            out.lines().any(
+                |l| l.starts_with("not in the diff: f00.txt (binary), f01.txt")
+                    && l.ends_with(", f49.txt (binary), … and 10 more")
+            ),
+            "{out}"
+        );
     }
 
     #[test]
