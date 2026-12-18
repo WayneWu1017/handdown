@@ -1,0 +1,133 @@
+{
+  "source": "docs/reports/hardware-profiles.md",
+  "machines": [
+    {
+      "id": "win-5060ti",
+      "os": "Windows 11",
+      "cpu": "AMD Ryzen 7 9700X 8-Core",
+      "ram_gb": 93.6,
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16
+    },
+    {
+      "id": "win-5090",
+      "os": "Windows 11",
+      "cpu": "Intel Core Ultra 9 285K",
+      "ram_gb": 63.3,
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32
+    }
+  ],
+  "engines": [
+    {
+      "id": "strata",
+      "version": null,
+      "per_request_model": false,
+      "effort_end_patch_enabled": null
+    },
+    {
+      "id": "basalt-0.7.1",
+      "version": "0.7.1",
+      "per_request_model": true,
+      "effort_end_patch_enabled": false
+    },
+    {
+      "id": "basalt-0.7.1-effortend",
+      "version": "0.7.1",
+      "per_request_model": true,
+      "effort_end_patch_enabled": true
+    },
+    {
+      "id": "basalt-0.7.2-effortend",
+      "version": "0.7.2",
+      "per_request_model": true,
+      "effort_end_patch_enabled": true
+    },
+    {
+      "id": "basalt-0.7.3",
+      "version": "0.7.3",
+      "per_request_model": true,
+      "effort_end_patch_enabled": null
+    },
+    {
+      "id": "basalt",
+      "version": null,
+      "per_request_model": true,
+      "effort_end_patch_enabled": null
+    }
+  ],
+  "profiles": [
+    {
+      "id": "flash-next-iq3s",
+      "model": "Qwen3.8-Flash-Next",
+      "quantization": "IQ3_S",
+      "reference_engine": "strata",
+      "context_tokens": 262144,
+      "kv_cache": null
+    },
+    {
+      "id": "qwen4-q4kxl",
+      "model": "Qwen4-35B-A3B",
+      "quantization": "UD-Q4_K_XL",
+      "reference_engine": "strata",
+      "context_tokens": 262144,
+      "kv_cache": null
+    },
+    {
+      "id": "qwen4-gsq-iq3s",
+      "model": "Qwen4-35B-A3B",
+      "quantization": "GSQ-RCO-IQ3_S",
+      "reference_engine": "strata",
+      "context_tokens": 262144,
+      "kv_cache": null
+    },
+    {
+      "id": "qwen4-nvfp4",
+      "model": "Qwen4-35B-A3B",
+      "quantization": "NVFP4",
+      "reference_engine": "basalt-0.7.1",
+      "context_tokens": 262144,
+      "kv_cache": "int8"
+    },
+    {
+      "id": "flash-next-iq2xs",
+      "model": "Qwen3.8-Flash-Next",
+      "quantization": "IQ2_XS",
+      "reference_engine": "basalt-0.7.1",
+      "context_tokens": 262144,
+      "kv_cache": "int8"
+    },
+    {
+      "id": "flash-next-iq3xxs",
+      "model": "Qwen3.8-Flash-Next",
+      "quantization": "UD-IQ3_XXS",
+      "reference_engine": "basalt-0.7.1",
+      "context_tokens": 262144,
+      "kv_cache": "int8"
+    },
+    {
+      "id": "flash-next-gsq",
+      "model": "Qwen3.8-Flash-Next",
+      "quantization": "GSQ-RCO IQ3_S",
+      "reference_engine": "basalt-0.7.1",
+      "context_tokens": 262144,
+      "kv_cache": "int8"
+    },
+    {
+      "id": "flash-next-gsq-effortend",
+      "model": "Qwen3.8-Flash-Next",
+      "quantization": "GSQ-RCO IQ3_S",
+      "reference_engine": "basalt-0.7.1-effortend",
+      "context_tokens": 262144,
+      "kv_cache": "int8"
+    },
+    {
+      "id": "qwen4-35b-a3b",
+      "model": "Qwen4-35B-A3B",
+      "quantization": null,
+      "reference_engine": "basalt",
+      "context_tokens": 262144,
+      "kv_cache": null
+    }
+  ]
+}

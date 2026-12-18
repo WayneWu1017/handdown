@@ -29,7 +29,7 @@ Much of a cloud agent's cost goes into the loop of reading files, editing, hitti
 
 **How much can you save?** Across seven tasks, asking Claude Code (Sonnet 5.5) to delegate to Qwen4-35B on one RTX 5060 Ti used **27.2% fewer price-weighted cloud tokens** and took **2.7× as long** as Claude Code working alone. We ran each task twice per workflow.
 
-Delegation cut cloud usage by 67.4% for a multi-file Python API but increased it by 12.0% for a TypeScript API client. [See all seven results, earlier comparisons and the measurement method](docs/benchmarks.md).
+Delegation cut cloud usage by 67.4% for a multi-file Python API but increased it by 12.0% for a TypeScript API client. [See all seven results, earlier comparisons and the measurement method](docs/benchmarks/cloud-savings.md).
 
 Results from 20 batches of work on real projects, up to v0.10.0 ([full reports](docs/reports/field/README.md), in Traditional Chinese):
 

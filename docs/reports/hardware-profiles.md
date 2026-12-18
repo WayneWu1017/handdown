@@ -1,5 +1,7 @@
 # 推論機台規格對照表（Hardware Profiles）
 
+[Hardware and model settings in English](../benchmarks/hardware.md)
+
 一次測試由三件事決定：**推論機**（硬體）、**推論引擎**（軟體與版本）、**模型設定**（模型、量化與引擎設定）。三者分開登記，報告用代號引用。開發機僅影響專案本身的 `verify` 編譯時間，不固定列入機台對照。
 
 ## 推論機
