@@ -15,6 +15,7 @@ dunce = "1.0.5"
 grep-regex = "0.1.15"
 grep-searcher = "0.1.18"
 ignore = "0.4.35"
+process-wrap = { version = "10.0.2", default-features = false, features = ["tokio1", "job-object", "process-group", "kill-on-drop"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
 rmcp = { version = "3.12.0", features = ["server", "client", "macros", "schemars", "transport-io", "transport-child-process"] }
 rpassword = "7.5.5"

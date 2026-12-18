@@ -80,7 +80,7 @@ lint = ""                                                     # 關掉這個名�
 
 `finish` 之後的最後一次驗證有自己的時間上限：`[limits]` 裡的 `verify_timeout_secs`（預設 600 秒，同時受任務剩餘時間限制）。驗證卡住（例如測試死鎖）時，時間到就會被停掉，算一次失敗的嘗試，並且告訴模型這是卡住而不是一般失敗，讓它去找死鎖或永遠等不到的等待，不要再跑一次同樣的指令。
 
-verify 或 check 失敗時，給模型和報告的是輸出的摘要，不是最後幾行：先去掉 ANSI 彩色碼，失敗行（`FAIL`、`error:`、`--- FAIL`、`panicked at`、`✕` 等，前後各留 8 行）的區塊排在最前面，最後再放輸出的結尾；跳過的地方標成 `… (N lines omitted)`，每行截到 300 字元。模型拿最多 120 行，給雲端的報告拿精簡的 40 行。
+verify 或 check 失敗時，給模型和報告的是輸出的摘要，不是最後幾行：先去掉 ANSI 彩色碼，失敗行（`FAIL`、`error:`、`--- FAIL`、`panicked at`、`✕` 等，前後各留 8 行）的區塊排在最前面，最後再放輸出的結尾；跳過的地方標成 `… (N lines omitted)`，每行截到 300 字元。模型拿最多 120 行，給雲端的報告拿精簡的 40 行。指令若留下在背景執行的行程，handdown 會在指令結束時把它們停掉，並在輸出的最後註明（`note: handdown stopped processes the command left running.`）。
 
 verify 失敗之後，如果模型再次 `finish` 而自從那次 verify 以來沒有任何成功的檔案修改（`edit_file` / `create_file` / `delete_file` / `move_file`），就不會跑 verify、也不算一次驗證次數：回覆會告訴模型自從失敗的驗證以來沒有任何改變、要去改錯誤指標的檔案，再呼叫 finish 就會照跑 verify。每個失敗的 verify 只拒絕一次；下一次 `finish` 即使沒改東西也會照跑 verify（失敗可能是偶發測試）。
 

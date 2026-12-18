@@ -10,6 +10,12 @@ entries for those versions use the names of that time.
 - The report now includes the whole diff when it is 600 lines or fewer (it was 40), so the
   cloud agent need not run `git diff` for it.
 
+### Fixed
+
+- A command that leaves a background process running no longer holds up the verify or check:
+  handdown stops those processes when the command ends, so later builds no longer fail on
+  locked files, and handdown no longer waits for them until the timeout.
+
 ## v0.12.1 - 2026-12-16
 
 ### Fixed
