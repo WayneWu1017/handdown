@@ -596,6 +596,8 @@ async fn e2e_server_texts_tell_what_to_delegate() {
         "ask the user first",
         "decisions already made, otherwise",
         "not only that it compiles",
+        "`diff:`",
+        "instead of running `git diff`",
     ] {
         assert!(info.contains(word), "{word}");
     }

@@ -5,6 +5,11 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- The report now includes the whole diff when it is 600 lines or fewer (it was 40), so the
+  cloud agent need not run `git diff` for it.
+
 ### Fixed
 
 - A command that leaves a background process running no longer holds up the verify or check:

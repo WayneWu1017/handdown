@@ -404,7 +404,7 @@ Every `await_task` makes the cloud agent re-read the whole conversation, so poll
 ## Tips for saving quota
 
 - After planning (brainstorming, writing a plan), execute it in a fresh conversation. The cloud model re-reads the whole conversation every turn, so dropping the context from 180k to 30–50k cuts the cost per turn by 3 to 4 times.
-- Accept work based on verify and a `git diff --stat` spot check; there is no need to read whole files into the cloud context.
+- Accept work based on verify and a `git diff --stat` spot check; there is no need to read whole files into the cloud context. The report carries a `diff:` when the whole diff is 600 lines or fewer: that is the full change, and `git diff` is for when it is missing.
 - Use `max_tool_calls: 30` for a single-file change and leave it unset for anything bigger. When a task hits the limit, resume it with `continue_task` instead of delegating again.
 - Delegate big pieces, not small ones. For about 40 lines or less, one `edit_file` by the cloud agent is cheaper than writing a spec, waiting and reading the report. Good candidates are single tasks whose completion a command can check: a feature across several files with its interfaces decided, 300+ lines of output, or many repetitive tests.
 - Put tests and implementation in the same task rather than delegating "red" and then "green", unless you really need to see the failing state first. Splitting doubles the round trips.
