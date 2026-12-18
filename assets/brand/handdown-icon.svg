@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="handdown logo icon">
+  <defs>
+    <linearGradient id="cloudGrad" x1="154" y1="80" x2="354" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#7c86ff" />
+    </linearGradient>
+    <linearGradient id="robotGrad" x1="192" y1="292" x2="320" y2="438" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fb923c" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+  </defs>
+
+  <!-- Crisp matte GitHub Dark background -->
+  <rect width="512" height="512" fill="#0d1117" />
+
+  <!-- Top Thinking Cloud -->
+  <path
+    d="M 190 198
+       C 167 198 153 182 153 162
+       C 153 144 166 130 183 128
+       C 186 108 202 95 222 95
+       C 226 95 230 96 234 97
+       C 243 81 260 73 279 73
+       C 305 73 326 93 327 119
+       C 346 122 359 138 359 158
+       C 359 181 341 198 317 198
+       Z"
+    fill="url(#cloudGrad)"
+  />
+
+  <!-- Thought-bubble tail circles -->
+  <circle cx="195" cy="218" r="11" fill="#5da4ff" />
+  <circle cx="177" cy="239" r="6.5" fill="#4c93ff" />
+
+  <!-- Clean downward geometric handoff arrow -->
+  <path
+    d="M 248 214
+       L 264 214
+       Q 267 214 267 217
+       L 267 248
+       L 278 248
+       Q 282 248 279 252
+       L 259 275
+       Q 256 278 253 275
+       L 233 252
+       Q 230 248 234 248
+       L 245 248
+       L 245 217
+       Q 245 214 248 214
+       Z"
+    fill="#dbeafe"
+  />
+
+  <!-- Chamfered GPU-Chip Orange Robot -->
+  <!-- Side chip-pin ears -->
+  <rect x="180" y="325" width="16" height="32" rx="5" fill="#ea580c" />
+  <rect x="316" y="325" width="16" height="32" rx="5" fill="#ea580c" />
+
+  <!-- Gently rounded 45-degree chamfered octagonal head -->
+  <polygon
+    points="211,297 301,297 315,311 315,371 301,385 211,385 197,371 197,311"
+    fill="url(#robotGrad)"
+    stroke="url(#robotGrad)"
+    stroke-width="10"
+    stroke-linejoin="round"
+  />
+
+  <!-- Dark visor -->
+  <rect x="208" y="317" width="96" height="48" rx="13" fill="#0d1117" />
+
+  <!-- Friendly cream-white pill eyes -->
+  <rect x="225" y="330" width="14" height="22" rx="7" fill="#fff7ed" />
+  <rect x="273" y="330" width="14" height="22" rx="7" fill="#fff7ed" />
+
+  <!-- Neck collar -->
+  <rect x="235" y="390" width="42" height="14" fill="#ea580c" />
+
+  <!-- Compact shoulder bust -->
+  <path
+    d="M 198 438
+       L 198 431
+       Q 198 404 227 404
+       L 285 404
+       Q 314 404 314 431
+       L 314 438
+       Z"
+    fill="url(#robotGrad)"
+  />
+</svg>

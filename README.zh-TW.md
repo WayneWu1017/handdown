@@ -1,8 +1,16 @@
-# handdown
+<picture>
+  <source media="(min-width: 768px)" srcset="assets/brand/handdown-banner.svg">
+  <img width="100%" src="assets/brand/handdown-banner-compact.svg" alt="handdown — Think in the cloud. Hand the coding down.">
+</picture>
 
-[English](README.md) | 繁體中文
+[English](README.md) · [快速安裝](#安裝) · [實測結果](#效益) · [使用文件](docs/usage.zh-TW.md)
 
-讓雲端 coding agent（Claude Code、Codex、Antigravity）把寫 code 的工作委派給**地端模型**的 MCP server，目的是**省雲端額度**。
+**handdown** 是一個 MCP server，讓 Claude Code、Codex 和 Antigravity 把寫程式的工作委派給**地端模型**，節省雲端額度。
+
+雲端助理負責規劃與審查，地端模型自己找出相關檔案並修改。handdown 會執行你指定的驗證指令，失敗時把錯誤交回地端修正，最後將任務狀態、變更檔案與驗證結果整理成簡短報告，交給雲端助理。
+
+<details>
+<summary>運作方式</summary>
 
 ```
 雲端 agent ──MCP(stdio)──▶ handdown ──OpenAI API──▶ 地端模型 server（Strata、Basalt 等）
@@ -11,9 +19,9 @@
                               └─ 改完執行 verify 指令，失敗就讓地端模型自己修
 ```
 
-雲端 agent 只要交代任務，地端模型會自己找 context、直接改檔、跑驗證，最後回傳一份精簡報告：狀態、改了哪些檔、驗證結果、一段說明。雲端不用把 code 讀進來再寫出去。
-
 **畫面檢查（選配）。** 在專案裡給一行截圖指令，handdown 會比對任務前後的畫面，版面壞掉就交回地端修。推論伺服器要能收圖片。見[畫面檢查](docs/usage.zh-TW.md#畫面檢查選配)。
+
+</details>
 
 ## 效益
 

@@ -1,0 +1,299 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="handdown - Think in the cloud. Hand the coding down.">
+  <defs>
+    <linearGradient id="cloudGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#7c86ff" />
+    </linearGradient>
+    <linearGradient id="robotGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fb923c" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+    <linearGradient id="headlineAmber" x1="92" y1="330" x2="660" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#fb923c" />
+    </linearGradient>
+    <linearGradient id="downFlowStroke" x1="932" y1="264" x2="932" y2="368" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c86ff" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+  </defs>
+
+  <!-- Crisp matte GitHub Dark background -->
+  <rect width="1280" height="640" fill="#0d1117" />
+
+  <!-- Subtle clean corner dot grid -->
+  <g fill="#21262d" opacity="0.55">
+    <circle cx="48" cy="48" r="1.5" /><circle cx="88" cy="48" r="1.5" /><circle cx="128" cy="48" r="1.5" />
+    <circle cx="48" cy="88" r="1.5" /><circle cx="88" cy="88" r="1.5" /><circle cx="128" cy="88" r="1.5" />
+    <circle cx="1152" cy="552" r="1.5" /><circle cx="1192" cy="552" r="1.5" /><circle cx="1232" cy="552" r="1.5" />
+    <circle cx="1152" cy="592" r="1.5" /><circle cx="1192" cy="592" r="1.5" /><circle cx="1232" cy="592" r="1.5" />
+  </g>
+
+  <!-- LEFT COLUMN: Brand Mark + Wordmark + Tagline -->
+  <!-- Scaled Icon Mark aligned left at x~92, vertically centered with "handdown" wordmark -->
+  <g transform="translate(56, 114) scale(0.235)">
+    <path
+      d="M 190 198
+         C 167 198 153 182 153 162
+         C 153 144 166 130 183 128
+         C 186 108 202 95 222 95
+         C 226 95 230 96 234 97
+         C 243 81 260 73 279 73
+         C 305 73 326 93 327 119
+         C 346 122 359 138 359 158
+         C 359 181 341 198 317 198
+         Z"
+      fill="url(#cloudGrad)"
+    />
+    <circle cx="195" cy="218" r="11" fill="#5da4ff" />
+    <circle cx="177" cy="239" r="6.5" fill="#4c93ff" />
+    <path
+      d="M 248 214
+         L 264 214
+         Q 267 214 267 217
+         L 267 248
+         L 278 248
+         Q 282 248 279 252
+         L 259 275
+         Q 256 278 253 275
+         L 233 252
+         Q 230 248 234 248
+         L 245 248
+         L 245 217
+         Q 245 214 248 214
+         Z"
+      fill="#dbeafe"
+    />
+    <rect x="180" y="325" width="16" height="32" rx="5" fill="#ea580c" />
+    <rect x="316" y="325" width="16" height="32" rx="5" fill="#ea580c" />
+    <polygon
+      points="211,297 301,297 315,311 315,371 301,385 211,385 197,371 197,311"
+      fill="url(#robotGrad)"
+      stroke="url(#robotGrad)"
+      stroke-width="10"
+      stroke-linejoin="round"
+    />
+    <rect x="208" y="317" width="96" height="48" rx="13" fill="#0d1117" />
+    <rect x="225" y="330" width="14" height="22" rx="7" fill="#fff7ed" />
+    <rect x="273" y="330" width="14" height="22" rx="7" fill="#fff7ed" />
+    <rect x="235" y="390" width="42" height="14" fill="#ea580c" />
+    <path
+      d="M 198 438
+         L 198 431
+         Q 198 404 227 404
+         L 285 404
+         Q 314 404 314 431
+         L 314 438
+         Z"
+      fill="url(#robotGrad)"
+    />
+  </g>
+
+  <!-- Wordmark -->
+  <text
+    x="166"
+    y="194"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="54"
+    font-weight="700"
+    letter-spacing="-1.2"
+    fill="#f0f6fc"
+  >handdown</text>
+
+  <!-- Headline -->
+  <text
+    x="92"
+    y="314"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="48"
+    font-weight="700"
+    letter-spacing="-1"
+    fill="#f0f6fc"
+  >Think in the cloud.</text>
+  <text
+    x="92"
+    y="376"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="48"
+    font-weight="700"
+    letter-spacing="-1"
+    fill="url(#headlineAmber)"
+  >Hand the coding down.</text>
+
+  <!-- Concise Subtitle -->
+  <text
+    x="94"
+    y="440"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="21"
+    font-weight="400"
+    fill="#8b949e"
+  >MCP bridge from cloud coding agents to your local LLM</text>
+
+  <!-- Subtle agent pills -->
+  <g font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif" font-size="15" font-weight="500" fill="#c9d1d9">
+    <rect x="94" y="476" width="114" height="32" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1" />
+    <text x="151" y="497" text-anchor="middle">Claude Code</text>
+
+    <rect x="218" y="476" width="76" height="32" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1" />
+    <text x="256" y="497" text-anchor="middle">Codex</text>
+
+    <rect x="304" y="476" width="108" height="32" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1" />
+    <text x="358" y="497" text-anchor="middle">Antigravity</text>
+  </g>
+
+  <!-- RIGHT COLUMN: Matte Workflow Card -->
+  <rect
+    x="746"
+    y="112"
+    width="448"
+    height="416"
+    rx="20"
+    fill="#161b22"
+    stroke="#30363d"
+    stroke-width="1.5"
+  />
+
+  <!-- Top Node: Cloud Agent -->
+  <rect
+    x="786"
+    y="150"
+    width="292"
+    height="108"
+    rx="14"
+    fill="#0f1722"
+    stroke="#38bdf8"
+    stroke-opacity="0.7"
+    stroke-width="1.5"
+  />
+  <!-- Mini Thinking Cloud with thought-bubble tail (centered at x=838) -->
+  <path
+    d="M 819 214
+       C 812 214 808 209 808 203
+       C 808 197 812 193 817 192
+       C 818 186 823 182 829 182
+       C 831 182 832 182 833 183
+       C 836 178 841 175 847 175
+       C 855 175 862 181 862 190
+       C 868 191 872 196 872 202
+       C 872 209 866 214 859 214
+       Z"
+    fill="none"
+    stroke="url(#cloudGrad)"
+    stroke-width="2.6"
+    stroke-linejoin="round"
+  />
+  <circle cx="820" cy="221" r="3" fill="#5da4ff" />
+  <circle cx="814" cy="227" r="1.8" fill="#4c93ff" />
+
+  <text
+    x="886"
+    y="198"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="22"
+    font-weight="600"
+    fill="#f0f6fc"
+  >Cloud Agent</text>
+  <text
+    x="886"
+    y="226"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="16"
+    font-weight="400"
+    fill="#7dd3fc"
+  >Plan &amp; Review</text>
+
+  <!-- Downward Arrow: handdown (via MCP) -->
+  <path
+    d="M 932 264 L 932 368 M 921 356 L 932 368 L 943 356"
+    fill="none"
+    stroke="url(#downFlowStroke)"
+    stroke-width="3"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <text
+    x="952"
+    y="314"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="16"
+    font-weight="600"
+    fill="#f0f6fc"
+  >handdown</text>
+  <text
+    x="952"
+    y="335"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="14"
+    font-weight="400"
+    fill="#8b949e"
+  >via MCP</text>
+
+  <!-- Bottom Node: Local LLM -->
+  <rect
+    x="786"
+    y="382"
+    width="292"
+    height="108"
+    rx="14"
+    fill="#1b1410"
+    stroke="#f97316"
+    stroke-opacity="0.75"
+    stroke-width="1.5"
+  />
+  <!-- Mini Chamfered GPU-Chip Robot icon (centered at x=838) -->
+  <rect x="812" y="425" width="5" height="12" rx="2" fill="#ea580c" />
+  <rect x="859" y="425" width="5" height="12" rx="2" fill="#ea580c" />
+  <polygon
+    points="824,415 852,415 858,421 858,441 852,447 824,447 818,441 818,421"
+    fill="url(#robotGrad)"
+    stroke="url(#robotGrad)"
+    stroke-width="3.5"
+    stroke-linejoin="round"
+  />
+  <rect x="822" y="422" width="32" height="18" rx="5" fill="#0d1117" />
+  <rect x="828" y="426" width="5.5" height="9" rx="2.7" fill="#fff7ed" />
+  <rect x="842.5" y="426" width="5.5" height="9" rx="2.7" fill="#fff7ed" />
+  <rect x="831" y="448" width="14" height="5" fill="#ea580c" />
+  <path
+    d="M 819 463 L 819 461 Q 819 453 828 453 L 848 453 Q 857 453 857 461 L 857 463 Z"
+    fill="url(#robotGrad)"
+  />
+
+  <text
+    x="886"
+    y="430"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="22"
+    font-weight="600"
+    fill="#f0f6fc"
+  >Local LLM</text>
+  <text
+    x="886"
+    y="458"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="16"
+    font-weight="400"
+    fill="#fdba74"
+  >Edit, Test &amp; Fix</text>
+
+  <!-- Return Loop Arrow: Report -->
+  <path
+    d="M 1084 436 L 1112 436 Q 1126 436 1126 422 L 1126 218 Q 1126 204 1112 204 L 1086 204 M 1096 195 L 1086 204 L 1096 213"
+    fill="none"
+    stroke="#6e7681"
+    stroke-width="2.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <rect x="1102" y="302" width="66" height="28" rx="6" fill="#161b22" />
+  <text
+    x="1135"
+    y="321"
+    text-anchor="middle"
+    font-family="'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+    font-size="14"
+    font-weight="500"
+    fill="#8b949e"
+  >Report</text>
+</svg>
