@@ -723,6 +723,7 @@ dependencies = [
  "grep-regex",
  "grep-searcher",
  "ignore",
+ "process-wrap",
  "reqwest",
  "rmcp",
  "rpassword",
