@@ -3,7 +3,7 @@
   <img width="100%" src="assets/brand/handdown-banner-compact.svg" alt="handdown — Think in the cloud. Hand the coding down.">
 </picture>
 
-[繁體中文](README.zh-TW.md) · [Install](#installation) · [Benchmarks](#why) · [Docs](docs/usage.md)
+[繁體中文](README.zh-TW.md) · [Install](#installation) · [Benchmarks](docs/benchmarks.md) · [Docs](docs/usage.md)
 
 **handdown** is an MCP server that lets Claude Code, Codex and Antigravity delegate coding tasks to a **local model** to save cloud quota.
 
@@ -27,10 +27,9 @@ cloud agent ──MCP(stdio)──▶ handdown ──OpenAI API──▶ local m
 
 Much of a cloud agent's cost goes into the loop of reading files, editing, hitting a compile error and editing again, and every turn of that loop re-reads the whole conversation. With the loop handed to a local model, the cloud agent only writes the task, reads the report and spot-checks the diff.
 
-**Measured saving.** In a controlled comparison, asking the cloud agent to delegate used about **30% less cloud quota** than letting it do the same tasks alone (29.0% and 33.6% in two batches; [experiment reports](docs/reports/ab-experiment/README.md), in Traditional Chinese). The setup was 8 tasks with 2 runs each, Claude Code with `claude-sonnet-5-5`, and Qwen4-35B on one RTX 5060 Ti; usage is tokens weighted by their price.
+**How much can you save?** Across seven tasks, asking Claude Code (Sonnet 5.5) to delegate to Qwen4-35B on one RTX 5060 Ti used **27.2% fewer price-weighted cloud tokens** and took **2.7× as long** as Claude Code working alone. We ran each task twice per workflow.
 
-- It depends on the task. The largest saving was 68%, on a multi-file Python feature. A task the cloud agent finishes in a few turns can cost more when delegated (up to 33% more).
-- Delegating took about twice as long.
+Delegation cut cloud usage by 67.4% for a multi-file Python API but increased it by 12.0% for a TypeScript API client. [See all seven results, earlier comparisons and the measurement method](docs/benchmarks.md).
 
 Results from 20 batches of work on real projects, up to v0.10.0 ([full reports](docs/reports/field/README.md), in Traditional Chinese):
 
