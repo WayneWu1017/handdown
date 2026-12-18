@@ -1,8 +1,16 @@
-# handdown
+<picture>
+  <source media="(min-width: 768px)" srcset="assets/brand/handdown-banner.svg">
+  <img width="100%" src="assets/brand/handdown-banner-compact.svg" alt="handdown — Think in the cloud. Hand the coding down.">
+</picture>
 
-English | [繁體中文](README.zh-TW.md)
+[繁體中文](README.zh-TW.md) · [Install](#installation) · [Benchmarks](#why) · [Docs](docs/usage.md)
 
-An MCP server that lets cloud coding agents (Claude Code, Codex, Antigravity) delegate coding work to a **local model**, to **save cloud quota**.
+**handdown** is an MCP server that lets Claude Code, Codex and Antigravity delegate coding tasks to a **local model** to save cloud quota.
+
+The cloud agent plans the change and reviews the result. The local model finds the relevant files and edits them. handdown runs your verification command and sends failures back to the local model to fix. The cloud agent gets a short report with the status, changed files and verification result.
+
+<details>
+<summary>How it works</summary>
 
 ```
 cloud agent ──MCP(stdio)──▶ handdown ──OpenAI API──▶ local model server (Strata, Basalt, ...)
@@ -11,9 +19,9 @@ cloud agent ──MCP(stdio)──▶ handdown ──OpenAI API──▶ local m
                                 └─ runs your verify command; failures go back to the local model to fix
 ```
 
-The cloud agent only has to describe the task. The local model finds its own context, edits the files, runs verification and returns a compact report: status, changed files, verify result and a short note. The cloud agent never has to read the code in and write it back out.
-
 **Screenshot check (optional).** Give a project a command that takes screenshots, and handdown compares them before and after a task, so a broken layout goes back to the local model to fix. It needs a model server that accepts images. See [Screenshot check](docs/usage.md#screenshot-check-optional).
+
+</details>
 
 ## Why
 
