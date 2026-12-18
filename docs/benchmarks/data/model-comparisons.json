@@ -1,0 +1,193 @@
+{
+  "machine": "win-5060ti",
+  "summary_source": "docs/reports/model-comparison/2026-12-08-isolating-version-engine-quant.md",
+  "section": "2.4",
+  "results": [
+    {
+      "source": "docs/reports/model-comparison/2026-12-05-model-comparison-real-tasks.md",
+      "version": "0.1.1",
+      "model": "qwen4-q4kxl",
+      "rust": {
+        "runs": 6,
+        "passed": 3,
+        "first_verify_passed": 1,
+        "mean_seconds": 110,
+        "mean_tool_calls": 23,
+        "mean_output_tokens": 10000,
+        "mean_reasoning_tokens": 5700,
+        "cache_hit_pct_range": [
+          79,
+          96
+        ]
+      },
+      "typescript": {
+        "runs": 6,
+        "passed": 6,
+        "mean_seconds": 27,
+        "mean_output_tokens": 2400
+      }
+    },
+    {
+      "source": "docs/reports/model-comparison/2026-12-05-model-comparison-real-tasks.md",
+      "version": "0.1.1",
+      "model": "flash-next-iq3s",
+      "rust": {
+        "runs": 6,
+        "passed": 6,
+        "first_verify_passed": 5,
+        "mean_seconds": 369,
+        "mean_tool_calls": 25,
+        "mean_output_tokens": 19000,
+        "mean_reasoning_tokens": 15400,
+        "cache_hit_pct_range": [
+          88,
+          95
+        ]
+      },
+      "typescript": {
+        "runs": 6,
+        "passed": 6,
+        "mean_seconds": 94,
+        "mean_output_tokens": 4100
+      }
+    },
+    {
+      "source": "docs/reports/model-comparison/2026-12-07-basalt-model-switching.md",
+      "version": "0.3.0",
+      "model": "qwen4-nvfp4",
+      "rust": {
+        "runs": 6,
+        "passed": 6,
+        "first_verify_passed": 5,
+        "mean_seconds": 64,
+        "mean_tool_calls": 18.5,
+        "mean_output_tokens": 6700,
+        "mean_reasoning_tokens": null,
+        "cache_hit_pct_range": [
+          78,
+          96
+        ]
+      },
+      "typescript": {
+        "runs": 6,
+        "passed": 6,
+        "mean_seconds": 21,
+        "mean_output_tokens": 2400
+      }
+    },
+    {
+      "source": "docs/reports/model-comparison/2026-12-07-basalt-model-switching.md",
+      "version": "0.3.0",
+      "model": "flash-next-iq2xs",
+      "rust": {
+        "runs": 6,
+        "passed": 5,
+        "first_verify_passed": 5,
+        "mean_seconds": 497,
+        "mean_tool_calls": 31.3,
+        "mean_output_tokens": 34300,
+        "mean_reasoning_tokens": null,
+        "cache_hit_pct_range": [
+          90,
+          95
+        ]
+      },
+      "typescript": {
+        "runs": 6,
+        "passed": 6,
+        "mean_seconds": 107,
+        "mean_output_tokens": 6800
+      }
+    },
+    {
+      "source": "docs/reports/model-comparison/2026-12-08-isolating-version-engine-quant.md",
+      "version": "0.3.0",
+      "model": "qwen4-q4kxl",
+      "rust": {
+        "runs": 6,
+        "passed": 6,
+        "first_verify_passed": 6,
+        "mean_seconds": 78,
+        "mean_tool_calls": 17,
+        "mean_output_tokens": 6900,
+        "mean_reasoning_tokens": null,
+        "cache_hit_pct_range": null
+      },
+      "typescript": {
+        "runs": 6,
+        "passed": 6,
+        "mean_seconds": 29,
+        "mean_output_tokens": 2200
+      }
+    },
+    {
+      "source": "docs/reports/model-comparison/2026-12-08-isolating-version-engine-quant.md",
+      "version": "0.3.0",
+      "model": "flash-next-iq3s",
+      "rust": {
+        "runs": 6,
+        "passed": 6,
+        "first_verify_passed": 6,
+        "mean_seconds": 267,
+        "mean_tool_calls": 23.2,
+        "mean_output_tokens": 14300,
+        "mean_reasoning_tokens": 11200,
+        "cache_hit_pct_range": null
+      },
+      "typescript": {
+        "runs": 6,
+        "passed": 6,
+        "mean_seconds": 80,
+        "mean_output_tokens": 3500
+      }
+    },
+    {
+      "source": "docs/reports/model-comparison/2026-12-08-isolating-version-engine-quant.md",
+      "version": "0.3.0",
+      "model": "flash-next-iq3xxs",
+      "rust": {
+        "runs": 6,
+        "passed": 5,
+        "first_verify_passed": 5,
+        "mean_seconds": 451,
+        "mean_tool_calls": 25.8,
+        "mean_output_tokens": 30300,
+        "mean_reasoning_tokens": null,
+        "cache_hit_pct_range": [
+          90,
+          94
+        ]
+      },
+      "typescript": {
+        "runs": 6,
+        "passed": 6,
+        "mean_seconds": 102,
+        "mean_output_tokens": 5600
+      }
+    },
+    {
+      "source": "docs/reports/model-comparison/2026-12-08-isolating-version-engine-quant.md",
+      "version": "0.3.0",
+      "model": "flash-next-gsq",
+      "rust": {
+        "runs": 6,
+        "passed": 4,
+        "first_verify_passed": 4,
+        "mean_seconds": 461,
+        "mean_tool_calls": 30.5,
+        "mean_output_tokens": 29600,
+        "mean_reasoning_tokens": null,
+        "cache_hit_pct_range": [
+          88,
+          95
+        ]
+      },
+      "typescript": {
+        "runs": 6,
+        "passed": 6,
+        "mean_seconds": 120,
+        "mean_output_tokens": 6800
+      }
+    }
+  ]
+}

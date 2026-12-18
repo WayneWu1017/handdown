@@ -1,0 +1,326 @@
+{
+  "source": "docs/reports/field/README.md",
+  "batches": [
+    {
+      "source": "docs/reports/field/2026-12-03-old-python-flutter-go.md",
+      "date": null,
+      "version": "Old",
+      "stack": "Python / Flutter / Go",
+      "cloud": "Gemini 4 Hydrogen (High)",
+      "machine": "win-5060ti",
+      "engines": [
+        "strata"
+      ],
+      "models": [
+        "flash-next-iq3s"
+      ],
+      "passed": 1,
+      "tasks": 3
+    },
+    {
+      "source": "docs/reports/field/2026-12-03-old-nextjs-typescript.md",
+      "date": null,
+      "version": "Old",
+      "stack": "Next.js / TypeScript",
+      "cloud": "Gemini 4 Hydrogen (High)",
+      "machine": "win-5060ti",
+      "engines": [
+        "strata"
+      ],
+      "models": [
+        "flash-next-iq3s"
+      ],
+      "passed": 3,
+      "tasks": 7
+    },
+    {
+      "source": "docs/reports/field/2026-12-02-v0.1.0-rust-tauri-svelte.md",
+      "date": "2026-12-02",
+      "version": "v0.1.0",
+      "stack": "Rust / Tauri / Svelte",
+      "cloud": null,
+      "machine": "win-5060ti",
+      "engines": [
+        "strata"
+      ],
+      "models": [
+        "flash-next-iq3s"
+      ],
+      "passed": 4,
+      "tasks": 7
+    },
+    {
+      "source": "docs/reports/field/2026-12-02-v0.1.0-go-flutter-python.md",
+      "date": "2026-12-02",
+      "version": "v0.1.0",
+      "stack": "Go / Flutter / Python",
+      "cloud": "Antigravity / Gemini 4 Hydrogen",
+      "machine": "win-5060ti",
+      "engines": [
+        "strata"
+      ],
+      "models": [
+        "flash-next-iq3s"
+      ],
+      "passed": 1,
+      "tasks": 1
+    },
+    {
+      "source": "docs/reports/field/2026-12-03-v0.1.0-rust-tauri-svelte.md",
+      "date": "2026-12-03",
+      "version": "v0.1.0",
+      "stack": "Rust / Tauri / Svelte",
+      "cloud": "Gemini 4 Hydrogen (High)",
+      "machine": "win-5060ti",
+      "engines": [
+        "strata"
+      ],
+      "models": [
+        "flash-next-iq3s"
+      ],
+      "passed": 3,
+      "tasks": 3
+    },
+    {
+      "source": "docs/reports/field/2026-12-04-v0.1.0-rust-tauri-windows-service.md",
+      "date": "2026-12-04",
+      "version": "v0.1.0",
+      "stack": "Rust / Tauri / Windows Service",
+      "cloud": "Gemini 4 Hydrogen (High)",
+      "machine": "win-5060ti",
+      "engines": [
+        "strata"
+      ],
+      "models": [
+        "flash-next-iq3s"
+      ],
+      "passed": 11,
+      "tasks": 11
+    },
+    {
+      "source": "docs/reports/field/2026-12-07-v0.2.0-vue-typescript.md",
+      "date": "2026-12-07",
+      "version": "v0.2.0",
+      "stack": "Vue 3 / TypeScript / Vite",
+      "cloud": "Codex / gpt-6.2-sol (High)",
+      "machine": "win-5090",
+      "engines": [
+        "strata"
+      ],
+      "models": [
+        "flash-next-iq3s"
+      ],
+      "passed": 3,
+      "tasks": 3
+    },
+    {
+      "source": "docs/reports/field/2026-12-09-v0.3.0-rust-tauri-vanilla.md",
+      "date": "2026-12-09",
+      "version": "v0.3.0",
+      "stack": "Rust / Tauri / vanilla JS",
+      "cloud": "Claude Code / Sonnet 5.5",
+      "machine": "win-5060ti",
+      "engines": [
+        "strata"
+      ],
+      "models": [
+        "qwen4-gsq-iq3s"
+      ],
+      "passed": 13,
+      "tasks": 14
+    },
+    {
+      "source": "docs/reports/field/2026-12-09-v0.4.0-rust-tauri-svelte.md",
+      "date": "2026-12-09",
+      "version": "v0.4.0",
+      "stack": "Rust / Tauri / Svelte",
+      "cloud": "Gemini 4 Hydrogen (High)",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt-0.7.2-effortend"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 5,
+      "tasks": 6
+    },
+    {
+      "source": "docs/reports/field/2026-12-10-v0.4.0-rust-tauri-vanilla.md",
+      "date": "2026-12-10",
+      "version": "v0.4.0",
+      "stack": "Rust / Tauri / vanilla JS",
+      "cloud": "Claude Code / Sonnet 5.5",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt-0.7.1-effortend",
+        "basalt-0.7.2-effortend"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 13,
+      "tasks": 20
+    },
+    {
+      "source": "docs/reports/field/2026-12-11-v0.5.1-rust-tauri-svelte.md",
+      "date": "2026-12-11",
+      "version": "v0.5.1",
+      "stack": "Rust / Tauri / Svelte",
+      "cloud": "Antigravity / Gemini 4 Hydrogen (High)",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 4,
+      "tasks": 5
+    },
+    {
+      "source": "docs/reports/field/2026-12-12-v0.6.0-rust-tokio-mcp.md",
+      "date": "2026-12-07–12",
+      "version": "v0.6.0",
+      "stack": "Rust / Tokio MCP",
+      "cloud": "Claude Code / Claude Sonnet 5.5",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 5,
+      "tasks": 10
+    },
+    {
+      "source": "docs/reports/field/2026-12-12-v0.7.0-rust-tauri-vanilla.md",
+      "date": "2026-12-12",
+      "version": "v0.7.0",
+      "stack": "Rust / Tauri / vanilla JS",
+      "cloud": "Claude Code / Sonnet 5.5",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt-0.7.3"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 6,
+      "tasks": 7
+    },
+    {
+      "source": "docs/reports/field/2026-12-13-v0.7.0-rust-tokio-mcp.md",
+      "date": "2026-12-13",
+      "version": "v0.7.0",
+      "stack": "Rust / Tokio MCP",
+      "cloud": "Claude Code / Claude Sonnet 5.5",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt-0.7.3"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 1,
+      "tasks": 5
+    },
+    {
+      "source": "docs/reports/field/2026-12-14-v0.8.0-vue-aspnetcore.md",
+      "date": "2026-12-14",
+      "version": "v0.8.0",
+      "stack": "Vue 3 / TypeScript / ASP.NET Core",
+      "cloud": "Codex TUI / gpt-6.3-astra",
+      "machine": "win-5090",
+      "engines": [
+        "basalt-0.7.3"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 0,
+      "tasks": 1
+    },
+    {
+      "source": "docs/reports/field/2026-12-14-v0.8.0-vue-aspnetcore-2.md",
+      "date": "2026-12-14–15",
+      "version": "v0.8.0",
+      "stack": "Vue 3 / TypeScript / ASP.NET Core",
+      "cloud": "Codex TUI / gpt-6.3-astra",
+      "machine": "win-5090",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-35b-a3b"
+      ],
+      "passed": 4,
+      "tasks": 5
+    },
+    {
+      "source": "docs/reports/field/2026-12-14-v0.8.0-vue-primevue.md",
+      "date": "2026-12-14",
+      "version": "v0.8.0",
+      "stack": "Vue 3 / TypeScript / PrimeVue",
+      "cloud": "Claude Code / Claude Sonnet 5.5",
+      "machine": "win-5090",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-35b-a3b"
+      ],
+      "passed": 1,
+      "tasks": 1
+    },
+    {
+      "source": "docs/reports/field/2026-12-14-v0.8.0-dotnet-vue.md",
+      "date": "2026-12-14",
+      "version": "v0.8.0",
+      "stack": ".NET / EF Core / Vue 3",
+      "cloud": "Claude Code / Claude Sonnet 5.5",
+      "machine": "win-5090",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-35b-a3b"
+      ],
+      "passed": 1,
+      "tasks": 6
+    },
+    {
+      "source": "docs/reports/field/2026-12-14-v0.9.0-go-python-nextjs-flutter.md",
+      "date": "2026-12-14",
+      "version": "v0.9.0",
+      "stack": "Go / Python / Next.js / Flutter",
+      "cloud": "Antigravity / Gemini 4 Hydrogen (High)",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt-0.7.3"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 7,
+      "tasks": 8
+    },
+    {
+      "source": "docs/reports/field/2026-12-15-v0.10.0-rust-tauri-svelte.md",
+      "date": "2026-12-15",
+      "version": "v0.10.0",
+      "stack": "Rust / Tauri / Svelte",
+      "cloud": "Claude Code / Sonnet 5.5",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt-0.7.3"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 7,
+      "tasks": 8
+    }
+  ]
+}

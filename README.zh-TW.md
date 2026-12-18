@@ -29,7 +29,7 @@
 
 **實際省多少？** 在七題對照實驗中，要求 Claude Code（Sonnet 5.5）把實作委派給單張 RTX 5060 Ti 上的 Qwen4-35B，合計比純雲端少用 **27.2% 的雲端加權 token**，耗時為純雲端的 **2.7 倍**。每題兩組各跑兩次，token 依 API 價格比加權。
 
-多檔案的 Python API 省了 67.4% 的雲端用量，TypeScript API 用戶端則多用了 12.0%。詳見[中文實驗報告](docs/reports/ab-experiment/README.md)與[英文實測摘要](docs/benchmarks.md)。
+多檔案的 Python API 省了 67.4% 的雲端用量，TypeScript API 用戶端則多用了 12.0%。詳見[中文實驗報告](docs/reports/ab-experiment/README.md)與[英文實測專區](docs/benchmarks.md)。
 
 20 批真實專案的實測，做到 v0.10.0 為止（[完整報告](docs/reports/field/README.md)）：
 

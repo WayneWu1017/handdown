@@ -1,0 +1,707 @@
+{
+  "experiments": [
+    {
+      "source": "docs/reports/ab-experiment/2026-12-15-delegation-vs-cloud-only.md",
+      "id": "initial",
+      "version": "0.11.0",
+      "delegated_tokens": 1158330,
+      "cloud_tokens": 1631829,
+      "savings_pct": 29.0,
+      "baseline_id": null,
+      "runs": [
+        {
+          "task": "T1",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 111696,
+          "seconds": 41
+        },
+        {
+          "task": "T1",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 49305,
+          "seconds": 71
+        },
+        {
+          "task": "T1",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 94817,
+          "seconds": 34
+        },
+        {
+          "task": "T1",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 87073,
+          "seconds": 31
+        },
+        {
+          "task": "T2",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 51396,
+          "seconds": 46
+        },
+        {
+          "task": "T2",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 48256,
+          "seconds": 36
+        },
+        {
+          "task": "T2",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 84304,
+          "seconds": 30
+        },
+        {
+          "task": "T2",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 86378,
+          "seconds": 33
+        },
+        {
+          "task": "T3",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 47241,
+          "seconds": 48
+        },
+        {
+          "task": "T3",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 54537,
+          "seconds": 52
+        },
+        {
+          "task": "T3",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 78629,
+          "seconds": 30
+        },
+        {
+          "task": "T3",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 82313,
+          "seconds": 31
+        },
+        {
+          "task": "T4",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 60893,
+          "seconds": 53
+        },
+        {
+          "task": "T4",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 95206,
+          "seconds": 53
+        },
+        {
+          "task": "T4",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 58564,
+          "seconds": 26
+        },
+        {
+          "task": "T4",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 58693,
+          "seconds": 26
+        },
+        {
+          "task": "T5",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 50136,
+          "seconds": 76
+        },
+        {
+          "task": "T5",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 51412,
+          "seconds": 125
+        },
+        {
+          "task": "T5",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 94939,
+          "seconds": 40
+        },
+        {
+          "task": "T5",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 109782,
+          "seconds": 51
+        },
+        {
+          "task": "T6",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 55286,
+          "seconds": 51
+        },
+        {
+          "task": "T6",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 74427,
+          "seconds": 56
+        },
+        {
+          "task": "T6",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 93715,
+          "seconds": 41
+        },
+        {
+          "task": "T6",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 83662,
+          "seconds": 39
+        },
+        {
+          "task": "T7",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 182802,
+          "seconds": 540
+        },
+        {
+          "task": "T7",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 104306,
+          "seconds": 1652
+        },
+        {
+          "task": "T7",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 142106,
+          "seconds": 84
+        },
+        {
+          "task": "T7",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 139325,
+          "seconds": 83
+        }
+      ],
+      "notes": "The appendix omits four T8 rows. Both totals use the published group figures."
+    },
+    {
+      "source": "docs/reports/ab-experiment/2026-12-15-rerun-v0.11.1.md",
+      "id": "rerun",
+      "version": "0.11.1",
+      "delegated_tokens": 1082770,
+      "cloud_tokens": 1631829,
+      "savings_pct": 33.6,
+      "baseline_id": "initial",
+      "runs": [
+        {
+          "task": "T7",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 149257,
+          "seconds": 416
+        },
+        {
+          "task": "T7",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 46399,
+          "seconds": 246
+        },
+        {
+          "task": "T2",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 64561,
+          "seconds": 46
+        },
+        {
+          "task": "T2",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 56814,
+          "seconds": 52
+        },
+        {
+          "task": "T3",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 66716,
+          "seconds": 73
+        },
+        {
+          "task": "T3",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 65910,
+          "seconds": 82
+        },
+        {
+          "task": "T1",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 57446,
+          "seconds": 101
+        },
+        {
+          "task": "T1",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 66661,
+          "seconds": 84
+        },
+        {
+          "task": "T8",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 53980,
+          "seconds": 140
+        },
+        {
+          "task": "T8",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 54570,
+          "seconds": 122
+        },
+        {
+          "task": "T4",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 51686,
+          "seconds": 54
+        },
+        {
+          "task": "T4",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 72126,
+          "seconds": 43
+        },
+        {
+          "task": "T6",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 56021,
+          "seconds": 67
+        },
+        {
+          "task": "T6",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 52247,
+          "seconds": 52
+        },
+        {
+          "task": "T5",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 123565,
+          "seconds": 139
+        },
+        {
+          "task": "T5",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 44811,
+          "seconds": 59
+        }
+      ]
+    },
+    {
+      "source": "docs/reports/ab-experiment/2026-12-18-rerun-adjacent-ab.md",
+      "id": "paired",
+      "version": "0.12.1+e549065",
+      "delegated_tokens": 1013058,
+      "cloud_tokens": 1391532,
+      "savings_pct": 27.2,
+      "baseline_id": null,
+      "runs": [
+        {
+          "task": "T7",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 123498,
+          "seconds": 194
+        },
+        {
+          "task": "T7",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 95372,
+          "seconds": 250
+        },
+        {
+          "task": "T7",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 100105,
+          "seconds": 71
+        },
+        {
+          "task": "T7",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 103553,
+          "seconds": 66
+        },
+        {
+          "task": "T3",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 54346,
+          "seconds": 58
+        },
+        {
+          "task": "T3",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 67958,
+          "seconds": 46
+        },
+        {
+          "task": "T3",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 84286,
+          "seconds": 36
+        },
+        {
+          "task": "T3",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 82342,
+          "seconds": 31
+        },
+        {
+          "task": "T1",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 56709,
+          "seconds": 139
+        },
+        {
+          "task": "T1",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 102526,
+          "seconds": 276
+        },
+        {
+          "task": "T1",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 87931,
+          "seconds": 31
+        },
+        {
+          "task": "T1",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 89702,
+          "seconds": 31
+        },
+        {
+          "task": "T8",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 51572,
+          "seconds": 164
+        },
+        {
+          "task": "T8",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 55507,
+          "seconds": 116
+        },
+        {
+          "task": "T8",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 152797,
+          "seconds": 57
+        },
+        {
+          "task": "T8",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 175431,
+          "seconds": 67
+        },
+        {
+          "task": "T4",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 62509,
+          "seconds": 55
+        },
+        {
+          "task": "T4",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 74458,
+          "seconds": 54
+        },
+        {
+          "task": "T4",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 61566,
+          "seconds": 27
+        },
+        {
+          "task": "T4",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 60766,
+          "seconds": 28
+        },
+        {
+          "task": "T6",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 62106,
+          "seconds": 55
+        },
+        {
+          "task": "T6",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 69790,
+          "seconds": 120
+        },
+        {
+          "task": "T6",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 81562,
+          "seconds": 37
+        },
+        {
+          "task": "T6",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 90738,
+          "seconds": 44
+        },
+        {
+          "task": "T5",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 72582,
+          "seconds": 56
+        },
+        {
+          "task": "T5",
+          "arm": "A",
+          "attempt": 2,
+          "weighted_tokens": 64125,
+          "seconds": 75
+        },
+        {
+          "task": "T5",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 120674,
+          "seconds": 50
+        },
+        {
+          "task": "T5",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 100079,
+          "seconds": 41
+        }
+      ]
+    },
+    {
+      "source": "docs/reports/ab-experiment/2026-12-18-pilot-private-projects.md",
+      "id": "pilot",
+      "version": "0.12.1+e549065",
+      "delegated_tokens": 873329,
+      "cloud_tokens": 1748870,
+      "savings_pct": 50.1,
+      "baseline_id": null,
+      "runs": [
+        {
+          "task": "W1",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 58127,
+          "seconds": 295
+        },
+        {
+          "task": "W1",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 394490,
+          "seconds": 210
+        },
+        {
+          "task": "W2",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 50432,
+          "seconds": 158
+        },
+        {
+          "task": "W2",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 164478,
+          "seconds": 86
+        },
+        {
+          "task": "W3",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 74686,
+          "seconds": 324
+        },
+        {
+          "task": "W3",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 237367,
+          "seconds": 104
+        },
+        {
+          "task": "W4",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 72248,
+          "seconds": 219
+        },
+        {
+          "task": "W4",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 164623,
+          "seconds": 79
+        },
+        {
+          "task": "W5",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 59383,
+          "seconds": 76
+        },
+        {
+          "task": "W5",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 96229,
+          "seconds": 52
+        },
+        {
+          "task": "W6",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 93077,
+          "seconds": 154
+        },
+        {
+          "task": "W6",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 150063,
+          "seconds": 65
+        },
+        {
+          "task": "W7",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 60025,
+          "seconds": 113
+        },
+        {
+          "task": "W7",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 88551,
+          "seconds": 36
+        },
+        {
+          "task": "W8",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 86599,
+          "seconds": 112
+        },
+        {
+          "task": "W8",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 115233,
+          "seconds": 45
+        },
+        {
+          "task": "W9",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 94198,
+          "seconds": 160
+        },
+        {
+          "task": "W9",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 121918,
+          "seconds": 51
+        },
+        {
+          "task": "W10",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 85673,
+          "seconds": 61
+        },
+        {
+          "task": "W10",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 107986,
+          "seconds": 45
+        },
+        {
+          "task": "W11",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 138881,
+          "seconds": 215
+        },
+        {
+          "task": "W11",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 107932,
+          "seconds": 54
+        }
+      ]
+    }
+  ]
+}
