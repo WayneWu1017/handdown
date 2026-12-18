@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.13.0 - 2026-12-18
+
 ### Changed
 
 - The report now includes the whole diff when it is 600 lines or fewer (it was 40), so the
