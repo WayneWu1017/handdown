@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.13.1 - 2026-12-20
+
 ### Changed
 
 - The report attaches the `diff:` section only when the whole diff is also small in bytes
