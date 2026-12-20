@@ -82,6 +82,9 @@ pub struct Resume {
 pub struct HarnessOutcome {
     pub status: TaskStatus,
     pub report: String,
+    /// The run's statistics; only used by the harness's own tests.
+    #[cfg(test)]
+    pub stats: crate::report::RunStats,
 }
 
 mod guard;

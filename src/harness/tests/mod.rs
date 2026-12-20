@@ -16,6 +16,7 @@ mod files;
 mod guard;
 mod history;
 mod limits;
+mod phases;
 mod run_check;
 mod run_command;
 mod screens;
