@@ -5,6 +5,19 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- The report attaches the `diff:` section only when the whole diff is also small in bytes
+  (600 lines and 48000 bytes), so a minified one-line file cannot bloat it. It says so with a
+  `diff omitted:` line when it left the diff out, and names the files missing from the attached
+  diff on a `not in the diff:` line, each marked binary or too large.
+
+### Fixed
+
+- A verify or check command that prints a huge amount of output no longer makes handdown hold
+  all of it in memory: only the start and the end of the output are kept, and the middle is
+  replaced with a note saying how many bytes were left out.
+
 ## v0.13.0 - 2026-12-18
 
 ### Changed

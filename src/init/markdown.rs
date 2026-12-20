@@ -26,7 +26,7 @@ pub fn guidance() -> String {
         "  - Antigravity: `run_command` with `WaitMsBeforeAsync: 500`, run from the project directory, then end your turn; you are woken when it exits.",
         "  - Codex: `exec_command`, then `write_stdin` with empty `chars` and `yield_time_ms: 300000`; repeat until it exits.",
         "  - Anything else: call `await_task` with the task id.",
-        "- A `diff:` section in the report is the whole change (the report has one when the diff is 600 lines or fewer): read it instead of running `git diff`. Without one (over 600 lines, or only binary files) spot-check the listed files with `git diff` instead of re-reading everything. A passing verify says nothing about what it does not cover, so when the local model also wrote the tests, read them.",
+        "- A `diff:` section in the report is the whole change of every file except the ones named on the `not in the diff:` line (binary or too large: check those with `git diff --stat` or open them); it is attached when the whole diff is 600 lines and 48000 bytes or less: read it instead of running `git diff`. A `diff omitted:` line, or no section at all, means spot-check the listed files with `git diff` instead of re-reading everything. A passing verify says nothing about what it does not cover, so when the local model also wrote the tests, read them.",
         "- On `gave_up` or `verify_failed`, read the report. If the diff heads the right way, call `continue_task` with the task id (add an `instruction` if it needs steering) instead of starting over: it keeps the files already changed and what the local model already read. It also works for a small follow-up after `success`.",
         "- On `needs_input` the local model has paused with a `question`. Answer with `continue_task`, putting the answer in `instruction`. Answer it yourself when the answer follows from what the user asked, the code or decisions already made; otherwise ask the user first.",
         "- If the change is wrong, call `revert_task`, then fix it yourself or delegate again with a sharper task.",
@@ -235,6 +235,9 @@ mod tests {
             "revert_task",
             "git diff",
             "`diff:`",
+            "not in the diff:",
+            "diff omitted:",
+            "600 lines and 48000 bytes or less",
         ] {
             assert!(g.contains(word), "{word}");
         }
