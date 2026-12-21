@@ -1,0 +1,115 @@
+name: Website
+
+on:
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'docs/reports/**'
+      - 'docs/benchmarks/**'
+      - 'scripts/**'
+      - '.github/workflows/website.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'docs/reports/**'
+      - 'docs/benchmarks/**'
+      - 'scripts/**'
+      - '.github/workflows/website.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Check benchmark data and translations
+        run: |
+          python3 scripts/export_benchmarks.py --check
+          python3 -m unittest discover -s scripts
+      - name: Install website dependencies
+        working-directory: website
+        run: npm ci
+      - name: Test CloudFront routing
+        run: node --test website/infra/test-hosting.mjs
+      - name: Install Chromium
+        working-directory: website
+        run: npx playwright install --with-deps chromium
+      - name: Check, build and exercise the website
+        working-directory: website
+        env:
+          E2E_BUNDLED: '1'
+        run: npm run verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website
+          path: website/dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: website-production
+      url: https://handdown.dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      WEBSITE_BUCKET: ${{ vars.WEBSITE_BUCKET }}
+      WEBSITE_DISTRIBUTION_ID: ${{ vars.WEBSITE_DISTRIBUTION_ID }}
+      WEBSITE_CDN_HOST: ${{ vars.WEBSITE_CDN_HOST }}
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: website
+          path: dist
+      - name: Configure short-lived AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.WEBSITE_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Publish static files and HTML
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${WEBSITE_BUCKET:?Missing website bucket}"
+          : "${WEBSITE_DISTRIBUTION_ID:?Missing distribution ID}"
+          : "${WEBSITE_CDN_HOST:?Missing CDN host}"
+          test -f dist/index.html
+          test -f dist/404.html
+          aws s3 sync dist/_astro/ "s3://$WEBSITE_BUCKET/_astro/" --cache-control 'public,max-age=31536000,immutable' --only-show-errors
+          aws s3 sync dist/ "s3://$WEBSITE_BUCKET/" --exclude '_astro/*' --exclude '*.html' --cache-control 'public,max-age=300' --delete --only-show-errors
+          aws s3 sync dist/ "s3://$WEBSITE_BUCKET/" --exclude '*' --include '*.html' --cache-control 'public,max-age=0,must-revalidate' --delete --only-show-errors
+          invalidation=$(aws cloudfront create-invalidation --distribution-id "$WEBSITE_DISTRIBUTION_ID" --paths '/*' --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "$WEBSITE_DISTRIBUTION_ID" --id "$invalidation"
+      - name: Check the deployed website
+        shell: bash
+        run: |
+          set -euo pipefail
+          for page in / /start/ /benchmarks/ /benchmarks/paired/ /zh-tw/ /zh-tw/start/ /zh-tw/benchmarks/ /zh-tw/benchmarks/paired/ /sitemap.xml /robots.txt; do
+            curl -fsS --retry 3 --max-time 20 "https://$WEBSITE_CDN_HOST$page" -o /dev/null
+          done
+          curl -fsS "https://$WEBSITE_CDN_HOST/benchmarks/" -o english.html
+          curl -fsS "https://$WEBSITE_CDN_HOST/zh-tw/benchmarks/" -o chinese.html
+          grep -Fq 'docs/reports/en/field/README.md' english.html
+          grep -Fq 'docs/reports/field/README.md' chinese.html
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://$WEBSITE_CDN_HOST/nonexistent-page.html")
+          test "$status" = 404
