@@ -1,0 +1,68 @@
+export type Lang = 'en' | 'zh-tw';
+
+export const SITE = 'https://handdown.dev';
+export const REPO = 'https://github.com/WayneWu1017/handdown';
+
+export const LOCALE_TAG: Record<Lang, string> = {
+  en: 'en',
+  'zh-tw': 'zh-TW',
+};
+
+/** Route ids that are shared between locales (both exist under src/pages). */
+export type Route = 'home' | 'start';
+
+/** Localized research links. */
+const SHARED_ROUTES: Record<string, Record<Lang, string>> = {
+  benchmarks: { en: '/benchmarks/', 'zh-tw': '/zh-tw/benchmarks/' },
+  benchmarksPaired: { en: '/benchmarks/paired/', 'zh-tw': '/zh-tw/benchmarks/paired/' },
+  benchmarksField: { en: '/benchmarks/#field', 'zh-tw': '/zh-tw/benchmarks/#field' },
+  benchmarksCloud: { en: '/benchmarks/#cloud', 'zh-tw': '/zh-tw/benchmarks/#cloud' },
+};
+
+export function route(lang: Lang, route: Route): string {
+  const base = lang === 'en' ? '/' : '/zh-tw/';
+  return route === 'home' ? base : `${base}${route}/`;
+}
+
+export function sharedRoute(key: keyof typeof SHARED_ROUTES, lang: Lang): string {
+  return SHARED_ROUTES[key][lang];
+}
+
+// Benchmark JSON always points at the original, Traditional Chinese report.
+export function reportUrl(lang: Lang, source: string): string {
+  const path = lang === 'en' ? source.replace(/^docs\/reports\//, 'docs/reports/en/') : source;
+  return `${REPO}/blob/main/${path}`;
+}
+
+export function docsUrl(lang: Lang): string {
+  return lang === 'en' ? `${REPO}/blob/main/docs/usage.md` : `${REPO}/blob/main/docs/usage.zh-TW.md`;
+}
+
+/** Indexable pages, excluding query states and anchors. */
+export const ALL_ROUTES: { path: string; lang: Lang }[] = [
+  { path: '/', lang: 'en' },
+  { path: '/start/', lang: 'en' },
+  { path: '/benchmarks/', lang: 'en' },
+  { path: '/benchmarks/paired/', lang: 'en' },
+  { path: '/zh-tw/', lang: 'zh-tw' },
+  { path: '/zh-tw/start/', lang: 'zh-tw' },
+  { path: '/zh-tw/benchmarks/', lang: 'zh-tw' },
+  { path: '/zh-tw/benchmarks/paired/', lang: 'zh-tw' },
+];
+
+/**
+ * Language switch: keep the equivalent route, query and hash of the current URL.
+ */
+export function switchLang(current: URL): URL {
+  const next = new URL(current.toString());
+  const zh = current.pathname.startsWith('/zh-tw/');
+  let path: string;
+  if (zh) {
+    path = current.pathname.replace(/^\/zh-tw/, '');
+    if (path === '') path = '/';
+  } else {
+    path = current.pathname === '/' ? '/zh-tw/' : `/zh-tw${current.pathname}`;
+  }
+  next.pathname = path.endsWith('/') || path === '/' ? path : path + '/';
+  return next;
+}

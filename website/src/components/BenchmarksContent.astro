@@ -1,0 +1,541 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { sharedRoute, REPO, reportUrl, type Lang } from '../data/i18n';
+import { fieldBenchmarks, cloudExperiments, type ExperimentId } from '../data/stats';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const zh = lang === 'zh-tw';
+
+const field = fieldBenchmarks();
+const experiments = cloudExperiments();
+
+function experimentDate(source: string) {
+  const m = source.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return { en: '—', zh: '未分列' };
+  const month = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][
+    Number(m[2]) - 1
+  ];
+  return { en: `${month} ${Number(m[3])}`, zh: `${Number(m[2])} 月 ${Number(m[3])} 日` };
+}
+
+/** "−29.0%" with a typographic minus; "未分列" when the value is unknown. */
+function pct(value: number | null): string {
+  if (value === null) return zh ? '未分列' : 'Not reported';
+  const sign = value > 0 ? '+' : value < 0 ? '−' : '';
+  return `${sign}${Math.abs(value).toFixed(1)}%`;
+}
+
+/** "93 / 131"; unknown values render as the localized "Not reported". */
+function ratio(value: number | null, total: number): string {
+  if (value === null) return zh ? '未分列' : 'Not reported';
+  return `${value} / ${total}`;
+}
+
+const known = field.contributed != null && field.passed != null;
+const COPY = {
+  title: zh ? 'handdown 實測資料庫 — 現場交付成果與雲端用量對照' : 'handdown benchmarks — Field delivery results and cloud usage comparisons',
+  description: zh
+    ? `查看 handdown 的 ${field.batches} 批現場交付紀錄與 ${experiments.length} 份對照實驗，了解地端模型如何協助開發，以及委派如何影響雲端用量與耗時。`
+    : 'See what made it into real projects and how delegation affected cloud usage and time.',
+  crumb: zh ? 'HANDDOWN   /   實測資料庫' : 'HANDDOWN   /   BENCHMARKS',
+  h1: zh ? '實測總覽' : 'Benchmarks',
+  lead: zh ? '查看地端成果如何進入交付，以及委派對雲端用量和耗時的影響。' : 'See what made it into real projects and how delegation affected cloud usage and time.',
+  pillField: zh ? '現場交付' : 'Field results',
+  pillCloud: zh ? '雲端用量與耗時' : 'Cloud usage and time',
+  fieldEyebrow: field.batches + (zh ? ' 批現場實測' : ' FIELD REPORTS'),
+  fieldTitle: zh ? '哪些成果進入交付？' : 'What made it into delivery?',
+  barPassed: zh ? '原生通過' : 'Native passes',
+  barDelivered: zh ? '保留地端成果的交付' : 'Delivered with local code',
+  bigValue: known ? `${field.contributed} / ${field.tasks - field.passed!}` : (zh ? '未分列' : 'Not reported'),
+  bigText: zh
+    ? known
+      ? `未原生通過的 ${field.tasks - field.passed!} 項任務中，仍有 ${field.contributed} 項保留了地端寫的程式碼。`
+      : '未原生通過、仍有地端程式碼進入交付的任務。'
+    : 'Tasks without a native pass that still contributed code to a verified delivery.',
+  fieldLink: zh ? `查看 ${field.batches} 批現場實測` : `Read all ${field.batches} field reports`,
+  cloudEyebrow: experiments.length + (zh ? ' 份雲端對照實驗' : ' CLOUD COMPARISONS'),
+  cloudTitle: zh ? '委派後雲端用量怎麼變？' : 'How did cloud usage change?',
+  cloudLede: zh ? '每列呈現委派相較於純雲端的加權總用量變化。部分實驗沿用題目或對照組，結果分開列示。' : 'Each row compares total price-weighted cloud tokens with and without delegation. Some trials share tasks or a control group.',
+  cloudLink: zh ? '閱讀全部對照報告' : 'Read the comparison reports',
+  stripFailure: zh ? '失敗案例分析' : 'Failure analysis',
+  stripMethod: zh ? '測量方法與原始資料' : 'Methodology & data',
+};
+const bigNote = !known
+  ? (zh ? '部分批次未分列交付結果，無法彙總。' : 'Some reports did not record delivery outcomes, so the total is unknown.')
+  : zh
+    ? `${field.assisted} 項有協作成功紀錄，另 ${field.retrospective} 項來自事後補判。現場實測沒有純雲端對照組，無法估算節省率。`
+    : `${field.assisted} were assisted and ${field.retrospective} were classified retrospectively. These reports have no cloud-only control, so they cannot measure cloud savings.`;
+
+// Experiment row copy. Savings come from savings_pct in ab-experiments.json.
+const ROW_COPY: Record<ExperimentId, { name: [string, string]; summary: [string, string] }> = {
+  initial: {
+    name: ['Initial comparison', '首次對照'],
+    summary: ['8 tasks, twice per workflow. One run stopped early.', '8 題，每組各跑兩次，包含一次人為中止。'],
+  },
+  rerun: {
+    name: ['Delegation rerun', '只重跑委派組'],
+    summary: ['Same 8 tasks. The original cloud-only runs served as controls.', '同樣 8 題，沿用首次的純雲端對照組。'],
+  },
+  paired: {
+    name: ['Paired rerun', '兩組相鄰重跑'],
+    summary: ['Both workflows ran again in closely timed pairs.', '兩種做法都重跑，配對安排在相近時段。'],
+  },
+  pilot: {
+    name: ['Two-project pilot', '另兩個專案試跑'],
+    summary: ['11 hand-picked tasks. One run per workflow.', '人工挑選 11 題，每種做法只跑一次。'],
+  },
+};
+
+const DOC = {
+  field: reportUrl(lang, 'docs/reports/field/README.md'),
+  cloud: reportUrl(lang, 'docs/reports/ab-experiment/README.md'),
+  failure: `${REPO}/blob/main/docs/benchmarks/failure-analysis.md`,
+  methodology: `${REPO}/blob/main/docs/benchmarks/methodology.md`,
+};
+
+const passedPct =
+  field.passed !== null && field.tasks > 0 ? (field.passed / field.tasks) * 100 : 0;
+const deliveredPct =
+  field.delivered !== null && field.tasks > 0 ? (field.delivered / field.tasks) * 100 : 0;
+
+---
+
+<Layout zh={zh} title={COPY.title} description={COPY.description}>
+  <!-- Intro -->
+  <section class="bm-intro">
+    <div class="wrap">
+      <p class="eyebrow">{COPY.crumb}</p>
+      <h1 class="bm-intro__h1">{COPY.h1}</h1>
+      <p class="bm-intro__lead">{COPY.lead}</p>
+      <p class="bm-intro__links">
+        <a class="pill" href="#field">
+          {COPY.pillField}
+          <img src="/down.svg" alt="" width="16" height="16" />
+        </a>
+        <a class="pill" href="#cloud">
+          {COPY.pillCloud}
+          <img src="/down.svg" alt="" width="16" height="16" />
+        </a>
+      </p>
+    </div>
+  </section>
+
+  <!-- 01 Field results -->
+  <section class="bm-field" id="field">
+    <div class="wrap">
+      <p class="eyebrow">01&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;{COPY.fieldEyebrow}</p>
+      <h2 class="bm-title">{COPY.fieldTitle}</h2>
+      <div class="bm-field__grid">
+        <div class="bm-bars">
+          <div class="bm-bar">
+            <div class="bm-bar__head">
+              <span>{COPY.barPassed}</span>
+              <span class="bm-bar__value mono">{ratio(field.passed, field.tasks)}</span>
+            </div>
+            <div
+              class="bm-bar__track"
+              role="img"
+              aria-label={ratio(field.passed, field.tasks)}
+            >
+              <div class="bm-bar__fill bm-bar__fill--blue" style={`width: ${passedPct}%`}></div>
+            </div>
+          </div>
+          <div class="bm-bar">
+            <div class="bm-bar__head">
+              <span>{COPY.barDelivered}</span>
+              <span class="bm-bar__value mono">{ratio(field.delivered, field.tasks)}</span>
+            </div>
+            <div
+              class="bm-bar__track"
+              role="img"
+              aria-label={ratio(field.delivered, field.tasks)}
+            >
+              <div class="bm-bar__fill bm-bar__fill--orange" style={`width: ${deliveredPct}%`}></div>
+            </div>
+          </div>
+        </div>
+        <div class="bm-big">
+          <p class="bm-big__value">{COPY.bigValue}</p>
+          <p class="bm-big__text">{COPY.bigText}</p>
+          <p class="bm-big__note" data-bm-note>{bigNote}</p>
+        </div>
+      </div>
+      <a class="text-link bm-source" href={DOC.field} target="_blank" rel="noopener">
+        {COPY.fieldLink}
+        <img src="/guide.svg" alt="" width="18" height="18" />
+      </a>
+    </div>
+  </section>
+
+  <!-- 02 Cloud comparisons -->
+  <section class="bm-cloud" id="cloud">
+    <div class="wrap">
+      <p class="eyebrow">02&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;{COPY.cloudEyebrow}</p>
+      <h2 class="bm-title">{COPY.cloudTitle}</h2>
+      <p class="bm-cloud__lede">{COPY.cloudLede}</p>
+      <ul class="bm-rows">
+        {experiments.map((exp) => {
+          const id = exp.id as ExperimentId;
+          const link = id === 'paired'
+            ? { href: sharedRoute('benchmarksPaired', lang), external: false }
+            : { href: reportUrl(lang, exp.source), external: true };
+          const date = experimentDate(exp.source);
+          const name = ROW_COPY[id].name[zh ? 1 : 0];
+          const summary = ROW_COPY[id].summary[zh ? 1 : 0];
+          return (
+            <li class="bm-row">
+              <a
+                class="bm-row__link"
+                href={link.href}
+                {...(link.external ? { target: '_blank', rel: 'noopener' } : {})}
+              >
+                <time class="bm-row__date mono">{zh ? date.zh : date.en}</time>
+                <span class="bm-row__name">{name}</span>
+                <span class="bm-row__summary">{summary}</span>
+                <span class="bm-row__pct mono">{pct(exp.savingsPct == null ? null : -exp.savingsPct)}</span>
+                <img
+                  class="bm-row__icon"
+                  src={link.external ? '/row-link.svg' : '/row-next.svg'}
+                  alt=""
+                  width="18"
+                  height="18"
+                />
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+      <a class="text-link bm-source" href={DOC.cloud} target="_blank" rel="noopener">
+        {COPY.cloudLink}
+        <img src="/guide.svg" alt="" width="18" height="18" />
+      </a>
+    </div>
+  </section>
+
+  <!-- Sources strip -->
+  <div class="bm-strip">
+    <div class="wrap bm-strip__inner">
+      <a class="bm-strip__link" href={DOC.failure} target="_blank" rel="noopener">
+        {COPY.stripFailure}
+        <img src="/info-link.svg" alt="" width="18" height="18" />
+      </a>
+      <a class="bm-strip__link" href={DOC.methodology} target="_blank" rel="noopener">
+        {COPY.stripMethod}
+        <img src="/info-link.svg" alt="" width="18" height="18" />
+      </a>
+
+    </div>
+  </div>
+</Layout>
+
+<style>
+  .bm-intro {
+    padding: 56px 0 64px;
+  }
+
+  .bm-intro__h1 {
+    font-size: clamp(34px, 4.6vw, 54px);
+    letter-spacing: -2px;
+    line-height: 1.1;
+    margin: 22px 0 20px;
+  }
+
+  .bm-intro__lead {
+    font-size: 18px;
+    line-height: 1.6;
+    color: var(--muted);
+    max-width: 46em;
+    margin: 0 0 34px;
+  }
+
+  .bm-intro__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 0;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: #171e28;
+    border: 1px solid #384351;
+    border-radius: 10px;
+    width: min(100%, 294px);
+    justify-content: space-between;
+    padding: 12px 20px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .pill:hover {
+    border-color: #4a5666;
+  }
+
+  h2.bm-title {
+    font-size: clamp(28px, 3.4vw, 44px);
+    letter-spacing: -0.03em;
+    line-height: 1.25;
+    margin-bottom: 40px;
+  }
+
+  .bm-field {
+    background: var(--panel);
+    border-block: 1px solid var(--border);
+    padding: 64px 0 72px;
+  }
+
+  .bm-field__grid {
+    display: grid;
+    gap: 48px;
+  }
+
+  .bm-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+    align-content: start;
+  }
+
+  .bm-bar__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 10px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .bm-bar__value {
+    color: var(--muted);
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .bm-source { margin-top: 42px; }
+  .bm-bar:first-child .bm-bar__value { color: var(--blue); }
+  .bm-bar:last-child .bm-bar__value { color: var(--orange); }
+
+  .bm-bar__track {
+    height: 10px;
+    border-radius: 5px;
+    background: #1d2634;
+    overflow: hidden;
+  }
+
+  .bm-bar__fill {
+    height: 100%;
+    border-radius: 5px;
+  }
+
+  .bm-bar__fill--blue {
+    background: var(--blue);
+  }
+
+  .bm-bar__fill--orange {
+    background: var(--orange);
+  }
+
+  .bm-big__value {
+    font-size: clamp(40px, 4.4vw, 54px);
+    font: 700 clamp(40px, 4.4vw, 54px)/1.15 var(--font-heading);
+    letter-spacing: -1px;
+    margin: 0 0 14px;
+  }
+
+  .bm-big__text {
+    font-size: 18px;
+    line-height: 1.6;
+    font-weight: 500;
+    margin: 0 0 14px;
+  }
+
+  .bm-big__note {
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--muted);
+    margin: 0;
+    max-width: 38em;
+  }
+
+  .bm-cloud {
+    padding: 64px 0 56px;
+  }
+
+  .bm-cloud__lede {
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--muted);
+    max-width: 68em;
+    margin: -18px 0 34px;
+  }
+
+  .bm-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .bm-row {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .bm-row:first-child {
+    border-top: 1px solid var(--border);
+  }
+
+  .bm-row__link {
+    display: grid;
+    grid-template-columns: 90px minmax(0, 1fr) minmax(0, 2.4fr) auto 18px;
+    align-items: center;
+    gap: 20px;
+    min-height: 65px;
+    padding-block: 10px;
+  }
+
+  .bm-row__link:hover .bm-row__name {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .bm-row__date {
+    color: var(--muted);
+    font-size: 13px;
+    letter-spacing: 0.045em;
+  }
+
+  .bm-row__name {
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+
+  .bm-row__summary {
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .bm-row__pct {
+    color: var(--orange);
+    font-size: 19px;
+    white-space: nowrap;
+  }
+
+  .bm-row__icon {
+    justify-self: end;
+  }
+
+  .bm-strip {
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+  }
+
+  .bm-strip__inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px 40px;
+    padding-block: 26px;
+  }
+
+  .bm-strip__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .bm-strip__link:hover {
+    color: var(--text);
+  }
+
+
+
+  @media (min-width: 901px) {
+    .bm-intro {
+      padding: 64px 0 76px;
+    }
+
+    .bm-field {
+      padding: 72px 0 88px;
+    }
+
+    .bm-field__grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 72px;
+    }
+
+    .bm-cloud {
+      padding: 76px 0 64px;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .bm-intro {
+      padding: 36px 0 44px;
+    }
+
+    .bm-intro__h1 {
+      margin: 16px 0 14px;
+    }
+
+    .bm-intro__lead {
+      font-size: 16px;
+      margin-bottom: 26px;
+    }
+
+    h2.bm-title {
+      margin-bottom: 28px;
+    }
+
+    .bm-field {
+      padding: 44px 0 52px;
+    }
+
+    .bm-field__grid {
+      gap: 36px;
+    }
+
+    .bm-cloud {
+      padding: 44px 0 40px;
+    }
+
+    .bm-cloud__lede {
+      margin: -12px 0 24px;
+    }
+
+    .bm-row__link {
+      grid-template-columns: auto 1fr 18px;
+      grid-template-areas:
+        'date date icon'
+        'name name pct'
+        'summary summary summary';
+      gap: 4px 14px;
+      padding-block: 16px;
+    }
+
+    .bm-row__date { grid-area: date; }
+    .bm-row__name { grid-area: name; }
+    .bm-row__summary { grid-area: summary; }
+    .bm-row__pct { grid-area: pct; justify-self: end; }
+    .bm-row__icon { grid-area: icon; }
+
+    .bm-strip__inner {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+  }
+</style>

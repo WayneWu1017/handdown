@@ -1,0 +1,395 @@
+---
+import '@fontsource-variable/inter';
+import '@fontsource-variable/manrope';
+import '@fontsource/ibm-plex-mono/latin-500.css';
+import '../styles/global.css';
+import { SITE, REPO, LOCALE_TAG, docsUrl, switchLang, type Lang } from '../data/i18n';
+
+interface Props {
+  zh: boolean;
+  title: string;
+  description: string;
+}
+
+const { zh, title, description } = Astro.props;
+const lang: Lang = zh ? 'zh-tw' : 'en';
+const canonical = new URL(Astro.url.pathname, SITE).toString();
+
+const nav = zh
+  ? {
+      how: '/zh-tw/#how',
+      benchmarks: '/zh-tw/benchmarks/',
+      start: '/zh-tw/start/',
+      docs: docsUrl('zh-tw'),
+      howLabel: '運作方式',
+      benchmarksLabel: '實測結果',
+      startLabel: '快速安裝',
+      docsLabel: '使用文件',
+      otherLangLabel: 'EN',
+      githubLabel: 'GitHub',
+    }
+  : {
+      how: '/#how',
+      benchmarks: '/benchmarks/',
+      start: '/start/',
+      docs: docsUrl('en'),
+      howLabel: 'How it works',
+      benchmarksLabel: 'Benchmarks',
+      startLabel: 'Quick start',
+      docsLabel: 'Docs',
+      otherLangLabel: '繁中',
+      githubLabel: 'GitHub',
+    };
+
+// Language switch target: equivalent route, preserving query and hash.
+const is404 = Astro.url.pathname.startsWith('/404');
+const otherLangUrl = is404 ? '/zh-tw/' : switchLang(Astro.url).pathname;
+const en = SITE + (zh ? otherLangUrl : Astro.url.pathname);
+const tw = SITE + (zh ? Astro.url.pathname : otherLangUrl);
+const footer = zh
+  ? { docs: '使用文件', license: 'MIT  /  Apache-2.0' }
+  : { docs: 'Documentation', license: 'MIT  /  Apache-2.0' };
+---
+
+<!doctype html>
+<html lang={LOCALE_TAG[lang]}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {is404 ? <meta name="robots" content="noindex" /> : (
+      <>
+        <link rel="canonical" href={canonical} />
+        <link rel="alternate" hreflang="en" href={en} />
+        <link rel="alternate" hreflang="zh-TW" href={tw} />
+        <link rel="alternate" hreflang="x-default" href={en} />
+      </>
+    )}
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="handdown" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={zh ? 'zh_TW' : 'en_US'} />
+    <meta property="og:image" content={`${SITE}/social-preview.png`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={`${SITE}/social-preview.png`} />
+    {
+      (Astro.url.pathname === '/' || Astro.url.pathname === '/zh-tw/') && (
+        <script
+          is:inline
+          type="application/ld+json"
+          set:html={JSON.stringify({
+            '@context': 'https://schema.org',
+            '@graph': [
+              {
+                '@type': 'WebSite',
+                '@id': `${SITE}/#website`,
+                url: `${SITE}/`,
+                name: 'handdown',
+                description,
+                inLanguage: ['en', 'zh-TW'],
+              },
+              {
+                '@type': 'SoftwareSourceCode',
+                '@id': `${SITE}/#software`,
+                name: 'handdown',
+                description,
+                codeRepository: REPO,
+                programmingLanguage: 'Rust',
+                license: ['https://opensource.org/licenses/MIT', 'https://www.apache.org/licenses/LICENSE-2.0'],
+                isAccessibleForFree: true,
+                url: `${SITE}/`,
+              },
+            ],
+          })}
+        />
+      )
+    }
+  </head>
+  <body data-lang={lang}>
+    <a class="skip-link" href="#main">{zh ? '跳到主要內容' : 'Skip to content'}</a>
+    <header class="site-header">
+      <div class="wrap site-header__inner">
+        <a class="brand" href={zh ? '/zh-tw/' : '/'} aria-label="handdown">
+          <img src="/mark.svg" alt="" width="32" height="32" />
+          <span>handdown</span>
+        </a>
+        <nav class="site-nav" id="site-nav" aria-label={zh ? '主要導覽' : 'Main'}>
+          <a href={nav.how}>{nav.howLabel}</a>
+          <a href={nav.benchmarks}>{nav.benchmarksLabel}</a>
+          <a href={nav.start} aria-current={Astro.url.pathname.startsWith(zh ? '/zh-tw/start' : '/start') ? 'page' : undefined}>{nav.startLabel}</a>
+          <a href={nav.docs} target="_blank" rel="noopener">
+            {nav.docsLabel}
+            <img src="/docs.svg" alt="" width="14" height="14" />
+          </a>
+          <a class="site-nav__gh" href={REPO} target="_blank" rel="noopener">
+            <img src="/github.svg" alt="" width="20" height="20" />
+            {nav.githubLabel}
+            <img src="/repo.svg" alt="" width="16" height="16" />
+          </a>
+        </nav>
+        <div class="locale">
+          <span aria-hidden="true">{zh ? '繁中' : 'EN'} &nbsp; / &nbsp;</span>
+          <a class="site-nav__lang" href={otherLangUrl} hreflang={zh ? 'en' : 'zh-TW'}>{nav.otherLangLabel}</a>
+        </div>
+        <button
+          class="nav-toggle"
+          type="button"
+          id="nav-toggle"
+          aria-expanded="false"
+          aria-controls="site-nav"
+          aria-label={zh ? '開啟選單' : 'Open menu'}
+        >
+          <img class="nav-toggle__open" src="/menu.svg" alt="" width="23" height="23" />
+          <img class="nav-toggle__close" src="/close.svg" alt="" width="24" height="24" hidden />
+        </button>
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap site-footer__inner">
+        <div class="site-footer__lockup">
+          <a class="brand" href={zh ? '/zh-tw/' : '/'}>
+            <img src="/mark.svg" alt="" width="32" height="32" />
+            <span>handdown</span>
+          </a>
+          <span class="site-footer__license">{footer.license}</span>
+        </div>
+        <nav class="site-footer__links" aria-label={zh ? '頁尾' : 'Footer'}>
+          <a href={nav.docs} target="_blank" rel="noopener">
+            {footer.docs}
+            <img src="/docs.svg" alt="" width="14" height="14" />
+          </a>
+          <a href={REPO} target="_blank" rel="noopener">
+            GitHub
+            <span aria-hidden="true">↗</span>
+          </a>
+        </nav>
+      </div>
+    </footer>
+    <script>
+      const language = document.querySelector<HTMLAnchorElement>('.site-nav__lang');
+      function syncLanguage() {
+        if (!language) return;
+        language.setAttribute('href', language.pathname + location.search + location.hash);
+      }
+      syncLanguage();
+      window.addEventListener('hashchange', syncLanguage);
+      window.addEventListener('popstate', syncLanguage);
+      window.addEventListener('handdown:state', syncLanguage);
+      // Mobile navigation: toggle + Escape to close. Progressive enhancement only.
+      const toggle = document.getElementById('nav-toggle');
+      const nav = document.getElementById('site-nav');
+      if (toggle && nav) {
+        const openIcon = toggle.querySelector('.nav-toggle__open') as HTMLElement | null;
+        const closeIcon = toggle.querySelector('.nav-toggle__close') as HTMLElement | null;
+        const setOpen = (open: boolean) => {
+          nav.classList.toggle('is-open', open);
+          const zh = document.documentElement.lang === 'zh-TW';
+          toggle.setAttribute('aria-label', open ? (zh ? '關閉選單' : 'Close menu') : (zh ? '開啟選單' : 'Open menu'));
+          if (open) nav.querySelector('a')?.focus();
+          toggle.setAttribute('aria-expanded', String(open));
+          if (openIcon) openIcon.hidden = open;
+          if (closeIcon) closeIcon.hidden = !open;
+        };
+        toggle.addEventListener('click', () => {
+          setOpen(toggle.getAttribute('aria-expanded') !== 'true');
+        });
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+            setOpen(false);
+            toggle.focus();
+          }
+        });
+        nav.addEventListener('click', (event) => {
+          if ((event.target as HTMLElement).closest('a')) setOpen(false);
+        });
+      }
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    height: var(--header-h);
+    background: rgba(13, 17, 23, 0.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .site-header__inner {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: -0.01em;
+  }
+
+  .site-nav {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+  }
+
+  .site-nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .site-nav a:hover {
+    color: var(--text);
+  }
+
+  .site-nav a[aria-current='page'] {
+    color: var(--text);
+  }
+
+  .locale { display: flex; align-items: center; white-space: nowrap; font: 500 14px var(--font-mono); }
+  .locale a { padding: 10px 0; color: var(--muted); }
+  .locale a:hover { color: var(--text); }
+  .site-nav__gh {
+    color: var(--text) !important;
+  }
+
+  .nav-toggle {
+    display: none;
+    background: none;
+    border: 0;
+    padding: 8px;
+    cursor: pointer;
+    border-radius: 8px;
+  }
+
+  .site-footer {
+    border-top: 1px solid var(--border);
+    min-height: var(--footer-h);
+    display: flex;
+    align-items: center;
+  }
+
+  .site-footer__inner {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-block: 20px;
+  }
+
+  .site-footer__lockup {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .site-footer__license {
+    color: var(--muted);
+    font-size: 14px;
+    font-family: var(--font-mono);
+    font-weight: 500;
+  }
+
+  .site-footer__links {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .site-footer__links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .site-footer__links a:hover {
+    color: var(--text);
+  }
+
+  @media (min-width: 901px) {
+    .site-header__inner { gap: clamp(20px, 4vw, 64px); }
+    .site-nav { display: contents; }
+    .site-nav a:first-child { margin-left: auto; }
+    .locale { margin-left: auto; }
+    .site-nav__gh {
+      order: 2;
+      background: #171e28;
+      border: 1px solid #384351;
+      border-radius: 9px;
+      padding: 10px 16px;
+      gap: 10px !important;
+    }
+    .brand { font-size: 24px; letter-spacing: -.045em; }
+    .site-footer__lockup, .site-footer__links { gap: 60px; }
+  }
+  @media (max-width: 900px) {
+    .locale { margin-left: auto; }
+    .locale span { display: none; }
+    .site-header__inner { gap: 14px; }
+    .site-footer__lockup { flex-direction: column; align-items: start; gap: 10px; }
+    .site-footer__license { font-size: 11px; }
+    .site-footer__links { flex-direction: column; align-items: end; gap: 12px; }
+    .brand img { width: 26px; height: auto; }
+    .nav-toggle {
+      display: block;
+    }
+
+    .site-nav {
+      display: none;
+      position: absolute;
+      top: var(--header-h);
+      left: 0;
+      right: 0;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 8px var(--gutter) 16px;
+    }
+
+    .site-nav.is-open {
+      display: flex;
+    }
+
+    .site-nav a {
+      padding: 14px 4px;
+      border-bottom: 1px solid var(--border);
+      font-size: 16px;
+    }
+
+    .site-nav a:last-child {
+      border-bottom: 0;
+    }
+  }
+</style>
