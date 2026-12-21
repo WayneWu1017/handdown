@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::sandbox::Sandbox;
 use crate::snapshot::ProtectedChange;
+use crate::stats::{FailureKind, failure_line};
 use crate::store::TaskStatus;
 use crate::verify::VerifyResult;
 
@@ -151,6 +152,8 @@ pub struct RunStats {
     pub protected: Vec<ProtectedChange>,
     /// Files of the task that someone else changed too.
     pub mixed: Vec<String>,
+    /// Why the run did not succeed; None for `success` and `needs_input`.
+    pub failure: Option<FailureKind>,
 }
 
 /// One screen the screenshot check calls broken, with where its pictures are.
@@ -476,6 +479,9 @@ pub fn render(
         format!("task: {task_id}"),
         format!("status: {}", status.as_str()),
     ];
+    if let Some(kind) = stats.failure {
+        lines.push(failure_line(kind));
+    }
     if let Some(r) = &stats.screens {
         screen_warning(r, &mut lines);
     }
@@ -737,6 +743,18 @@ mod tests {
             out.contains("question: which one?\n  status: success\n  \n  - b\n"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn failure_line_follows_status() {
+        let mut s = stats();
+        s.failure = Some(FailureKind::ToolLimit);
+        let out = render_with(&s);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines[1], "status: success");
+        assert_eq!(lines[2], failure_line(FailureKind::ToolLimit));
+        let out = render_with(&stats());
+        assert!(!out.lines().any(|l| l.starts_with("failure:")), "{out}");
     }
 
     fn stats() -> RunStats {

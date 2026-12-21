@@ -1,6 +1,67 @@
 use super::*;
 
 #[tokio::test]
+async fn cancelled_before_start_is_classified() {
+    let b = Arc::new(
+        ScriptedBackend::new(vec![
+            tool_turn("finish", json!({"summary": "a"})),
+            tool_turn("finish", json!({"summary": "b"})),
+        ])
+        .with_delay(Duration::from_millis(400)),
+    );
+    let e = env(b);
+    let p = git_project();
+    let a = e.mgr.delegate(req(p.path())).await.unwrap();
+    let c = e.mgr.delegate(req(p.path())).await.unwrap();
+    e.mgr.cancel(&c).await.unwrap();
+    let s = e.mgr.wait(&c, 5).await.unwrap();
+    assert_eq!(s.status, TaskStatus::Cancelled);
+    let report = s.report.unwrap();
+    assert!(report.contains("failure: cancelled — "), "{report}");
+    e.mgr.wait(&a, 10).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_finished_run_is_recorded() {
+    let e = env(Arc::new(ScriptedBackend::new(edit_and_finish())));
+    let p = git_project();
+    let mut r = req(p.path());
+    r.task = "SECRET-TASK-TEXT".into();
+    r.verify = Some("echo SECRET-CMD".into());
+    let id = e.mgr.delegate(r).await.unwrap();
+    let s = e.mgr.wait(&id, 5).await.unwrap();
+    assert_eq!(s.status, TaskStatus::Success);
+
+    let path = crate::stats::record::stats_path(e._data.path());
+    let (records, skipped) = crate::stats::record::load(&path).unwrap();
+    assert_eq!(skipped, 0);
+    assert_eq!(records.len(), 1, "{}", records.len());
+    assert_eq!(records[0].status, TaskStatus::Success);
+    assert_eq!(records[0].run, 1);
+    let raw = std::fs::read_to_string(&path).unwrap();
+    assert!(!raw.contains("SECRET"), "{raw}");
+
+    let task_dir = e.store.task_dir(&id).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(task_dir.join("report-1.txt")).unwrap(),
+        s.report.unwrap()
+    );
+}
+
+#[tokio::test]
+async fn an_unwritable_stats_file_does_not_fail_the_task() {
+    let e = env(Arc::new(ScriptedBackend::new(edit_and_finish())));
+    let p = git_project();
+    let store_dir = e.store.stats_path();
+    std::fs::create_dir_all(store_dir.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(&store_dir).unwrap();
+    let id = e.mgr.delegate(req(p.path())).await.unwrap();
+    let s = e.mgr.wait(&id, 5).await.unwrap();
+    assert_eq!(s.status, TaskStatus::Success, "{:?}", s.report);
+    assert!(e.store.save_report(&id, 1, "r").is_ok());
+}
+
+#[tokio::test]
 async fn delegate_rejects_non_git() {
     let e = env(Arc::new(ScriptedBackend::new(vec![])));
     let d = tempfile::tempdir().unwrap();

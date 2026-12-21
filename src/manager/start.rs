@@ -10,6 +10,7 @@ use crate::deps::DepRoots;
 use crate::harness::{Resume, ScreenshotSetup, TaskInput, awaits_answer, run_task};
 use crate::progress::{Phase, Progress, ProgressSink};
 use crate::sandbox::Sandbox;
+use crate::stats::{FailureKind, failure_line};
 use crate::store::{SavedInput, TaskId, TaskState, TaskStatus, new_task_id, now_secs};
 use crate::verify::{resolve_check, resolve_env, resolve_screenshot, resolve_verify};
 
@@ -302,6 +303,8 @@ set `model` in the handdown config back to '{started_on}' and restart the client
     fn start(&self, state: TaskState, mut input: TaskInput) {
         let id = state.id.clone();
         let root = input.project_root.clone();
+        // The record names the model the run uses; cloned before `input` goes to the worker.
+        let model = input.model.clone();
         let slot: Slot = Arc::new(Mutex::new(Persisted {
             state: state.clone(),
             saved: true,
@@ -344,17 +347,23 @@ set `model` in the handdown config back to '{started_on}' and restart the client
                 _ = cancel.cancelled() => {
                     state.status = TaskStatus::Cancelled;
                     state.report = Some(format!(
-                        "task: {}\nstatus: cancelled\nnote: cancelled before it started",
-                        state.id
+                        "task: {}\nstatus: cancelled\n{}\nnote: cancelled before it started",
+                        state.id,
+                        failure_line(FailureKind::Cancelled)
                     ));
+                    inner.record_run(&state, &model, now_secs(), &RunStats {
+                        failure: Some(FailureKind::Cancelled),
+                        ..RunStats::default()
+                    });
                     inner.publish(&slot, &tx, &state);
                     return;
                 }
             };
             state.status = TaskStatus::Running;
+            let started_at = now_secs();
             sink.update(|p| {
                 p.phase = Phase::Starting;
-                p.started_at = now_secs();
+                p.started_at = started_at;
             });
             inner.publish(&slot, &tx, &state);
 
@@ -392,15 +401,26 @@ set `model` in the handdown config back to '{started_on}' and restart the client
                 Ok(outcome) => {
                     state.status = outcome.status;
                     state.report = Some(outcome.report);
+                    inner.record_run(&state, &model, started_at, &outcome.stats);
                 }
                 Err(e) => {
                     tracing::error!("task {} failed: {e}", state.id);
                     state.status = TaskStatus::Error;
                     state.report = Some(format!(
-                        "task: {}\nstatus: error\nnote: internal error in handdown ({e}). \
+                        "task: {}\nstatus: error\n{}\nnote: internal error in handdown ({e}). \
 Changes made so far are kept; use revert_task to undo them.",
-                        state.id
+                        state.id,
+                        failure_line(FailureKind::Other)
                     ));
+                    inner.record_run(
+                        &state,
+                        &model,
+                        started_at,
+                        &RunStats {
+                            failure: Some(FailureKind::Other),
+                            ..RunStats::default()
+                        },
+                    );
                 }
             }
             inner.publish(&slot, &tx, &state);

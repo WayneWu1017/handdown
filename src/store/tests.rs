@@ -510,3 +510,24 @@ fn revert_without_snapshots_is_empty() {
     store.save(&state("t1", p.path())).unwrap();
     assert_eq!(store.revert("t1", false).unwrap(), RevertReport::default());
 }
+
+#[test]
+fn each_run_keeps_its_report() {
+    let (d, p, store) = setup();
+    store.save(&state("rp1", p.path())).unwrap();
+    store.save_report("rp1", 1, "first run").unwrap();
+    store.save_report("rp1", 2, "second run\n").unwrap();
+    let dir = store.locate("rp1").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("report-1.txt")).unwrap(),
+        "first run"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("report-2.txt")).unwrap(),
+        "second run\n"
+    );
+    assert!(store.save_report("nope1", 1, "x").is_err());
+    // The stats file lives in the data folder and nothing is created up front.
+    assert_eq!(store.stats_path(), d.path().join("stats.jsonl"));
+    assert!(!store.stats_path().exists());
+}

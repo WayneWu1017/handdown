@@ -23,6 +23,8 @@ use crate::codegraph::CodegraphPool;
 use crate::config::{Config, LlmConfig};
 use crate::llm::ChatBackend;
 use crate::progress::{Progress, ProgressSink};
+use crate::report::RunStats;
+use crate::stats::record::{RunRecord, append};
 use crate::store::{HEARTBEAT_SECS, STALE_CONFIRM_SECS, TaskId, TaskState, TaskStore, now_secs};
 
 #[derive(Clone)]
@@ -132,6 +134,20 @@ impl TaskManager {
 }
 
 impl Inner {
+    /// Write one line to `<data>/stats.jsonl` and save the run's report in the task folder.
+    /// A failure is only logged: the task's result stands.
+    fn record_run(&self, state: &TaskState, model: &str, started_at: u64, stats: &RunStats) {
+        let record = RunRecord::new(state, model, started_at, now_secs(), stats);
+        if let Err(e) = append(&self.store.stats_path(), &record) {
+            tracing::warn!("cannot record the run of task {}: {e}", state.id);
+        }
+        if let Some(report) = state.report.as_deref()
+            && let Err(e) = self.store.save_report(&state.id, state.runs, report)
+        {
+            tracing::warn!("cannot save the report of task {}: {e}", state.id);
+        }
+    }
+
     /// Record a status change: on disk (with a fresh heartbeat) and for waiters.
     fn publish(&self, slot: &Slot, tx: &watch::Sender<TaskState>, state: &TaskState) {
         let mut stored = slot.lock().unwrap();
