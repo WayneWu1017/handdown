@@ -25,13 +25,13 @@ On December 18, 2026, we ran each task twice per workflow, pairing delegated and
 
 All 28 runs passed the final verification command. In one Go route run, the local model failed verification and Claude Code took over. The runner confirmed that the test files stayed unchanged. The experiment did not include an independent code review.
 
-The table uses the integers in the [run-by-run appendix](../reports/ab-experiment/2026-12-18-rerun-adjacent-ab.md). Summing those values gives 617 seconds for cloud-only runs and 23.4% savings for T6. The original summary reports 616 seconds and 23.5%, respectively.
+The table uses the integers in the [run-by-run appendix](../reports/en/ab-experiment/2026-12-18-rerun-adjacent-ab.md). Summing those values gives 617 seconds for cloud-only runs and 23.4% savings for T6. The original summary reports 616 seconds and 23.5%, respectively.
 
 ## How we measured usage
 
-- **Setup.** Claude Code 2.1.351 ran Sonnet 5.5. Basalt served Qwen4-35B-A3B NVFP4 on one [RTX 5060 Ti with 16 GB of VRAM](../reports/hardware-profiles.md). We used a local build of handdown 0.12.1 with [longer inline diffs](https://github.com/WayneWu1017/handdown/pull/63) and [background process cleanup](https://github.com/WayneWu1017/handdown/pull/64).
+- **Setup.** Claude Code 2.1.351 ran Sonnet 5.5. Basalt served Qwen4-35B-A3B NVFP4 on one [RTX 5060 Ti with 16 GB of VRAM](../reports/en/hardware-profiles.md). We used a local build of handdown 0.12.1 with [longer inline diffs](https://github.com/WayneWu1017/handdown/pull/63) and [background process cleanup](https://github.com/WayneWu1017/handdown/pull/64).
 - **Comparison.** Each run started in a fresh session with the same pre-change code and failing tests from a real commit. The delegated workflow included handdown and an explicit instruction to delegate, then check the result. The other workflow used Claude Code alone. A separate runner repeated the verification command after each run.
-- **Accounting.** We counted cloud session messages, including subtasks, once per message ID. The [original method](../reports/ab-experiment/2026-12-15-delegation-vs-cloud-only.md) weights tokens by relative API prices. Input counts as 1, output as 5, cache reads as 0.05 and one-hour cache writes as 2. All cache writes in this comparison used the one-hour rate. Savings equal `1 − delegated usage / cloud-only usage`.
+- **Accounting.** We counted cloud session messages, including subtasks, once per message ID. The [original method](../reports/en/ab-experiment/2026-12-15-delegation-vs-cloud-only.md) weights tokens by relative API prices. Input counts as 1, output as 5, cache reads as 0.05 and one-hour cache writes as 2. All cache writes in this comparison used the one-hour rate. Savings equal `1 − delegated usage / cloud-only usage`.
 
 This measures cloud usage. Subscription limits, local electricity costs and the value of waiting time are outside the calculation. Two runs per task give limited evidence about any single task. We have not measured savings from automatic delegation, Codex, Antigravity or other local models.
 
@@ -39,10 +39,10 @@ This measures cloud usage. Subscription limits, local electricity costs and the 
 
 | Comparison | Total savings | What changed |
 | --- | ---: | --- |
-| [0.11.0](../reports/ab-experiment/2026-12-15-delegation-vs-cloud-only.md) | 29.0% | Eight tasks, twice per workflow. The totals include a Rust run stopped manually. The later seven-task comparison omitted a C++ task that failed an environment check. |
-| [0.11.1 rerun](../reports/ab-experiment/2026-12-15-rerun-v0.11.1.md) | 33.6% | We repeated only the 16 runs that requested delegation. This figure uses the original cloud-only baseline and applies the same one-hour cache rate to both workflows. |
-| [0.12.1 local build](../reports/ab-experiment/2026-12-18-rerun-adjacent-ab.md) | 27.2% | Seven tasks, twice per workflow. We reran both workflows and kept each pair close together in time. |
-| [Two private projects](../reports/ab-experiment/2026-12-18-pilot-private-projects.md) | 50.1% | Same 0.12.1 local build, Claude Code 2.1.352. Eleven hand-picked, generally larger tasks, once per workflow. Two tasks tested only authorization rules. |
+| [0.11.0](../reports/en/ab-experiment/2026-12-15-delegation-vs-cloud-only.md) | 29.0% | Eight tasks, twice per workflow. The totals include a Rust run stopped manually. The later seven-task comparison omitted a C++ task that failed an environment check. |
+| [0.11.1 rerun](../reports/en/ab-experiment/2026-12-15-rerun-v0.11.1.md) | 33.6% | We repeated only the 16 runs that requested delegation. This figure uses the original cloud-only baseline and applies the same one-hour cache rate to both workflows. |
+| [0.12.1 local build](../reports/en/ab-experiment/2026-12-18-rerun-adjacent-ab.md) | 27.2% | Seven tasks, twice per workflow. We reran both workflows and kept each pair close together in time. |
+| [Two private projects](../reports/en/ab-experiment/2026-12-18-pilot-private-projects.md) | 50.1% | Same 0.12.1 local build, Claude Code 2.1.352. Eleven hand-picked, generally larger tasks, once per workflow. Two tasks tested only authorization rules. |
 
 The first report lists T8 in its summary but omits its four individual runs from the appendix. The 29.0% figure uses the published totals of 1,158,330 delegated and 1,631,829 cloud-only weighted tokens. The seven-task table above uses a separate, complete set of runs.
 
@@ -63,11 +63,11 @@ Positive values mean lower cloud usage with delegation. These are the published 
 
 The Python API saved usage in every comparison. The TypeScript client cost more every time. The Rust supervisor changed direction twice. With two attempts per workflow and a shared baseline for the first two columns, small differences give little evidence about version improvements.
 
-The December 18 recap lists −29.9% for the first T7 comparison. The [original appendix](../reports/ab-experiment/2026-12-15-delegation-vs-cloud-only.md) gives 287,108 delegated tokens and 281,431 cloud-only tokens across two attempts each. Those totals yield **−2.0%**, which agrees with both December 15 reports.
+The December 18 recap lists −29.9% for the first T7 comparison. The [original appendix](../reports/en/ab-experiment/2026-12-15-delegation-vs-cloud-only.md) gives 287,108 delegated tokens and 281,431 cloud-only tokens across two attempts each. Those totals yield **−2.0%**, which agrees with both December 15 reports.
 
 ### What changed on larger projects?
 
-The [private pilot](../reports/ab-experiment/2026-12-18-pilot-private-projects.md) used the same local build with Claude Code 2.1.352. Total time was about 2.3× the cloud-only time. All 22 runs passed the final checks. The median saving across tasks was 38.0%, below the 50.1% saving by total usage. The largest API task had an unusually expensive cloud-only run.
+The [private pilot](../reports/en/ab-experiment/2026-12-18-pilot-private-projects.md) used the same local build with Claude Code 2.1.352. Total time was about 2.3× the cloud-only time. All 22 runs passed the final checks. The median saving across tasks was 38.0%, below the 50.1% saving by total usage. The largest API task had an unusually expensive cloud-only run.
 
 | Pilot task | Cloud usage | Time in seconds (delegated / cloud only) |
 | --- | ---: | ---: |
@@ -85,4 +85,4 @@ The [private pilot](../reports/ab-experiment/2026-12-18-pilot-private-projects.m
 
 W8 and W10 only exercised authorization. W11 needed cloud repairs after local verification failed, taking 14 cloud turns versus 7 in the cloud-only run. These selected tasks all had tests before implementation. For projects with less coverage, see [what slipped through verification](failure-analysis.md).
 
-[Install handdown](../../README.md#installation) · [All reports in Traditional Chinese](../reports/README.md)
+[Install handdown](../../README.md#installation) · [All reports](../reports/en/README.md)

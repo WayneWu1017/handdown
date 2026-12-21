@@ -1,5 +1,7 @@
 # 委派對照實驗
 
+[English](../en/ab-experiment/README.md) | **繁體中文**
+
 > 返回 [實測報告](../README.md) ｜ [機台規格對照表](../hardware-profiles.md) ｜ [Cloud usage comparisons in English](../../benchmarks/cloud-savings.md)
 
 這裡的報告回答一個問題：**同樣的任務，雲端助理用 handdown 委派給地端模型，和完全自己做，雲端用量差多少？**

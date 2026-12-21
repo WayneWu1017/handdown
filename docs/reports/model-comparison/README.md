@@ -1,5 +1,7 @@
 # 模型比較報告
 
+[English](../en/model-comparison/README.md) | **繁體中文**
+
 > 返回 [實測報告](../README.md) ｜ [機台規格對照表](../hardware-profiles.md) ｜ [Model comparisons in English](../../benchmarks/model-comparison.md)
 
 這裡的報告是受控的 A/B 比較：同一批任務、同一套設定，只換地端模型。委派由腳本直接呼叫，沒有雲端助理參與，所以只量地端模型的表現，量不到雲端額度的消耗。

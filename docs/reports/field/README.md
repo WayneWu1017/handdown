@@ -1,5 +1,7 @@
 # handdown 實測報告總覽
 
+[English](../en/field/README.md) | **繁體中文**
+
 [Field results in English](../../benchmarks/real-world.md)
 
 本文件彙整 `handdown`（原名 llm-bridge）在各類技術棧實測的累積效益與已知限制（機台規格見 [hardware-profiles.md](../hardware-profiles.md)）。內容僅收錄客觀實測結果，專案資訊均已去識別化。

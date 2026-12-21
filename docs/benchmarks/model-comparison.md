@@ -12,14 +12,14 @@ Each pair of numbers gives the mean per run for **Rust / TypeScript**. Output in
 
 | Report · build | Engine | Model and quantization | Passed | Seconds | Output tokens |
 | --- | --- | --- | ---: | ---: | ---: |
-| [Dec 5](../reports/model-comparison/2026-12-05-model-comparison-real-tasks.md) · 0.1.1 | Strata | Qwen4 UD-Q4_K_XL | 9/12 | 110 / 27 | 10.0k / 2.4k |
-| [Dec 5](../reports/model-comparison/2026-12-05-model-comparison-real-tasks.md) · 0.1.1 | Strata | Flash-Next IQ3_S | 12/12 | 369 / 94 | 19.0k / 4.1k |
-| [Dec 7](../reports/model-comparison/2026-12-07-basalt-model-switching.md) · 0.3.0 | Basalt | Qwen4 NVFP4 | 12/12 | 64 / 21 | 6.7k / 2.4k |
-| [Dec 7](../reports/model-comparison/2026-12-07-basalt-model-switching.md) · 0.3.0 | Basalt | Flash-Next IQ2_XS | 11/12 | 497 / 107 | 34.3k / 6.8k |
-| [Dec 8](../reports/model-comparison/2026-12-08-isolating-version-engine-quant.md) · 0.3.0 | Strata | Qwen4 UD-Q4_K_XL | 12/12 | 78 / 29 | 6.9k / 2.2k |
-| [Dec 8](../reports/model-comparison/2026-12-08-isolating-version-engine-quant.md) · 0.3.0 | Strata | Flash-Next IQ3_S | 12/12 | 267 / 80 | 14.3k / 3.5k |
-| [Dec 8](../reports/model-comparison/2026-12-08-isolating-version-engine-quant.md) · 0.3.0 | Basalt | Flash-Next UD-IQ3_XXS | 11/12 | 451 / 102 | 30.3k / 5.6k |
-| [Dec 8](../reports/model-comparison/2026-12-08-isolating-version-engine-quant.md) · 0.3.0 | Basalt | Flash-Next GSQ-RCO IQ3_S | 10/12 | 461 / 120 | 29.6k / 6.8k |
+| [Dec 5](../reports/en/model-comparison/2026-12-05-model-comparison-real-tasks.md) · 0.1.1 | Strata | Qwen4 UD-Q4_K_XL | 9/12 | 110 / 27 | 10.0k / 2.4k |
+| [Dec 5](../reports/en/model-comparison/2026-12-05-model-comparison-real-tasks.md) · 0.1.1 | Strata | Flash-Next IQ3_S | 12/12 | 369 / 94 | 19.0k / 4.1k |
+| [Dec 7](../reports/en/model-comparison/2026-12-07-basalt-model-switching.md) · 0.3.0 | Basalt | Qwen4 NVFP4 | 12/12 | 64 / 21 | 6.7k / 2.4k |
+| [Dec 7](../reports/en/model-comparison/2026-12-07-basalt-model-switching.md) · 0.3.0 | Basalt | Flash-Next IQ2_XS | 11/12 | 497 / 107 | 34.3k / 6.8k |
+| [Dec 8](../reports/en/model-comparison/2026-12-08-isolating-version-engine-quant.md) · 0.3.0 | Strata | Qwen4 UD-Q4_K_XL | 12/12 | 78 / 29 | 6.9k / 2.2k |
+| [Dec 8](../reports/en/model-comparison/2026-12-08-isolating-version-engine-quant.md) · 0.3.0 | Strata | Flash-Next IQ3_S | 12/12 | 267 / 80 | 14.3k / 3.5k |
+| [Dec 8](../reports/en/model-comparison/2026-12-08-isolating-version-engine-quant.md) · 0.3.0 | Basalt | Flash-Next UD-IQ3_XXS | 11/12 | 451 / 102 | 30.3k / 5.6k |
+| [Dec 8](../reports/en/model-comparison/2026-12-08-isolating-version-engine-quant.md) · 0.3.0 | Basalt | Flash-Next GSQ-RCO IQ3_S | 10/12 | 461 / 120 | 29.6k / 6.8k |
 
 All eight configurations passed all six web runs. The differences in pass rate came from Rust. The December 7 Flash-Next Rust timing includes one 35-second model reload. The December 8 Basalt runs preloaded the models.
 
@@ -29,7 +29,7 @@ All eight configurations passed all six web runs. The differences in pass rate c
 
 **The same weights produced different amounts of text.** The December 8 study verified 1,224 tensors after converting the Strata Flash-Next weights for Basalt. On Rust, mean output rose from 14.3k to 29.6k tokens and mean tool calls rose from 23.2 to 30.5. The model often wrote longer responses per turn. Strata reported 11.2k reasoning tokens within that 14.3k average. Basalt did not report a separate reasoning count.
 
-**Prompt placement is one possible explanation.** Moving the reasoning instruction from the beginning to the end of the prompt on Basalt reduced mean output from 2,735 to 1,603 tokens in a replay of four requests, three times each, from one history. A locally patched build then passed four out of four repeats of a single Rust task. See [the replay and follow-up, sections 2.6–2.7](../reports/model-comparison/2026-12-08-isolating-version-engine-quant.md). The study did not repeat the full suite with the patch.
+**Prompt placement is one possible explanation.** Moving the reasoning instruction from the beginning to the end of the prompt on Basalt reduced mean output from 2,735 to 1,603 tokens in a replay of four requests, three times each, from one history. A locally patched build then passed four out of four repeats of a single Rust task. See [the replay and follow-up, sections 2.6–2.7](../reports/en/model-comparison/2026-12-08-isolating-version-engine-quant.md). The study did not repeat the full suite with the patch.
 
 ## Why a high cache hit rate can still mean a long wait
 

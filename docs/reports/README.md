@@ -1,5 +1,7 @@
 # handdown 實測報告
 
+[English](en/README.md) | **繁體中文**
+
 [English benchmarks](../benchmarks.md)
 
 handdown 原名 llm-bridge，以下報告保留當時的名稱。

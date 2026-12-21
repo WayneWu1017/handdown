@@ -69,7 +69,7 @@ class ExportTests(unittest.TestCase):
     def test_field_page_matches_every_batch(self):
         page = (eb.REPO_ROOT / "docs/benchmarks/real-world.md").read_text(encoding="utf-8")
         for b in self.field["batches"]:
-            link = "../" + b["source"].removeprefix("docs/")
+            link = "../reports/en/" + b["source"].removeprefix("docs/reports/")
             self.assertIn(f"]({link}) | {b['passed']}/{b['tasks']} |", page)
 
     def test_field_records(self):
@@ -92,6 +92,60 @@ class ExportTests(unittest.TestCase):
             self.assertTrue((eb.REPO_ROOT / b["source"]).is_file(), b["source"])
         self.assertEqual(len({b["source"] for b in self.field["batches"]}), len(self.field["batches"]))
 
+    def test_delivery_totals(self):
+        batches = self.field["batches"]
+        self.assertEqual(len(batches), 20)
+        self.assertEqual(sum(b["tasks"] for b in batches), 131)
+        self.assertEqual(sum(b["passed"] for b in batches), 93)
+        self.assertEqual(sum(b["delivered"] for b in batches if b["delivered"] is not None), 130)
+        self.assertEqual(sum(b["delivered_without_native_pass"] for b in batches
+                             if b["delivered_without_native_pass"] is not None), 37)
+
+    def test_evidence_groups(self):
+        batches = self.field["batches"]
+        classified = [b for b in batches if b["evidence"] == "classified"]
+        self.assertEqual(len(classified), 8)
+        self.assertEqual(sum(b["tasks"] for b in classified), 37)
+        self.assertEqual(sum(b["assisted"] for b in classified), 25)
+        self.assertEqual(sum(b["delivered_without_native_pass"] for b in classified), 9)
+        for b in classified:
+            self.assertIsNotNone(b["delivered"])
+            self.assertIsNotNone(b["assisted"])
+        retrospective = [b for b in batches if b["evidence"] == "retrospective"]
+        self.assertEqual(len(retrospective), 12)
+        self.assertEqual({Path(b["source"]).name for b in retrospective}, eb.RETROSPECTIVE_DELIVERIES)
+        self.assertEqual(sum(b["tasks"] for b in retrospective), 94)
+        self.assertEqual(sum(b["delivered_without_native_pass"] for b in retrospective), 28)
+        for b in retrospective:
+            self.assertEqual(b["assisted"], None, "the review has no assisted split")
+            self.assertEqual(b["delivered"], b["tasks"], "the review delivered every task")
+
+    def test_review_marks_the_retrospective_batches(self):
+        page = (eb.REPO_ROOT / "docs/benchmarks/real-world.md").read_text(encoding="utf-8")
+        marked = {m.group(1) for m in re.finditer(
+            r"\(\.\./reports/en/field/([^)]+)\) \| \d+/\d+ \| \d+/\d+†", page)}
+        self.assertEqual(marked, eb.RETROSPECTIVE_DELIVERIES)
+        for b in self.field["batches"]:
+            link = "../reports/en/" + b["source"].removeprefix("docs/reports/")
+            row = re.search(r"\]\(" + re.escape(link) + r"\) \| (\d+)/(\d+) \| (\d+)/(\d+)(†?) \|", page)
+            self.assertIsNotNone(row, b["source"])
+            marked_retrospective = row[5] == "†"
+            self.assertEqual(marked_retrospective, b["evidence"] == "retrospective", b["source"])
+            if marked_retrospective:
+                self.assertEqual(int(row[3]), b["tasks"], b["source"])
+
+    def test_delivery_shape(self):
+        for b in self.field["batches"]:
+            with self.subTest(source=b["source"]):
+                self.assertIn(b["evidence"], ("classified", "retrospective", "unknown"))
+                if b["evidence"] == "unknown":
+                    self.assertIsNone(b["delivered"])
+                    self.assertIsNone(b["assisted"])
+                    self.assertIsNone(b["delivered_without_native_pass"])
+                else:
+                    self.assertLessEqual(b["delivered"], b["tasks"])
+                    self.assertLessEqual(b["delivered_without_native_pass"], b["tasks"] - b["passed"])
+
     def test_ab_shape(self):
         snapshots = {
             "initial": ("0.11.0", None, 28, 29.0),
@@ -113,7 +167,7 @@ class ExportTests(unittest.TestCase):
             page = (eb.REPO_ROOT / f"docs/benchmarks/{name}.md").read_text(encoding="utf-8")
             reports = (eb.REPO_ROOT / "docs/reports" / folder).glob("????-??-??-*.md")
             for report in reports:
-                self.assertIn(f"](../reports/{folder}/{report.name})", page)
+                self.assertIn(f"](../reports/en/{folder}/{report.name})", page)
                 if folder == "ab-experiment":
                     self.assertIn(report.name, {Path(e["source"]).name for e in self.ab.values()})
 
@@ -172,6 +226,86 @@ class CheckAndFailureTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     eb.parse_ab_appendix(header + good + bad, "s")
+
+
+TASK_TABLE = (
+    "| 任務 | 任務類型 | 模組角色（已去識別化） | 結果 | 耗時 | Turns / Tool Calls |\n"
+    "| --- | --- | --- | --- | --- | --- |\n"
+)
+
+
+def task_row(result: str, index: int = 1) -> str:
+    return f"| Task {index} | `單檔實作` | 模組 | {result} | `1m` | `8 / 10` |\n"
+
+
+def summary_table(rows: list[tuple[str, str]]) -> str:
+    body = "".join(f"| {k} | {v} |\n" for k, v in rows)
+    return "\n### 交付與保留產出摘要\n\n| 評估指標 | 結果 |\n| --- | ---: |\n" + body
+
+
+def classify_report(rows: list[str], summary: list[tuple[str, str]] | None = None) -> str:
+    return TASK_TABLE + "".join(rows) + summary_table(summary or [])
+
+
+class DeliveryClassificationTests(unittest.TestCase):
+    def test_classified_rows_count_the_intersection(self):
+        report = classify_report(
+            [task_row("`success / 獨立成功`", 1), task_row("`verify_failed / 協作成功`（補修）", 2),
+             task_row("`gave_up / 部分完成`", 3)],
+            [("委派任務數", "3"), ("獨立成功", "1"), ("協作成功", "1"), ("部分完成", "1")],
+        )
+        result = eb.classify_delivery(report, "s", 3)
+        self.assertEqual((result["passed"], result["delivered"], result["assisted"],
+                          result["partial"], result["evidence"]),
+                         (1, 2, 1, 1, "classified"))
+
+    def test_partial_never_counts_as_delivered(self):
+        report = classify_report(
+            [task_row("`success / 部分完成`", 1), task_row("`verify_failed / 協作成功`", 2)],
+            [("獨立成功", "0"), ("協作成功", "1"), ("部分完成", "1")],
+        )
+        result = eb.classify_delivery(report, "s", 2)
+        self.assertEqual((result["passed"], result["delivered"], result["assisted"],
+                          result["partial"], result["without_pass"], result["evidence"]),
+                         (1, 1, 1, 1, 1, "classified"))
+
+    def test_unclassified_report_is_unknown_not_a_delivery(self):
+        report = TASK_TABLE + task_row("`success`", 1) + task_row("`gave_up`", 2)
+        result = eb.classify_delivery(report, "s", 2)
+        self.assertEqual((result["delivered"], result["assisted"], result["evidence"]),
+                         (None, None, "unknown"))
+
+    def test_duplicate_task_rows_fail(self):
+        with self.assertRaises(ValueError):
+            eb.classify_delivery(TASK_TABLE + task_row("`success`") * 2, "s", 2)
+
+    def test_failed_delivery_is_classified_but_not_counted(self):
+        result = eb.classify_delivery(TASK_TABLE + task_row("`gave_up / 完全失敗`"), "s", 1)
+        self.assertEqual((result["evidence"], result["delivered"], result["without_pass"]),
+                         ("classified", 0, 0))
+
+    def test_row_count_and_summary_must_agree(self):
+        with self.assertRaises(ValueError):  # table lists 1 row, batch says 2
+            eb.classify_delivery(TASK_TABLE + task_row("`success`"), "s", 2)
+        with self.assertRaises(ValueError):  # summary disagrees with the rows
+            eb.classify_delivery(classify_report([task_row("`success / 協作成功`")],
+                                                 [("協作成功", "2")]), "s", 1)
+
+    def test_row_passes_must_agree_with_the_batch_table(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "docs/reports/field").mkdir(parents=True)
+        (root / eb.FIELD_README).write_text(
+            "| 日期 | 版本 | 技術棧（報告連結） | 雲端 | 推論機 / 引擎 / 模型 | 通過率 | 一句話摘要 |\n"
+            "| --- | --- | --- | --- | --- | --- | --- |\n"
+            "| 2026-12-01 | `v0.1.0` | [Rust](r.md) | `—` | `m` / `e` / `p` | `0/1` | x |\n",
+            encoding="utf-8",
+        )
+        (root / "docs/reports/field/r.md").write_text(TASK_TABLE + task_row("`success`"), encoding="utf-8")
+        readme = (root / eb.FIELD_README).read_text(encoding="utf-8")
+        with self.assertRaises(ValueError):
+            eb.parse_field_readme(readme, root)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 # 模型比較｜分開 llm-bridge 版本、引擎與量化：Strata 重跑與 Basalt 上的 Flash-Next IQ3_XXS、GSQ-RCO IQ3_S（受控測試）
 
+[English](../en/model-comparison/2026-12-08-isolating-version-engine-quant.md) | **繁體中文**
+
 > 返回 [模型比較總覽](README.md) ｜ [報告總覽](../README.md) ｜ [機台規格對照表](../hardware-profiles.md)
 
 這份報告不是現場協作實測（那類見 [現場實測報告](../field/README.md)），而是受控的 A/B 比較：同一批任務、同一套設定，只換 llm-bridge 版本、引擎或量化。兩者的資料不能直接合併計算，所以這份不併入現場實測總覽的累計數字。

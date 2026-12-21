@@ -15,7 +15,11 @@
         "flash-next-iq3s"
       ],
       "passed": 1,
-      "tasks": 3
+      "tasks": 3,
+      "delivered": 3,
+      "assisted": null,
+      "delivered_without_native_pass": 2,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-03-old-nextjs-typescript.md",
@@ -31,7 +35,11 @@
         "flash-next-iq3s"
       ],
       "passed": 3,
-      "tasks": 7
+      "tasks": 7,
+      "delivered": 7,
+      "assisted": null,
+      "delivered_without_native_pass": 4,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-02-v0.1.0-rust-tauri-svelte.md",
@@ -47,7 +55,11 @@
         "flash-next-iq3s"
       ],
       "passed": 4,
-      "tasks": 7
+      "tasks": 7,
+      "delivered": 7,
+      "assisted": null,
+      "delivered_without_native_pass": 3,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-02-v0.1.0-go-flutter-python.md",
@@ -63,7 +75,11 @@
         "flash-next-iq3s"
       ],
       "passed": 1,
-      "tasks": 1
+      "tasks": 1,
+      "delivered": 1,
+      "assisted": 1,
+      "delivered_without_native_pass": 0,
+      "evidence": "classified"
     },
     {
       "source": "docs/reports/field/2026-12-03-v0.1.0-rust-tauri-svelte.md",
@@ -79,7 +95,11 @@
         "flash-next-iq3s"
       ],
       "passed": 3,
-      "tasks": 3
+      "tasks": 3,
+      "delivered": 3,
+      "assisted": null,
+      "delivered_without_native_pass": 0,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-04-v0.1.0-rust-tauri-windows-service.md",
@@ -95,7 +115,11 @@
         "flash-next-iq3s"
       ],
       "passed": 11,
-      "tasks": 11
+      "tasks": 11,
+      "delivered": 11,
+      "assisted": null,
+      "delivered_without_native_pass": 0,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-07-v0.2.0-vue-typescript.md",
@@ -111,7 +135,11 @@
         "flash-next-iq3s"
       ],
       "passed": 3,
-      "tasks": 3
+      "tasks": 3,
+      "delivered": 3,
+      "assisted": null,
+      "delivered_without_native_pass": 0,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-09-v0.3.0-rust-tauri-vanilla.md",
@@ -127,7 +155,11 @@
         "qwen4-gsq-iq3s"
       ],
       "passed": 13,
-      "tasks": 14
+      "tasks": 14,
+      "delivered": 14,
+      "assisted": null,
+      "delivered_without_native_pass": 1,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-09-v0.4.0-rust-tauri-svelte.md",
@@ -143,7 +175,11 @@
         "qwen4-nvfp4"
       ],
       "passed": 5,
-      "tasks": 6
+      "tasks": 6,
+      "delivered": 6,
+      "assisted": null,
+      "delivered_without_native_pass": 1,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-10-v0.4.0-rust-tauri-vanilla.md",
@@ -160,7 +196,11 @@
         "qwen4-nvfp4"
       ],
       "passed": 13,
-      "tasks": 20
+      "tasks": 20,
+      "delivered": 20,
+      "assisted": null,
+      "delivered_without_native_pass": 7,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-11-v0.5.1-rust-tauri-svelte.md",
@@ -176,7 +216,11 @@
         "qwen4-nvfp4"
       ],
       "passed": 4,
-      "tasks": 5
+      "tasks": 5,
+      "delivered": 5,
+      "assisted": null,
+      "delivered_without_native_pass": 1,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-12-v0.6.0-rust-tokio-mcp.md",
@@ -192,7 +236,11 @@
         "qwen4-nvfp4"
       ],
       "passed": 5,
-      "tasks": 10
+      "tasks": 10,
+      "delivered": 10,
+      "assisted": null,
+      "delivered_without_native_pass": 5,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-12-v0.7.0-rust-tauri-vanilla.md",
@@ -208,7 +256,11 @@
         "qwen4-nvfp4"
       ],
       "passed": 6,
-      "tasks": 7
+      "tasks": 7,
+      "delivered": 7,
+      "assisted": 4,
+      "delivered_without_native_pass": 1,
+      "evidence": "classified"
     },
     {
       "source": "docs/reports/field/2026-12-13-v0.7.0-rust-tokio-mcp.md",
@@ -224,7 +276,11 @@
         "qwen4-nvfp4"
       ],
       "passed": 1,
-      "tasks": 5
+      "tasks": 5,
+      "delivered": 5,
+      "assisted": null,
+      "delivered_without_native_pass": 4,
+      "evidence": "retrospective"
     },
     {
       "source": "docs/reports/field/2026-12-14-v0.8.0-vue-aspnetcore.md",
@@ -240,7 +296,11 @@
         "qwen4-nvfp4"
       ],
       "passed": 0,
-      "tasks": 1
+      "tasks": 1,
+      "delivered": 1,
+      "assisted": 1,
+      "delivered_without_native_pass": 1,
+      "evidence": "classified"
     },
     {
       "source": "docs/reports/field/2026-12-14-v0.8.0-vue-aspnetcore-2.md",
@@ -256,7 +316,11 @@
         "qwen4-35b-a3b"
       ],
       "passed": 4,
-      "tasks": 5
+      "tasks": 5,
+      "delivered": 5,
+      "assisted": 5,
+      "delivered_without_native_pass": 1,
+      "evidence": "classified"
     },
     {
       "source": "docs/reports/field/2026-12-14-v0.8.0-vue-primevue.md",
@@ -272,7 +336,11 @@
         "qwen4-35b-a3b"
       ],
       "passed": 1,
-      "tasks": 1
+      "tasks": 1,
+      "delivered": 1,
+      "assisted": 1,
+      "delivered_without_native_pass": 0,
+      "evidence": "classified"
     },
     {
       "source": "docs/reports/field/2026-12-14-v0.8.0-dotnet-vue.md",
@@ -288,7 +356,11 @@
         "qwen4-35b-a3b"
       ],
       "passed": 1,
-      "tasks": 6
+      "tasks": 6,
+      "delivered": 5,
+      "assisted": 5,
+      "delivered_without_native_pass": 4,
+      "evidence": "classified"
     },
     {
       "source": "docs/reports/field/2026-12-14-v0.9.0-go-python-nextjs-flutter.md",
@@ -304,7 +376,11 @@
         "qwen4-nvfp4"
       ],
       "passed": 7,
-      "tasks": 8
+      "tasks": 8,
+      "delivered": 8,
+      "assisted": 2,
+      "delivered_without_native_pass": 1,
+      "evidence": "classified"
     },
     {
       "source": "docs/reports/field/2026-12-15-v0.10.0-rust-tauri-svelte.md",
@@ -320,7 +396,11 @@
         "qwen4-nvfp4"
       ],
       "passed": 7,
-      "tasks": 8
+      "tasks": 8,
+      "delivered": 8,
+      "assisted": 6,
+      "delivered_without_native_pass": 1,
+      "evidence": "classified"
     }
   ]
 }
