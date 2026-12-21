@@ -401,6 +401,126 @@
       "assisted": 6,
       "delivered_without_native_pass": 1,
       "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-16-v0.12.0-go-python-nextjs-flutter.md",
+      "date": "2026-12-16",
+      "version": "v0.12.0",
+      "stack": "Go / Python / Next.js / Flutter",
+      "cloud": "Antigravity / Gemini 4 Hydrogen (High)",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 2,
+      "tasks": 2,
+      "delivered": 2,
+      "assisted": 2,
+      "delivered_without_native_pass": 0,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-18-v0.12.0-dotnet-vue.md",
+      "date": "2026-12-16–18",
+      "version": "v0.12.0",
+      "stack": ".NET / EF Core / Vue 3",
+      "cloud": "Antigravity",
+      "machine": "win-5090",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-35b-a3b"
+      ],
+      "passed": 5,
+      "tasks": 5,
+      "delivered": 5,
+      "assisted": 5,
+      "delivered_without_native_pass": 0,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-20-v0.12.1-rust-tokio-mcp.md",
+      "date": "2026-12-17–20",
+      "version": "v0.12.1",
+      "stack": "Rust / Tokio / Python MCP",
+      "cloud": "Claude Code / Claude Sonnet 5.5, Codex / gpt-6.3-astra (high)",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 2,
+      "tasks": 7,
+      "delivered": 6,
+      "assisted": 6,
+      "delivered_without_native_pass": 4,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-20-v0.12.1-astro-typescript-python.md",
+      "date": "2026-12-20",
+      "version": "v0.12.1",
+      "stack": "Astro / TypeScript / Python",
+      "cloud": "Codex / gpt-6.3-astra (high)",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 3,
+      "tasks": 3,
+      "delivered": 3,
+      "assisted": 3,
+      "delivered_without_native_pass": 0,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-21-v0.12.0-vue-primevue.md",
+      "date": "2026-12-18–21",
+      "version": "v0.12.0",
+      "stack": "Vue 3 / TypeScript / PrimeVue",
+      "cloud": "Antigravity / Gemini Hydrogen (High)",
+      "machine": "win-5090",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-35b-a3b"
+      ],
+      "passed": 3,
+      "tasks": 3,
+      "delivered": 3,
+      "assisted": 3,
+      "delivered_without_native_pass": 0,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-21-v0.12.1-markdown-python-typescript.md",
+      "date": "2026-12-21",
+      "version": "v0.12.1",
+      "stack": "Markdown / Python / Astro / TypeScript",
+      "cloud": "Codex / gpt-6.3-astra (high)",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 4,
+      "tasks": 5,
+      "delivered": 5,
+      "assisted": 5,
+      "delivered_without_native_pass": 1,
+      "evidence": "classified"
     }
   ]
 }
