@@ -371,10 +371,12 @@ status: success
 changed: src/lib.rs (+18 -3)
 verify: `cargo test --quiet` passed
 work: 8 model turns, 9/120 tool calls, 1/3 verify attempts, 1m05s
+time: model 47s (72%), verify 11s (17%), tools 5s (8%), other 2s (3%)
 local model: iq3_s (strata), reasoning medium, peak context 7.2k tokens, output 2.4k tokens (reasoning 1.1k)
 note: parse_percent now returns Result ...
 ```
 
+- `work:` 後面的 `time:` 一行顯示這次任務的時間花在哪裡：模型、工具、快照、檢查、verify 與截圖，各自附上占總時間的百分比；不到 1 秒的階段不列出。
 - 報告的 `changed:` 會標出新檔與被刪的檔：`src/new.rs (new, +40)`、`src/old.rs (deleted, -30)`。搬檔會顯示成一個 `deleted` 加一個 `new`。
 - 剩下的 tool calls 或時間不多時，地端模型會收到一次提醒，要它停止探索、盡快收尾。
 - tool calls 用完時，只要有改檔，handdown 仍會跑一次 verify，這時報告會寫 `(run after the tool-call limit)`。verify 通過就回報 `success`，並在 `note` 註明模型沒有自己呼叫 finish、內容可能不完整，要對照 diff 檢查；verify 沒過仍是 `gave_up`。因為時間到而停止時則不跑 verify。

@@ -5,6 +5,11 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Added
+
+- The report shows where the time of a run went: a `time:` line after `work:` lists the model,
+  tools, snapshots, checks, verify and screenshots with the share of the total each took.
+
 ### Changed
 
 - `revert_task` now leaves files that only changed while a command ran (a formatter's work, or

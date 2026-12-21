@@ -371,10 +371,12 @@ status: success
 changed: src/lib.rs (+18 -3)
 verify: `cargo test --quiet` passed
 work: 8 model turns, 9/120 tool calls, 1/3 verify attempts, 1m05s
+time: model 47s (72%), verify 11s (17%), tools 5s (8%), other 2s (3%)
 local model: iq3_s (strata), reasoning medium, peak context 7.2k tokens, output 2.4k tokens (reasoning 1.1k)
 note: parse_percent now returns Result ...
 ```
 
+- The `time:` line right after `work:` shows where the run's time went: model, tools, snapshots, checks, verify and screenshots, each with its share of the total time; a phase under 1 second is left out.
 - `changed:` in the report marks new and deleted files: `src/new.rs (new, +40)`, `src/old.rs (deleted, -30)`. A moved file appears as one `deleted` plus one `new`.
 - When few tool calls or little time remain, the local model gets one reminder to stop exploring and wrap up.
 - If the tool calls run out and files were changed, handdown still runs verify once, and the report says `(run after the tool-call limit)`. If verify passes, the status is `success` and the `note` says the model did not call finish itself, so the work may be incomplete and should be checked against the diff; if it fails, the status stays `gave_up`. Verify is not run when the task stops because time ran out.
