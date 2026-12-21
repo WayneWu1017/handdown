@@ -403,6 +403,53 @@ Every `await_task` makes the cloud agent re-read the whole conversation, so poll
 - `wait` searches upward from the current directory for `<project>/.handdown/tasks/<task_id>/`, so running it inside the project is enough, even if a sandbox cannot see the global data directory. Only when that fails does it consult the index in the global data directory (if you set `HANDDOWN_DATA_DIR` only in the MCP client's settings, give `wait` the same variable).
 - When you delegate several independent tasks, wait for all of them with one command: `handdown wait <id1> <id2> ...`. It returns once all have ended and prints the reports in command-line order, separated by a blank line. Any unknown id exits with 2 immediately; when `--timeout-secs` expires it exits with 3, printing reports for finished tasks and progress for the rest. Tasks in the same project queue and run one at a time anyway, so this saves cloud wake-ups, not run time.
 
+## Why a task did not succeed, and stats
+
+When a delegated task did not end in `success`, its report carries a `failure:` line that names the reason from what handdown knows for sure (the final status, why the model was stopped, how the verify command ended) and says what to do next: `failure: <kind> — <next step>`. `success` and `needs_input` have no such line. The ten kinds and what each one suggests:
+
+| Kind | What happened | What to do next |
+|---|---|---|
+| `verify_failed` | the verify command exited non-zero | read the error below; if the change heads the right way, call continue_task |
+| `verify_timeout` | verify ran past `verify_timeout_secs` | make it faster or raise `verify_timeout_secs`, then call continue_task |
+| `verify_command_not_found` | the verify command never started (it does not exist) | fix `verify` in `.handdown.toml` or pass a working one; the code may be fine |
+| `tool_limit` | the model stopped at `max_tool_calls` | call continue_task with extra_tool_calls, or split the task |
+| `time_limit` | the task ran out of time | call continue_task to go on, or split the task |
+| `repeated_call` | the model kept repeating one call | call continue_task with an instruction that unblocks it, or fix it yourself |
+| `context_full` | the context window filled up | delegate the remaining work as a new task; do not continue_task |
+| `model_server` | the model server could not answer | check the model server with handdown_status, then call continue_task |
+| `cancelled` | the task was cancelled | call continue_task to resume, or revert_task to undo |
+| `other` | none of the above (for example interrupted) | read the note below |
+
+**Every run is kept.** When a run ends, handdown appends one line of numbers to `<data>/stats.jsonl` and saves the report of that run as `report-<run>.txt` in the task's folder (`<project>/.handdown/tasks/<task_id>/`). A record holds only numbers and identifiers: handdown's build id, the task id and project path, which run of the task, when it started and ended, the final status and failure kind, the model name, turns, tool calls, verify attempts, the time each phase took, and prompt / cached token counts. **It holds no task text, no code, no commands and no command output.** A run whose process was killed leaves nothing behind, old tasks are not back-filled, and a record that cannot be written (for example a read-only data directory) never changes the task's result. Half-written last lines left by a killed process are skipped, never mixed into the next record.
+
+`handdown stats` adds the records up:
+
+```bash
+handdown stats                   # everything recorded on this computer
+handdown stats --last 30d        # only tasks whose last run ended within the window (30d or 12h)
+handdown stats --project D:\repo # only tasks of that project (or its subfolders); a deleted project still matches its records
+handdown stats --json            # the same numbers as JSON
+```
+
+```
+handdown stats: 12 tasks, 15 runs (last 30d)
+success: 9/11 (82%), 2 of them unverified
+waiting for an answer: 1
+continued: 3 tasks
+failures: tool_limit 1, verify_failed 1
+time per task: median 4m10s, p90 12m30s
+time: model 71%, verify 15%, tools 5%, other 9%
+prompt cache hit: 83%
+skipped 2 unreadable lines
+```
+
+- The success rate counts the tasks that were not waiting for an answer (`needs_input`), so it is `-` when every recorded task is still waiting. `unverified` counts successful tasks whose last run never ran verify.
+- `continued` counts tasks with more than one run; each run is one record, so a continued task shows under both `runs` and `continued`.
+- Failures are counted per task, from its last run, most first. `time per task` is the total time of each task's runs (median and P90 by nearest rank). `time:` lists the phases whose rounded share is at least 1%, most first, as in a run's report; `prompt cache hit` covers the runs whose server reported cache information.
+- `skipped` counts lines that could not be read.
+
+The data directory is `%LOCALAPPDATA%\handdown\data` on Windows and `~/.local/share/handdown/` on Linux (`HANDDOWN_DATA_DIR` overrides it). Exit codes: 0, also when no record matches; 1 when the record file cannot be read; 2 when `--last` is not a `30d` / `12h` window.
+
 ## Tips for saving quota
 
 - After planning (brainstorming, writing a plan), execute it in a fresh conversation. The cloud model re-reads the whole conversation every turn, so dropping the context from 180k to 30–50k cuts the cost per turn by 3 to 4 times.

@@ -5,6 +5,12 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Added
+
+- A task that did not succeed now says why on a `failure:` line, with what to do next.
+- `handdown stats` shows success rate, failure kinds and where the time went, from a local
+  record of every run (no task text or code). Each run's report is also kept.
+
 ## v0.14.0 - 2026-12-21
 
 ### Added

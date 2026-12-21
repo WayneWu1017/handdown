@@ -17,6 +17,8 @@ use crate::prompt::{system_prompt, task_message};
 use crate::report::{PhaseTimes, RunStats, VerifyContext, compute_changes, one_line, render};
 use crate::sandbox::Sandbox;
 use crate::snapshot::{self, CommandChanges, MAX_SNAPSHOT_BYTES, Snapshot};
+use crate::stats::FailureKind;
+use crate::stats::classify;
 use crate::store::{TaskRecorder, TaskStatus, TaskStore, now_secs};
 use crate::tools::truncate_output;
 
@@ -55,8 +57,10 @@ pub async fn run_task(
             return HarnessOutcome {
                 status: TaskStatus::Error,
                 report: format!("task: {}\nstatus: error\nnote: {e}", input.id),
-                #[cfg(test)]
-                stats: RunStats::default(),
+                stats: RunStats {
+                    failure: Some(FailureKind::Other),
+                    ..RunStats::default()
+                },
             };
         }
     };
@@ -69,8 +73,10 @@ pub async fn run_task(
                     "task: {}\nstatus: error\nnote: cannot record task state: {e}",
                     input.id
                 ),
-                #[cfg(test)]
-                stats: RunStats::default(),
+                stats: RunStats {
+                    failure: Some(FailureKind::Other),
+                    ..RunStats::default()
+                },
             };
         }
     };
@@ -231,6 +237,7 @@ pub async fn run_task(
             render_todos(&run.todos)
         ));
     }
+    run.stats.failure = classify(status, run.stop, run.last_verify.as_ref());
     let report = render(
         &input.id,
         status,
@@ -243,7 +250,6 @@ pub async fn run_task(
     HarnessOutcome {
         status,
         report,
-        #[cfg(test)]
         stats: run.stats.clone(),
     }
 }
@@ -349,7 +355,7 @@ impl ModelTimer {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StopReason {
+pub enum StopReason {
     ToolLimit,
     TimeLimit,
     /// The same call repeated 5 times with the same result, no file changed in between.

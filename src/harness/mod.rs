@@ -82,8 +82,7 @@ pub struct Resume {
 pub struct HarnessOutcome {
     pub status: TaskStatus,
     pub report: String,
-    /// The run's statistics; only used by the harness's own tests.
-    #[cfg(test)]
+    /// The run's statistics.
     pub stats: crate::report::RunStats,
 }
 
@@ -94,6 +93,7 @@ mod todo;
 mod tools;
 mod web;
 
+pub(crate) use run::StopReason;
 pub(crate) use run::awaits_answer;
 pub use run::{limit_reminder, run_task};
 pub use tools::{check_tool_def, command_tool_def, local_tool_defs};

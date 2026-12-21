@@ -16,6 +16,7 @@ pub mod screenshot;
 pub mod server;
 pub mod server_kind;
 pub mod snapshot;
+pub mod stats;
 pub mod store;
 #[cfg(test)]
 pub mod testing;

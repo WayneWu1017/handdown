@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::llm::ChatMessage;
 use crate::sandbox::STATE_DIR;
+use crate::stats::record::stats_path;
 
 use super::io::*;
 use super::recorder::*;
@@ -22,6 +23,8 @@ pub struct TaskStore {
     index: PathBuf,
     /// Also look in `.handdown/tasks/<id>` of this folder and every folder above it.
     search_from: Option<PathBuf>,
+    /// The data folder itself; `stats_path` lives in it.
+    data_dir: PathBuf,
 }
 
 impl TaskStore {
@@ -32,6 +35,7 @@ impl TaskStore {
             legacy: data_dir.join("tasks"),
             index: data_dir.join("index"),
             search_from: None,
+            data_dir: data_dir.to_path_buf(),
         })
     }
 
@@ -226,6 +230,19 @@ Changes made so far are kept; use revert_task to undo them.",
         Ok(s)
     }
 
+    /// `<data>/stats.jsonl`, where one line of every finished run is appended.
+    pub fn stats_path(&self) -> PathBuf {
+        stats_path(&self.data_dir)
+    }
+
+    /// The full report of run `run` of task `id`, as `<task dir>/report-<run>.txt`.
+    pub fn save_report(&self, id: &str, run: u32, report: &str) -> io::Result<()> {
+        let Some(dir) = self.locate(id) else {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "unknown task"));
+        };
+        std::fs::write(dir.join(format!("report-{run}.txt")), report)
+    }
+
     pub fn recorder(&self, id: &str, project_root: &Path) -> io::Result<TaskRecorder> {
         let task_dir = self.locate_or_create(id, project_root)?;
         std::fs::create_dir_all(task_dir.join("snapshots"))?;
@@ -298,6 +315,14 @@ Changes made so far are kept; use revert_task to undo them.",
             }
         }
         Ok(report)
+    }
+}
+
+#[cfg(test)]
+impl TaskStore {
+    /// The existing folder of task `id`, if there is one (tests outside this module).
+    pub fn task_dir(&self, id: &str) -> Option<PathBuf> {
+        self.locate(id)
     }
 }
 

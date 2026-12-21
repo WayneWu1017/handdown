@@ -403,6 +403,53 @@ note: parse_percent now returns Result ...
 - `wait` 會從目前的工作目錄往上找 `<專案>/.handdown/tasks/<task_id>/`，所以在專案裡執行就找得到，sandbox 看不到全域資料目錄也沒關係。找不到時才去查全域資料目錄的索引（如果你只在 MCP client 的設定裡設了 `HANDDOWN_DATA_DIR`，要讓 `wait` 也拿到同一個環境變數）。
 - 一次委派好幾件獨立任務時，用一個指令等全部：`handdown wait <id1> <id2> ...`。全部結束才返回，報告依命令列的順序印出，之間空一行；有任何 id 找不到就直接 exit 2；`--timeout-secs` 到期時 exit 3，已結束的印報告，還沒結束的印進度。同一個專案的任務本來就是排隊一個一個跑，這樣做省的是雲端被叫醒的次數，不是執行時間。
 
+## 任務為什麼沒成功，與 stats
+
+委派出去的任務沒有以 `success` 結束時，報告裡會多一行 `failure:`，用 handdown 確定知道的事實（最終狀態、模型為什麼被停下、驗證指令怎麼結束）標出原因，並寫出下一步：`failure: <種類> — <下一步>`。`success` 與 `needs_input` 沒有這一行。十種種類與各自的建議：
+
+| 種類 | 發生了什麼 | 下一步 |
+|---|---|---|
+| `verify_failed` | verify 指令以非零 exit code 結束 | 讀下面的錯誤；若改動方向是對的，就叫 continue_task |
+| `verify_timeout` | verify 超過 `verify_timeout_secs` | 讓它變快，或調高 `verify_timeout_secs`，再叫 continue_task |
+| `verify_command_not_found` | verify 指令根本沒有啟動（不存在） | 修好 `.handdown.toml` 的 `verify` 或改用可用的指令；程式碼可能是好的 |
+| `tool_limit` | 模型撞到 `max_tool_calls` | 用 extra_tool_calls 叫 continue_task，或把任務拆小 |
+| `time_limit` | 任務時間用完了 | 叫 continue_task 繼續，或把任務拆小 |
+| `repeated_call` | 模型一直重複同一個呼叫 | 用能解開它的指示叫 continue_task，或自己修 |
+| `context_full` | context window 塞滿了 | 把剩下的工作委派成新任務；不要再 continue_task |
+| `model_server` | model server 回應不了 | 用 handdown_status 檢查 model server，再叫 continue_task |
+| `cancelled` | 任務被取消 | 叫 continue_task 恢復，或 revert_task 復原 |
+| `other` | 以上都不是（例如被中斷） | 讀下面的說明 |
+
+**每一輪都會留下來。** 每一輪結束時，handdown 會往 `<data>/stats.jsonl` 附加一行數字，並把這一輪的報告存成任務資料夾（`<專案>/.handdown/tasks/<task_id>/`）裡的 `report-<輪次>.txt`。紀錄裡只有數字與識別資訊：handdown 版號、任務 id 與專案路徑、是這個任務的第幾輪、開始與結束時間、最終狀態與失敗種類、模型名稱、輪數、工具呼叫次數、驗證次數、各階段花的時間，以及 prompt / cached token 數。**不含任務文字、程式碼、指令內容或指令輸出。** 程序被殺掉的那一輪不記；舊任務不回填；紀錄寫不進去（例如資料目錄唯讀）不會影響任務結果。程序被殺留下的半行會直接跳過，不會混進下一筆。
+
+`handdown stats` 把這些紀錄彙總起來：
+
+```bash
+handdown stats                   # 這台電腦紀錄的全部
+handdown stats --last 30d        # 只算最後一輪在時間範圍內結束的任務（30d 或 12h）
+handdown stats --project D:\repo # 只算這個專案（或子資料夾）的任務；資料夾已刪除仍照路徑比對
+handdown stats --json            # 同樣的數字，印成 JSON
+```
+
+```
+handdown stats: 12 tasks, 15 runs (last 30d)
+success: 9/11 (82%), 2 of them unverified
+waiting for an answer: 1
+continued: 3 tasks
+failures: tool_limit 1, verify_failed 1
+time per task: median 4m10s, p90 12m30s
+time: model 71%, verify 15%, tools 5%, other 9%
+prompt cache hit: 83%
+skipped 2 unreadable lines
+```
+
+- 成功率的分母不算還在等答案（`needs_input`）的任務，所以全部都在等時顯示 `-`。`unverified` 是成功的任務裡，最後一輪沒跑過 verify 的個數。
+- `continued` 是有 2 輪以上的任務數；每一輪各是一筆紀錄，所以繼續過的任務同時計入 `runs` 與 `continued`。
+- 失敗次數以任務最後一輪計算，多到少排；`time per task` 是每個任務所有輪次的總時間（median 與 P90 用 nearest rank）；`time:` 只列四捨五入後 ≥1% 的階段、多到少排，格式同報告的 `time:`；`prompt cache hit` 只計算伺服器有回報 cache 資訊的那幾輪。
+- `skipped` 是讀不出來的行數。
+
+資料目錄在 Windows 是 `%LOCALAPPDATA%\handdown\data`，Linux 是 `~/.local/share/handdown/`（可用 `HANDDOWN_DATA_DIR` 改掉）。exit code：0（沒有符合的紀錄也是）；讀不到紀錄檔時 1；`--last` 不是 `30d` / `12h` 的格式時 2。
+
 ## 省額度的用法建議
 
 - 規劃（brainstorming、寫計畫）做完之後，開一個乾淨的新對話再執行計畫。雲端每一輪都要重讀整段對話，context 從 180k 掉回 30–50k，每一輪的成本就少 3、4 倍。

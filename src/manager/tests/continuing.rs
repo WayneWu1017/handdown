@@ -2,6 +2,39 @@ use super::*;
 use crate::manager::request::DEFAULT_CONTINUE;
 
 #[tokio::test]
+async fn continue_records_a_second_run() {
+    let mut script = edit_and_finish();
+    script.extend([
+        edit_turn("bye", "again"),
+        tool_turn("finish", json!({"summary": "ok"})),
+    ]);
+    let e = env(Arc::new(ScriptedBackend::new(script)));
+    let p = git_project();
+    let id = e.mgr.delegate(req(p.path())).await.unwrap();
+    assert_eq!(
+        e.mgr.wait(&id, 5).await.unwrap().status,
+        TaskStatus::Success
+    );
+    e.mgr.continue_task(cont(&id, None)).await.unwrap();
+    let second = e.mgr.wait(&id, 5).await.unwrap();
+    assert_eq!(second.status, TaskStatus::Success);
+
+    let path = crate::stats::record::stats_path(e._data.path());
+    let (records, skipped) = crate::stats::record::load(&path).unwrap();
+    assert_eq!(skipped, 0);
+    assert_eq!(
+        records.iter().map(|r| r.run).collect::<Vec<_>>(),
+        vec![1, 2]
+    );
+    assert!(records.iter().all(|r| r.id == id));
+    let task_dir = e.store.task_dir(&id).unwrap();
+    let r1 = std::fs::read_to_string(task_dir.join("report-1.txt")).unwrap();
+    let r2 = std::fs::read_to_string(task_dir.join("report-2.txt")).unwrap();
+    assert_ne!(r1, r2);
+    assert_eq!(r2, second.report.unwrap());
+}
+
+#[tokio::test]
 async fn continue_gave_up_task_to_success() {
     let b = Arc::new(ScriptedBackend::new(vec![
         tool_turn("read_file", json!({"path": "src/a.txt"})),

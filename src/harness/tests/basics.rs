@@ -1,6 +1,44 @@
 use super::*;
 
 #[tokio::test]
+async fn a_failed_verify_names_the_kind() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn(
+            "edit_file",
+            json!({"path": "src/a.txt", "old_text": "hello", "new_text": "bye"}),
+        ),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let one_attempt = Limits {
+        max_verify_attempts: 1,
+        ..limits()
+    };
+    let out = run(&e, &b, Some("exit 1"), one_attempt).await;
+    assert_eq!(out.status, TaskStatus::VerifyFailed, "{}", out.report);
+    assert_eq!(out.stats.failure, Some(FailureKind::VerifyFailed));
+    assert!(
+        out.report.contains("failure: verify_failed — "),
+        "{}",
+        out.report
+    );
+}
+
+#[tokio::test]
+async fn success_has_no_failure_line() {
+    let e = env();
+    let b = ScriptedBackend::new(edit_then_finish());
+    let out = run(&e, &b, Some("exit 0"), limits()).await;
+    assert_eq!(out.status, TaskStatus::Success);
+    assert_eq!(out.stats.failure, None);
+    assert!(
+        !out.report.lines().any(|l| l.starts_with("failure:")),
+        "{}",
+        out.report
+    );
+}
+
+#[tokio::test]
 async fn happy_path_edit_then_finish() {
     let e = env();
     let b = ScriptedBackend::new(edit_then_finish());

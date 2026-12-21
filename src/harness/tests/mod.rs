@@ -3,6 +3,7 @@ use super::*;
 use crate::config::Limits;
 use crate::llm::{ChatOutcome, LlmError};
 use crate::progress::{Progress, ProgressSink};
+use crate::stats::FailureKind;
 use crate::store::TaskStore;
 use crate::testing::{ScriptedBackend, git_project, raw_tool_turn, text_turn, tool_turn};
 use serde_json::json;
