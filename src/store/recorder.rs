@@ -24,7 +24,8 @@ pub(super) struct ManifestEntry {
     pub(super) existed: bool,
     pub(super) snapshot: Option<String>,
     pub(super) final_hash: Option<String>,
-    /// The file was changed by someone else between two runs of the task.
+    /// The file was changed by someone else: between two runs of the task, or while one
+    /// was running (it no longer held what the task last saw in it).
     #[serde(default)]
     pub(super) outside_edit: bool,
     /// First seen as changed after a command ran: the command changed it, or someone else
@@ -35,6 +36,15 @@ pub(super) struct ManifestEntry {
     /// which is what a revert without `force` puts back.
     #[serde(default)]
     pub(super) tool_base: Option<ToolBase>,
+    /// What the file held when the task last wrote it, or after its last command.
+    #[serde(default)]
+    pub(super) seen: Option<Seen>,
+}
+
+/// `hash` is None when there was no file.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct Seen {
+    pub(super) hash: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,6 +57,21 @@ pub(super) struct ToolBase {
 pub(super) struct Manifest {
     pub(super) finalized: bool,
     pub(super) entries: Vec<ManifestEntry>,
+}
+
+/// Remember what the file holds now; unreadable, nothing is expected of it.
+fn see(e: &mut ManifestEntry) {
+    e.seen = hash_file(&e.abs).ok().map(|hash| Seen { hash });
+}
+
+/// Mark a file that no longer holds what the task last saw; true when newly marked.
+fn flag_if_unexpected(e: &mut ManifestEntry) -> bool {
+    let changed = !e.outside_edit
+        && e.seen
+            .as_ref()
+            .is_some_and(|seen| hash_file(&e.abs).is_ok_and(|now| now != seen.hash));
+    e.outside_edit |= changed;
+    changed
 }
 
 /// Records each file's original content before the task first writes it.
@@ -66,6 +91,9 @@ impl TaskRecorder {
     pub fn before_write(&self, abs: &Path) -> io::Result<()> {
         let mut inner = self.inner.lock().expect("recorder lock");
         if let Some(i) = inner.manifest.entries.iter().position(|e| e.abs == abs) {
+            if flag_if_unexpected(&mut inner.manifest.entries[i]) {
+                inner.save_manifest()?;
+            }
             let e = &inner.manifest.entries[i];
             if !e.by_command || e.tool_base.is_some() {
                 return Ok(());
@@ -105,6 +133,7 @@ impl TaskRecorder {
             outside_edit: false,
             by_command: false,
             tool_base: None,
+            seen: None,
         });
         inner.save_manifest()
     }
@@ -142,6 +171,7 @@ impl TaskRecorder {
             outside_edit: false,
             by_command: true,
             tool_base: None,
+            seen: None,
         });
         inner.save_manifest()
     }
@@ -176,9 +206,45 @@ impl TaskRecorder {
             .collect()
     }
 
+    /// An editing tool has just written (or removed) `abs`.
+    pub fn wrote(&self, abs: &Path) {
+        let mut inner = self.inner.lock().expect("recorder lock");
+        if let Some(e) = inner.manifest.entries.iter_mut().find(|e| e.abs == abs) {
+            see(e);
+        }
+    }
+
+    /// Before the task runs a command: a file that differs from what the task last saw was
+    /// changed by someone else, and would be indistinguishable after the command.
+    pub fn check_outside(&self) {
+        let mut inner = self.inner.lock().expect("recorder lock");
+        for e in inner.manifest.entries.iter_mut() {
+            flag_if_unexpected(e);
+        }
+    }
+
+    /// After a command: what the files hold now is the task's own doing.
+    pub fn mark_seen(&self) {
+        let mut inner = self.inner.lock().expect("recorder lock");
+        inner.manifest.entries.iter_mut().for_each(see);
+    }
+
+    /// The files of the task that someone else changed too.
+    pub fn edited_outside(&self) -> Vec<PathBuf> {
+        let inner = self.inner.lock().expect("recorder lock");
+        inner
+            .manifest
+            .entries
+            .iter()
+            .filter(|e| e.outside_edit)
+            .map(|e| e.abs.clone())
+            .collect()
+    }
+
     pub fn finalize(&self) -> io::Result<()> {
         let mut inner = self.inner.lock().expect("recorder lock");
         for e in inner.manifest.entries.iter_mut() {
+            flag_if_unexpected(e);
             e.final_hash = hash_file(&e.abs)?;
         }
         inner.manifest.finalized = true;

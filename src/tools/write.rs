@@ -161,6 +161,9 @@ pub fn edit_files(
             return Err(e.into());
         }
     }
+    for p in &writes {
+        rec.wrote(&p.abs);
+    }
     // The one file with one replacement keeps the message a single edit_file always gave.
     if let [r] = &results[..]
         && edits.len() == 1
@@ -249,6 +252,7 @@ pub fn create_file(
         Err(e) => return Err(e.into()),
     };
     std::io::Write::write_all(&mut f, content.as_bytes())?;
+    rec.wrote(&abs);
     Ok(format!(
         "created {}: {} lines",
         sb.relative(&abs),
@@ -286,6 +290,7 @@ pub fn delete_file(sb: &Sandbox, rec: &TaskRecorder, path: &str) -> Result<Strin
     let abs = check_movable(sb, path)?;
     rec.before_write(&abs)?;
     std::fs::remove_file(&abs)?;
+    rec.wrote(&abs);
     Ok(format!("deleted {}", sb.relative(&abs)))
 }
 
@@ -314,6 +319,8 @@ pub fn move_file(
         std::fs::create_dir_all(parent)?;
     }
     std::fs::rename(&from_abs, &to_abs)?;
+    rec.wrote(&from_abs);
+    rec.wrote(&to_abs);
     Ok(format!(
         "moved {} -> {}",
         sb.relative(&from_abs),

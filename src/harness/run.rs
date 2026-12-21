@@ -132,6 +132,7 @@ pub async fn run_task(
             .capture_baseline(&input, run.sb.root(), timeout, &cancel, &run.progress)
             .await;
         run.stats.phases.screenshot += timer.elapsed();
+        run.rec.mark_seen();
     }
     let mut status = run.drive(backend, &input, limits, &cancel, started).await;
     run.stats.verify_context = match run.stop {
@@ -173,6 +174,7 @@ pub async fn run_task(
     ) && status == TaskStatus::Success;
     if after_limit && input.screenshot.is_some() {
         let budget = Duration::from_secs(input.timeout_secs);
+        run.rec.check_outside();
         let timer = Instant::now();
         let checked = run
             .screens
@@ -188,6 +190,7 @@ pub async fn run_task(
             )
             .await;
         run.stats.phases.screenshot += timer.elapsed();
+        run.rec.mark_seen();
         if checked.is_none() {
             status = TaskStatus::Cancelled;
         }
@@ -197,6 +200,12 @@ pub async fn run_task(
     run.screens.publish(&mut run.stats);
     run.stats.elapsed = started.elapsed();
     let _ = run.rec.finalize();
+    run.stats.mixed = run
+        .rec
+        .edited_outside()
+        .iter()
+        .map(|p| run.sb.relative(p))
+        .collect();
     let mut changes = compute_changes(&run.sb, &run.rec.touched());
     let command_only: Vec<String> = run
         .rec
@@ -882,6 +891,7 @@ Stop exploring: make the remaining edits now and call finish.",
         if passed {
             // The verify passed: check the screens, then tell the model what is broken.
             // The judging turns inside count as screenshot time, not model time.
+            self.rec.check_outside();
             let timer = Instant::now();
             let checked = self
                 .screens
@@ -897,6 +907,7 @@ Stop exploring: make the remaining edits now and call finish.",
                 )
                 .await;
             self.stats.phases.screenshot += timer.elapsed();
+            self.rec.mark_seen();
             if checked.is_none() {
                 return FinishOutcome::Done(
                     TaskStatus::Cancelled,
@@ -1100,6 +1111,7 @@ a command changes; finish without it"
             .saturating_sub(started.elapsed())
             .max(Duration::from_secs(10));
         let timeout = remaining.min(Duration::from_secs(limits.check_timeout_secs));
+        self.rec.check_outside();
         let timer = Instant::now();
         let result = run_verify_cancellable(cmd, &cwd, timeout, cancel, &input.verify_env).await;
         self.stats.phases.check += timer.elapsed();
@@ -1109,6 +1121,7 @@ a command changes; finish without it"
         if let Some(c) = &changes {
             self.stats.protected.extend(c.protected.iter().cloned());
         }
+        self.rec.mark_seen();
         if changes.as_ref().is_some_and(|c| !c.changed.is_empty()) {
             self.unchanged_since_failure = false;
         }
@@ -1162,10 +1175,13 @@ revert the change, or edit the files instead",
         cancel: &CancellationToken,
     ) -> Option<VerifyResult> {
         self.progress.update(|p| p.phase = Phase::Verify);
+        self.rec.check_outside();
         let timer = Instant::now();
         let result =
             run_verify_cancellable(cmd, self.sb.root(), timeout, cancel, &input.verify_env).await;
         self.stats.phases.verify += timer.elapsed();
+        // A verify may rewrite files too (a formatter, a lock file).
+        self.rec.mark_seen();
         if cancel.is_cancelled() {
             return None;
         }
