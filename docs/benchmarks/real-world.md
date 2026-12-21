@@ -2,17 +2,17 @@
 
 [Benchmarks](../benchmarks.md) · [Batch data](data/field-tests.json) · [Field report index](../reports/en/field/README.md)
 
-Across **20 batches and 131 tasks** through v0.10.0, handdown returned `success` on **93 tasks (71.0%)**. Of the 38 tasks that ended with another status, **37 still contributed local code to a verified delivery**. That brings the total to **130/131 (99.2%)**. The remaining task was a [partially completed UI change](../reports/en/field/2026-12-14-v0.8.0-dotnet-vue.md).
+Across **26 batches and 156 tasks** through v0.12.1, handdown returned `success` on **112 tasks (71.8%)**. Of the 44 tasks that ended with another status, **42 still contributed local code to a verified delivery**. That brings the total to **154/156 (98.7%)**. Of the remaining two tasks, one was a [partially completed UI change](../reports/en/field/2026-12-14-v0.8.0-dotnet-vue.md) and one [failed to reach the local model server](../reports/en/field/2026-12-20-v0.12.1-rust-tokio-mcp.md).
 
 ## What happened after verification?
 
-Eight reports tracked both the native status and how the work reached delivery. Of the ten tasks without a native pass in these reports, **nine shipped with cloud help**. Even among the 27 native passes, 16 needed help before delivery.
+Fourteen reports tracked both the native status and how the work reached delivery. Of the 16 tasks without a native pass in these reports, **14 shipped with cloud help**. Even among the 46 native passes, 35 needed help before delivery.
 
-| Native status | Delivered independently | Delivered with cloud help | Partially complete | Total |
-| --- | ---: | ---: | ---: | ---: |
-| `success` | 11 | 16 | 0 | 27 |
-| Other status | 0 | 9 | 1 | 10 |
-| **Total** | **11** | **25** | **1** | **37** |
+| Native status | Delivered independently | Delivered with cloud help | Partially complete | Failed | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `success` | 11 | 35 | 0 | 0 | 46 |
+| Other status | 0 | 14 | 1 | 1 | 16 |
+| **Total** | **11** | **49** | **1** | **1** | **62** |
 
 The [field review](../reports/en/field/README.md) reconstructed delivery for the other 12 batches from reports, task records and commit history. All 94 tasks contributed code, including 28 without a native pass. The review could not reliably separate independent and assisted deliveries for these batches.
 
@@ -48,6 +48,9 @@ Each row covers one batch. All three fractions use the same task count. **Native
 | 0.8.0 | [Vue and ASP.NET Core, second batch](../reports/en/field/2026-12-14-v0.8.0-vue-aspnetcore-2.md) | 4/5 | 5/5 | 5/5 | All five deliveries needed cloud edits. |
 | 0.8.0 | [PrimeVue](../reports/en/field/2026-12-14-v0.8.0-vue-primevue.md) | 1/1 | 1/1 | 1/1 | Review found nine functional issues after static checks passed. |
 | 0.8.0 | [.NET, EF Core and Vue](../reports/en/field/2026-12-14-v0.8.0-dotnet-vue.md) | 1/6 | 5/6 | 5/6 | Four of five tasks without a native pass shipped after repairs. One UI change stayed unverified. |
+| 0.12.0 | [.NET, EF Core and Vue, second batch](../reports/en/field/2026-12-18-v0.12.0-dotnet-vue.md) | 5/5 | 5/5 | 5/5 | Backend tasks retained 99%. Frontend needed alignment with an isolated prototype. |
+| 0.12.0 | [Vue and PrimeVue, three-stage split](../reports/en/field/2026-12-21-v0.12.0-vue-primevue.md) | 3/3 | 3/3 | 3/3 | Splitting types, child components and page wiring retained 86%. |
+| 0.12.1 | [Astro, TypeScript and Python web app](../reports/en/field/2026-12-20-v0.12.1-astro-typescript-python.md) | 3/3 | 3/3 | 3/3 | Built site pages and export scripts with cloud fixes during parallel work. |
 
 ### Cross-platform features and developer tools
 
@@ -58,9 +61,12 @@ Each row covers one batch. All three fractions use the same task count. **Native
 | 0.6.0 | [Rust and Tokio MCP server](../reports/en/field/2026-12-12-v0.6.0-rust-tokio-mcp.md) | 5/10 | 10/10† | — | Formatting and tool limits interrupted verification. |
 | 0.7.0 | [Rust MCP server with screen checks](../reports/en/field/2026-12-13-v0.7.0-rust-tokio-mcp.md) | 1/5 | 5/5† | — | Compilation checks missed test failures and incomplete wiring. |
 | 0.9.0 | [Go, Python, Next.js and Flutter](../reports/en/field/2026-12-14-v0.9.0-go-python-nextjs-flutter.md) | 7/8 | 8/8 | 2/8 | Six tasks needed no cloud edits. The cloud agent still requested fixes from the local model. |
+| 0.12.0 | [Go, Python, Next.js and Flutter, second batch](../reports/en/field/2026-12-16-v0.12.0-go-python-nextjs-flutter.md) | 2/2 | 2/2 | 2/2 | Single-round completion with 99.0% retention; CI caught a Python 3.11 class-ordering error. |
+| 0.12.1 | [Rust and Tokio MCP server, 0.12.1](../reports/en/field/2026-12-20-v0.12.1-rust-tokio-mcp.md) | 2/7 | 6/7 | 6/7 | One task could not reach the model server. The other six contributed retained code. |
+| 0.12.1 | [Markdown, Python and TypeScript docs](../reports/en/field/2026-12-21-v0.12.1-markdown-python-typescript.md) | 4/5 | 5/5 | 5/5 | All four translation tasks passed initially; the test script failed locally and passed after fixes. |
 
 ## How much work moved off the cloud?
 
-The reports attribute roughly **43,400 lines of code and tests** and **6,183+ tool calls** to the local model. Early batches count written lines differently from later estimates of lines retained. These figures describe activity, with no cloud-only baseline.
+The reports attribute roughly **57,200 lines of code and tests** and **8,088+ tool calls** to the local model. Early batches count written lines differently from later estimates of lines retained. These figures describe activity, with no cloud-only baseline.
 
 For cloud usage, use the [paired experiments](cloud-savings.md). For deciding what to test before accepting a change, see the [failure cases](failure-analysis.md).

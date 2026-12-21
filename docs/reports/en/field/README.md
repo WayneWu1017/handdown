@@ -10,16 +10,16 @@ These anonymized reports follow real tasks that a cloud coding agent delegated t
 
 | Measure | Observed results |
 | --- | --- |
-| Coverage | 20 batches through `v0.10.0`. Strata ran 8 batches and Basalt ran 12. |
-| Native passes | **93/131 (71.0%)** overall. Strata 39/49 (79.6%), Basalt 54/82 (65.9%). |
-| Verified deliveries with local code | **130/131 (99.2%)** overall. Strata 49/49, Basalt 81/82. |
-| Local output | About 43,400+ lines of code and tests across 6,183+ local tool calls. |
-| Gross output equivalent | About 652.4k output tokens at 15 per line (Strata 202.0k, Basalt 450.4k). This excludes cloud instructions, review and fixes. In the `v0.2.0` batch, accounting for overhead brought the net estimate to −18.3k. |
+| Coverage | 26 batches through `v0.12.1`. Strata ran 8 batches and Basalt ran 18. |
+| Native passes | **112/156 (71.8%)** overall. Strata 39/49 (79.6%), Basalt 73/107 (68.2%). |
+| Verified deliveries with local code | **154/156 (98.7%)** overall. Strata 49/49, Basalt 105/107. |
+| Local output | About 57,200+ lines of code and tests across 8,088+ local tool calls. |
+| Gross output equivalent | About 858.6k output tokens at 15 per line (Strata 202.0k, Basalt 656.6k). This excludes cloud instructions, review and fixes. In the `v0.2.0` batch, accounting for overhead brought the net estimate to −18.3k. |
 | Prompt cache hit rate | 50%–100% where measured. Few tasks fell below 79%. The range excludes one single-turn connectivity check at 0%. |
 
 ### What counted as delivery?
 
-Independent and assisted successes both count, regardless of how much code the cloud agent added. **37 of the 38 tasks without a native pass still contributed code.** The remaining task was partially completed. The lowest measurable retention was about one fifth of the local work.
+Independent and assisted successes both count, regardless of how much code the cloud agent added. **42 of the 44 tasks without a native pass still contributed code.** Of the remaining two tasks, one was partially completed and one failed to reach the local model server. The lowest measurable retention was about one fifth of the local work.
 
 Twelve batches lacked delivery classifications. The review reconstructed them from reports, task records and Git history. Some outcomes could only be inferred from the narrative or the committed changes. The [batch breakdown](../../../benchmarks/real-world.md) marks these retrospective counts.
 
@@ -27,7 +27,7 @@ Line counts changed over time. Most early batches counted passing tasks. The two
 
 ## What worked
 
-- **Scale.** The reports record more than 40,000 lines across 20 batches and over 6,183 tool calls.
+- **Scale.** The reports record more than 57,200 lines across 26 batches and over 8,088 tool calls.
 - **Work split by layer.** One batch delivered more than 10,000 lines across 8 tasks.
 - **Turnaround.** Most tasks in the 35B runs took minutes. These were uncontrolled observations.
 - **Follow-up work.** Local models often addressed review feedback on a subsequent attempt.
@@ -65,3 +65,9 @@ The pass column below uses native status. Follow the stack link for individual t
 | 2026-12-14 | `v0.8.0` | [.NET / EF Core / Vue 3 full-stack app](2026-12-14-v0.8.0-dotnet-vue.md) | `Claude Code / Claude Sonnet 5.5` | `win-5090` / `basalt` / `qwen4-35b-a3b` | `1/6` | About +3,680 retained lines (55.2k equivalent tokens). Four implementation errors and two tool budget limits. |
 | 2026-12-14 | `v0.9.0` | [Go / Python / Next.js / Flutter full-stack app](2026-12-14-v0.9.0-go-python-nextjs-flutter.md) | `Antigravity / Gemini 4 Hydrogen (High)` | `win-5060ti` / `basalt-0.7.3` / `qwen4-nvfp4` | `7/8` | +10,310 retained lines (155k equivalent tokens). Six tasks needed no cloud code changes. |
 | 2026-12-15 | `v0.10.0` | [Rust / Tauri / Svelte desktop app](2026-12-15-v0.10.0-rust-tauri-svelte.md) | `Claude Code / Sonnet 5.5` | `win-5060ti` / `basalt-0.7.3` / `qwen4-nvfp4` | `7/8` | +2,593 retained lines (38.9k equivalent tokens). Six tasks needed minor cloud changes. |
+| 2026-12-16 | `v0.12.0` | [Go / Python / Next.js / Flutter full-stack app](2026-12-16-v0.12.0-go-python-nextjs-flutter.md) | `Antigravity / Gemini 4 Hydrogen (High)` | `win-5060ti` / `basalt` / `qwen4-nvfp4` | `2/2` | +2,073 retained lines (31.1k equivalent tokens). Single-round completion with 99.0% retention. |
+| 2026-12-16–18 | `v0.12.0` | [.NET / EF Core / Vue 3 full-stack app](2026-12-18-v0.12.0-dotnet-vue.md) | `Antigravity` | `win-5090` / `basalt` / `qwen4-35b-a3b` | `5/5` | +4,383 retained lines (65.7k equivalent tokens). Backend kept 99%; frontend aligned after tuning. |
+| 2026-12-17–20 | `v0.12.1` | [Rust / Tokio / Python MCP server app](2026-12-20-v0.12.1-rust-tokio-mcp.md) | `Claude Code / Claude Sonnet 5.5, Codex / gpt-6.3-astra (high)` | `win-5060ti` / `basalt` / `qwen4-nvfp4` | `2/7` | +1,333 retained lines (20.0k equivalent tokens). One task failed to connect; six reached delivery. |
+| 2026-12-20 | `v0.12.1` | [Astro / TypeScript / Python web app](2026-12-20-v0.12.1-astro-typescript-python.md) | `Codex / gpt-6.3-astra (high)` | `win-5060ti` / `basalt` / `qwen4-nvfp4` | `3/3` | About +3,215 retained lines (48.2k equivalent tokens). Exporter and site components shipped after fixes. |
+| 2026-12-18–21 | `v0.12.0` | [Vue 3 / TypeScript / PrimeVue web app](2026-12-21-v0.12.0-vue-primevue.md) | `Antigravity / Gemini Hydrogen (High)` | `win-5090` / `basalt` / `qwen4-35b-a3b` | `3/3` | +909 retained lines (13.6k equivalent tokens). Three-stage split achieved 86% retention. |
+| 2026-12-21 | `v0.12.1` | [Markdown / Python / Astro / TypeScript docs and tests](2026-12-21-v0.12.1-markdown-python-typescript.md) | `Codex / gpt-6.3-astra (high)` | `win-5060ti` / `basalt` / `qwen4-nvfp4` | `4/5` | +1,828 retained lines (27.4k equivalent tokens). Translations all passed initially; tests passed after fixes. |

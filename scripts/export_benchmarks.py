@@ -52,7 +52,7 @@ RETROSPECTIVE_DELIVERIES = {
 
 # Delivery classes recorded per task row as `原生狀態 / 交付分類`, in report order.
 DELIVERY_CLASSES = ("獨立成功", "協作成功", "部分完成", "完全失敗")
-NATIVE_STATUSES = {"success", "verify_failed", "gave_up", "running", "needs_input", "cancelled", "timed_out"}
+NATIVE_STATUSES = {"success", "verify_failed", "gave_up", "running", "needs_input", "cancelled", "timed_out", "error"}
 _TASK_ROW = re.compile(r"(?:Task|任務)\s+(\d+[a-z]?)")
 _RESULT_WITH_CLASS = re.compile(r"`([a-z_]+)\s*/\s*([^`/]+?)\s*`")
 _RESULT_PLAIN = re.compile(r"`([a-z_]+)`")
@@ -220,7 +220,7 @@ def parse_field_readme(text: str, root: Path | None = None) -> dict:
         if not link:
             raise ValueError(f"the stack cell has no Markdown link: '{stack_cell}'")
         stack = re.sub(r"（[^）]*）$", "", link.group(1)).replace("原生前端", "vanilla JS")
-        stack = re.sub(r"\s*(?:跨端應用|全端網頁|桌面應用|網頁應用|伺服器應用|全端應用)$", "", stack)
+        stack = re.sub(r"\s*(?:跨端應用|全端網頁|桌面應用|網頁應用|伺服器應用|全端應用|文件與測試)$", "", stack)
         name = link.group(2)
         if not re.fullmatch(r"[\w.-]+\.md", name):
             raise ValueError(f"expected a field report filename: {name}")

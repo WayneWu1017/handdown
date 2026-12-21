@@ -31,13 +31,13 @@ Much of a cloud agent's cost goes into the loop of reading files, editing, hitti
 
 Delegation cut cloud usage by 67.4% for a multi-file Python API but increased it by 12.0% for a TypeScript API client. [See all seven results, earlier comparisons and the measurement method](docs/benchmarks/cloud-savings.md).
 
-The [20 field reports](docs/reports/en/field/README.md) cover real projects through v0.10.0.
+The [26 field reports](docs/reports/en/field/README.md) cover real projects through v0.12.1.
 
 | Metric | Result |
 | --- | --- |
-| Delegated tasks that passed | 93/131 (about 71%) |
-| Tasks whose local code shipped, counting those the cloud agent had to fix | 130/131 (about 99%) |
-| Code and tests written by the local model | about 43,400 lines |
+| Delegated tasks that passed | 112/156 (about 72%) |
+| Tasks whose local code shipped, counting those the cloud agent had to fix | 154/156 (about 99%) |
+| Code and tests written by the local model | about 57,200 lines |
 | Local prompt cache hit rate | 50%–100% (only a few tasks below 79%) |
 
 The [local model comparisons](docs/reports/en/model-comparison/README.md) ran the same tasks on different local models. In the latest run on Strata with an RTX 5060 Ti 16 GB, Qwen4-35B and Qwen3.8-Flash-Next both passed 12/12, and the 35B model was clearly faster.
