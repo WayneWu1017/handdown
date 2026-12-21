@@ -14,6 +14,9 @@ const stats = fieldBenchmarks();
 const deliveredText = stats.delivered === null ? '—' : String(stats.delivered);
 const batchesText = String(stats.batches);
 const experimentsText = String(experimentCount);
+const help = stats.cloudHelp;
+const helpZh = help === null ? '' : `這不代表地端能獨力完成：在有記錄協作情形的 ${help.delivered} 項交付中，有 ${help.helped} 項經過雲端助理補修、整合或加驗。`;
+const helpEn = help === null ? '' : ` That does not mean the local model finished them alone: where the reports record it, the cloud agent helped with ${help.helped} of the ${help.delivered} delivered tasks.`;
 
 const t = zh
   ? {
@@ -48,7 +51,7 @@ const t = zh
       retryNote: '測試沒通過時，handdown 會把錯誤訊息傳回地端模型，讓它再試一次。',
       benchEyebrow: '實測總覽',
       benchTitle: '我們測了哪些事？',
-      benchCopy: stats.delivered === null ? '部分實測未分列交付結果，請參閱各批報告。' : `${batchesText} 批現場實測共記錄 ${stats.tasks} 項任務，其中 ${deliveredText} 項有地端程式碼進入通過驗證的交付成果。部分任務仍需雲端助理大幅補修。`,
+      benchCopy: stats.delivered === null ? '部分實測未分列交付結果，請參閱各批報告。' : `${batchesText} 批現場實測共記錄 ${stats.tasks} 項任務，其中 ${deliveredText} 項有地端程式碼進入通過驗證的交付成果。${helpZh}`,
       benchLink: '探索所有實測',
       stat1Value: String(stats.tasks),
       stat1Label: '現場任務',
@@ -90,7 +93,7 @@ const t = zh
       retryNote: 'If a test fails, handdown sends the error back to the local model so it can try again.',
       benchEyebrow: 'BENCHMARKS',
       benchTitle: 'What did we test?',
-      benchCopy: stats.delivered === null ? 'Some reports did not record delivery outcomes. See the individual reports for details.' : `Across ${batchesText} field reports, ${deliveredText} of ${stats.tasks} tasks contributed local code to a verified delivery. Some needed substantial fixes from the cloud agent.`,
+      benchCopy: stats.delivered === null ? 'Some reports did not record delivery outcomes. See the individual reports for details.' : `Across ${batchesText} field reports, ${deliveredText} of ${stats.tasks} tasks contributed local code to a verified delivery.${helpEn}`,
       benchLink: 'Explore the benchmarks',
       stat1Value: String(stats.tasks),
       stat1Label: 'Field tasks',

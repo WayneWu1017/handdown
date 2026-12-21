@@ -176,6 +176,17 @@ class ExportTests(unittest.TestCase):
         self.assertNotEqual(exp["delegated_tokens"], self.arm_sum("initial", "A"))
         self.assertNotEqual(exp["cloud_tokens"], self.arm_sum("initial", "B"))
         self.assertIn("published", exp["notes"])
+        # The listed rows lack T8, so times come from the report's totals too.
+        self.assertEqual((exp["delegated_seconds"], exp["cloud_seconds"]), (3144, 702))
+
+    def test_elapsed_time_totals(self):
+        seconds = {key: (e["delegated_seconds"], e["cloud_seconds"]) for key, e in self.ab.items()}
+        self.assertEqual(seconds, {
+            "initial": (3144, 702),
+            "rerun": (1776, 702),
+            "paired": (1658, 617),
+            "pilot": (1887, 827),
+        })
 
     def test_rerun_paired_pilot(self):
         rerun = self.ab["rerun"]

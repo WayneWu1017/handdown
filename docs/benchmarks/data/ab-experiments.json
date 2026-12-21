@@ -7,6 +7,8 @@
       "delegated_tokens": 1158330,
       "cloud_tokens": 1631829,
       "savings_pct": 29.0,
+      "delegated_seconds": 3144,
+      "cloud_seconds": 702,
       "baseline_id": null,
       "runs": [
         {
@@ -215,6 +217,8 @@
       "delegated_tokens": 1082770,
       "cloud_tokens": 1631829,
       "savings_pct": 33.6,
+      "delegated_seconds": 1776,
+      "cloud_seconds": 702,
       "baseline_id": "initial",
       "runs": [
         {
@@ -338,6 +342,8 @@
       "delegated_tokens": 1013058,
       "cloud_tokens": 1391532,
       "savings_pct": 27.2,
+      "delegated_seconds": 1658,
+      "cloud_seconds": 617,
       "baseline_id": null,
       "runs": [
         {
@@ -545,6 +551,8 @@
       "delegated_tokens": 873329,
       "cloud_tokens": 1748870,
       "savings_pct": 50.1,
+      "delegated_seconds": 1887,
+      "cloud_seconds": 827,
       "baseline_id": null,
       "runs": [
         {

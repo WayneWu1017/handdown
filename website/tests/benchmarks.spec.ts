@@ -29,7 +29,10 @@ test.describe('benchmarks index — data checks', () => {
     await expect(main).toContainText('115 / 164');
     await expect(main).toContainText('162 / 164');
     await expect(main).toContainText('47 / 49');
-    await expect(main).toContainText('19 were assisted and 28 were classified retrospectively.');
+    await expect(main).toContainText('19 of them are recorded as needing cloud help.');
+    await expect(main).toContainText(
+      'The other 28 come from earlier reports reviewed afterwards, which could not tell whether the cloud helped.',
+    );
     await expect(main).toContainText(
       'These reports have no cloud-only control, so they cannot measure cloud savings.',
     );
@@ -45,7 +48,8 @@ test.describe('benchmarks index — data checks', () => {
     await expect(main).toContainText('115 / 164');
     await expect(main).toContainText('162 / 164');
     await expect(main).toContainText('47 / 49');
-    await expect(main).toContainText('19 項有協作成功紀錄，另 28 項來自事後補判。');
+    await expect(main).toContainText('其中 19 項有雲端協助的紀錄');
+    await expect(main).toContainText('另 28 項出自早期批次，是事後補判，無法確認雲端是否幫過忙。');
     await expect(main).toContainText('無法估算節省率');
   });
 
@@ -57,6 +61,19 @@ test.describe('benchmarks index — data checks', () => {
     expect(pcts).toEqual(['−29.0%', '−33.6%', '−27.2%', '−50.1%']);
     // The count headline and the per-study percentages are the only figures.
     await expect(page.locator('main')).toContainText('4 CLOUD COMPARISONS');
+  });
+
+  test('every row shows elapsed time next to cloud usage', async ({ page }) => {
+    await page.goto(EN_INDEX);
+    const rows = page.locator('.bm-row');
+    expect(await rows.locator('.bm-row__time').allTextContents()).toEqual(['4.5×', '2.5×', '2.7×', '2.3×']);
+    for (const time of await rows.locator('.bm-row__time').all()) await expect(time).toBeVisible();
+    await expect(page.locator('.bm-cloud__lede')).toContainText(
+      'Delegation took longer in all 4: 2.3 to 4.5 times as long as cloud only.',
+    );
+    await page.goto(ZH_INDEX);
+    expect(await rows.locator('.bm-row__time').allTextContents()).toEqual(['4.5 倍', '2.5 倍', '2.7 倍', '2.3 倍']);
+    await expect(page.locator('.bm-cloud__lede')).toContainText('4 組的委派耗時都比純雲端長，是 2.3 到 4.5 倍。');
   });
 
   test('row sources link to GitHub, paired row links internally', async ({ page }) => {
@@ -358,6 +375,7 @@ test.describe('benchmarks — layout and mobile', () => {
     const rows = page.locator('.bm-row__link');
     await expect(rows.first()).toBeVisible();
     await expect(rows.first().locator('.bm-row__pct')).toBeVisible();
+    await expect(rows.first().locator('.bm-row__time')).toBeVisible();
   });
 
   test('paired tables keep values and legend visible on mobile', async ({ page }) => {
