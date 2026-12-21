@@ -1,5 +1,7 @@
 # Old｜Python / Flutter / Go 跨端應用 實測
 
+[English](../en/field/2026-12-03-old-python-flutter-go.md) | **繁體中文**
+
 <!-- heptabase-card-id: b8f72ccd-5e56-4a0d-8670-7d7f06e3dcc9 -->
 
 > 返回 [實測報告總覽](README.md) ｜ [機台規格對照表](../hardware-profiles.md)

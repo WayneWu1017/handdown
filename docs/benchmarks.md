@@ -1,6 +1,6 @@
 # handdown benchmarks
 
-[Install handdown](../README.md#installation) · [How we measure results](benchmarks/methodology.md) · [中文原始報告](reports/README.md)
+[Install handdown](../README.md#installation) · [How we measure results](benchmarks/methodology.md) · [Full reports](reports/en/README.md) · [中文原始報告](reports/README.md)
 
 How much cloud work can you hand to a local model? The answer depends on what you want to save. In our seven-task comparison, delegation reduced **price-weighted cloud usage by 27.2%** but took **2.7× as long**. On one multi-file Python feature, it saved 67.4%. On a TypeScript API client, it cost 12.0% more.
 
@@ -19,4 +19,4 @@ How much cloud work can you hand to a local model? The answer depends on what yo
 
 Only the **cloud comparisons** include a cloud-only baseline. The **field reports** follow real work through review and delivery. The **model studies** call the local model directly through handdown, without a cloud agent. Combining their pass rates or treating lines written locally as tokens saved would mix different measurements.
 
-The reports cover builds tested through December 18, 2026. Older reports use the project's previous name, `llm-bridge`. Each page links to the original Traditional Chinese reports so you can check the exact version, hardware and test conditions.
+The reports cover builds tested through December 18, 2026. Older reports use the project's previous name, `llm-bridge`. The full English reports include the version, hardware and test conditions. Each links to its Traditional Chinese original.

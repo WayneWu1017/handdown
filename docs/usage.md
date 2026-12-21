@@ -412,7 +412,7 @@ Every `await_task` makes the cloud agent re-read the whole conversation, so poll
 - Put tests and implementation in the same task rather than delegating "red" and then "green", unless you really need to see the failing state first. Splitting doubles the round trips.
 - The local model sometimes gets things wrong (bit fields, unfamiliar syntax). Still read the verify result and spot-check `git diff`; do not skip it just because the work was delegated.
 
-These tips come from one measured session of 11 delegated tasks, in which the local model wrote about 1,900 lines of working code; see [this field report](reports/field/2026-12-04-v0.1.0-rust-tauri-windows-service.md) (Traditional Chinese). Most of the saving is the "read, edit, fail to compile, edit again" loop absorbed locally, which never piles up in the cloud conversation context. Finely split delegations and mistakes the cloud agent has to fix cancel part of it out, so how you delegate decides the net saving.
+These tips come from one measured session of 11 delegated tasks, in which the local model wrote about 1,900 lines of working code; see [this field report](reports/en/field/2026-12-04-v0.1.0-rust-tauri-windows-service.md). Most of the saving is the "read, edit, fail to compile, edit again" loop absorbed locally, which never piles up in the cloud conversation context. Finely split delegations and mistakes the cloud agent has to fix cancel part of it out, so how you delegate decides the net saving.
 
 ## What the local model can do
 

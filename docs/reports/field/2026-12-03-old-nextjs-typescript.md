@@ -1,5 +1,7 @@
 # Old｜Next.js / TypeScript 全端網頁 實測
 
+[English](../en/field/2026-12-03-old-nextjs-typescript.md) | **繁體中文**
+
 <!-- heptabase-card-id: fdeca19b-6ce8-4e72-a11f-5a48c7c61913 -->
 
 > 返回 [實測報告總覽](README.md) ｜ [機台規格對照表](../hardware-profiles.md)

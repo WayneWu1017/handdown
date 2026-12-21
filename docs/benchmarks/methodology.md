@@ -1,6 +1,6 @@
 # How to read and reuse the benchmarks
 
-[Benchmarks](../benchmarks.md) · [Original reports](../reports/README.md)
+[Benchmarks](../benchmarks.md) · [Full reports](../reports/en/README.md)
 
 ## Three different units of evidence
 
@@ -24,7 +24,7 @@ For the cloud comparisons, the experiment runner checked the final result indepe
 
 ## Download the data
 
-All paths in `source` are relative to the repository root. A batch or experiment supplies the source for its nested records. Missing measurements stay absent or `null`. Figures in the model tables are rounded means from the reports.
+Each `source` path is relative to the repository root and points to the original Traditional Chinese report. Its English translation uses the same filename under `docs/reports/en/`. Each experiment or batch is counted once. A batch or experiment supplies the source for its nested records. Missing measurements stay absent or `null`. Figures in the model tables are rounded means from the reports.
 
 | JSON | Contents and caveats |
 | --- | --- |
@@ -35,7 +35,7 @@ All paths in `source` are relative to the repository root. A batch or experiment
 
 ## Maintain the snapshot
 
-Run these commands from the repository root with Python 3.10 or newer. The exporter rebuilds the field and cloud JSON from the original Markdown. The model and hardware JSON are curated from [the comparison matrix](../reports/model-comparison/2026-12-08-isolating-version-engine-quant.md) and [hardware profiles](../reports/hardware-profiles.md).
+Run these commands from the repository root with Python 3.10 or newer. The exporter rebuilds the field and cloud JSON from the original Markdown. The model and hardware JSON are curated from [the comparison matrix](../reports/en/model-comparison/2026-12-08-isolating-version-engine-quant.md) and [hardware profiles](../reports/en/hardware-profiles.md).
 
 ```sh
 python scripts/export_benchmarks.py

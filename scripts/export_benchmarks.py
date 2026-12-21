@@ -30,6 +30,33 @@ INITIAL_NOTE = (
     "The appendix omits four T8 rows. Both totals use the published group figures."
 )
 
+# These 12 batches lack delivery classification. The field review
+# (docs/benchmarks/real-world.md, the rows marked †) reconstructed their
+# deliveries after the fact. The review only publishes a total delivery count
+# for them (no independent/assisted split), so their evidence stays
+# "retrospective" and their deliveries are counted without a split.
+RETROSPECTIVE_DELIVERIES = {
+    "2026-12-02-v0.1.0-rust-tauri-svelte.md",
+    "2026-12-03-old-nextjs-typescript.md",
+    "2026-12-03-old-python-flutter-go.md",
+    "2026-12-03-v0.1.0-rust-tauri-svelte.md",
+    "2026-12-04-v0.1.0-rust-tauri-windows-service.md",
+    "2026-12-07-v0.2.0-vue-typescript.md",
+    "2026-12-09-v0.3.0-rust-tauri-vanilla.md",
+    "2026-12-09-v0.4.0-rust-tauri-svelte.md",
+    "2026-12-10-v0.4.0-rust-tauri-vanilla.md",
+    "2026-12-11-v0.5.1-rust-tauri-svelte.md",
+    "2026-12-12-v0.6.0-rust-tokio-mcp.md",
+    "2026-12-13-v0.7.0-rust-tokio-mcp.md",
+}
+
+# Delivery classes recorded per task row as `原生狀態 / 交付分類`, in report order.
+DELIVERY_CLASSES = ("獨立成功", "協作成功", "部分完成", "完全失敗")
+NATIVE_STATUSES = {"success", "verify_failed", "gave_up", "running", "needs_input", "cancelled", "timed_out"}
+_TASK_ROW = re.compile(r"(?:Task|任務)\s+(\d+[a-z]?)")
+_RESULT_WITH_CLASS = re.compile(r"`([a-z_]+)\s*/\s*([^`/]+?)\s*`")
+_RESULT_PLAIN = re.compile(r"`([a-z_]+)`")
+
 
 def _code(value: str) -> str | None:
     value = value.strip().strip("`")
@@ -77,9 +104,106 @@ def _rows_after_table(lines: list[str], header_i: int) -> list[list[str]]:
     return out
 
 
-def parse_field_readme(text: str) -> dict:
+def _field_summary_counts(text: str, source: str) -> dict:
+    """The report's 交付與保留產出摘要 table as {label: count}; rows whose value
+    is not a plain count (percentages, line counts) are skipped."""
+    lines = text.split("\n")
+    try:
+        header = _find_table(lines, lambda c: c[:1] == ["評估指標"])
+    except ValueError:
+        return {}
+    counts = {}
+    for cells in _rows_after_table(lines, header):
+        if len(cells) != 2:
+            raise ValueError(f"{source}: summary row needs 2 cells, got {len(cells)}: '{cells}'")
+        try:
+            counts[cells[0]] = _num(cells[1], source)
+        except ValueError:
+            continue
+    return counts
+
+
+def _task_rows(text: str, source: str) -> list[dict]:
+    """Individual task rows of the section 1 table: the table whose header
+    starts with a 任務 column. Returns one record per row with the native
+    status and, when the report classifies delivery, the delivery class."""
+    lines = text.split("\n")
+    try:
+        header = _find_table(lines, lambda c: c[0] == "任務")
+    except ValueError:
+        raise ValueError(f"{source}: no task table found")
+    rows, seen = [], set()
+    for cells in _rows_after_table(lines, header):
+        label = cells[0].strip().strip("*").strip()
+        match = _TASK_ROW.fullmatch(label)
+        if not match:
+            if rows:
+                break  # the first non-task row ends the task rows (合計 rows, footnotes)
+            raise ValueError(f"{source}: unrecognized task row label '{cells[0]}'")
+        task = match[1]
+        if task in seen:
+            raise ValueError(f"{source}: duplicate task row {task}")
+        seen.add(task)
+        if len(cells) < 4:
+            raise ValueError(f"{source}: task row needs 4 cells, got {len(cells)}: '{cells}'")
+        result = cells[3]
+        status = classification = None
+        if m := _RESULT_WITH_CLASS.search(result):
+            status, classification = m.group(1), m.group(2).strip()
+        elif m := _RESULT_PLAIN.search(result):
+            status = m.group(1)
+        if status is None:
+            raise ValueError(f"{source}: cannot parse the result cell '{result}'")
+        if status not in NATIVE_STATUSES:
+            raise ValueError(f"{source}: unknown native status '{status}' in '{result}'")
+        if classification is not None and classification not in DELIVERY_CLASSES:
+            raise ValueError(f"{source}: unknown delivery classification '{classification}' in '{result}'")
+        rows.append({"task": task, "passed": status == "success", "classification": classification})
+    if not rows:
+        raise ValueError(f"{source}: the task table has no rows")
+    return rows
+
+
+def classify_delivery(text: str, source: str, tasks: int) -> dict:
+    """Delivery counts derived from the individual task rows. The report's own
+    summary table is only a cross-check; rows without a delivery class leave
+    the batch unclassified instead of assuming a delivery."""
+    rows = _task_rows(text, source)
+    if len(rows) != tasks:
+        raise ValueError(f"{source}: the task table lists {len(rows)} rows but the batch table says {tasks}")
+    passed = sum(1 for r in rows if r["passed"])
+    independent = sum(1 for r in rows if r["classification"] == "獨立成功")
+    assisted = sum(1 for r in rows if r["classification"] == "協作成功")
+    partial = sum(1 for r in rows if r["classification"] == "部分完成")
+    # The intersection counted straight from the rows: delivered without a
+    # native pass is never derived as delivered minus passed.
+    without_pass = sum(1 for r in rows if not r["passed"] and r["classification"] in ("獨立成功", "協作成功"))
+    failed = sum(1 for r in rows if r["classification"] == "完全失敗")
+    classified = independent + assisted + partial + failed
+    if 0 < classified < len(rows):
+        raise ValueError(f"{source}: only {classified} of {len(rows)} task rows carry a delivery classification")
+    if classified == len(rows):
+        summary = _field_summary_counts(text, source)
+        if "委派任務數" in summary and summary["委派任務數"] != tasks:
+            raise ValueError(f"{source}: the summary counts {summary['委派任務數']} tasks, not {tasks}")
+        for label, counted in (("獨立成功", independent), ("協作成功", assisted),
+                               ("部分完成", partial), ("完全失敗", failed)):
+            if label in summary and summary[label] != counted:
+                raise ValueError(f"{source}: the summary counts {counted} {label} tasks, not {summary[label]}")
+    return {
+        "passed": passed,
+        "delivered": independent + assisted if classified == len(rows) else None,
+        "assisted": assisted if classified == len(rows) else None,
+        "without_pass": without_pass if classified == len(rows) else None,
+        "partial": partial if classified == len(rows) else None,
+        "evidence": "classified" if classified == len(rows) else "unknown",
+    }
+
+
+def parse_field_readme(text: str, root: Path | None = None) -> dict:
     """One record per row of the batch table; each batch's source is the
     unique report file its stack cell links to."""
+    root = root or REPO_ROOT
     lines = text.split("\n")
     header = _find_table(lines, lambda c: len(c) >= 3 and c[:2] == ["日期", "版本"] and c[2].startswith("技術棧"))
     batches = []
@@ -97,13 +221,29 @@ def parse_field_readme(text: str) -> dict:
             raise ValueError(f"the stack cell has no Markdown link: '{stack_cell}'")
         stack = re.sub(r"（[^）]*）$", "", link.group(1)).replace("原生前端", "vanilla JS")
         stack = re.sub(r"\s*(?:跨端應用|全端網頁|桌面應用|網頁應用|伺服器應用|全端應用)$", "", stack)
-        source = f"{FIELD_DIR}/{link.group(2)}"
-        if not (REPO_ROOT / source).is_file():
+        name = link.group(2)
+        if not re.fullmatch(r"[\w.-]+\.md", name):
+            raise ValueError(f"expected a field report filename: {name}")
+        source = f"{FIELD_DIR}/{name}"
+        if not (root / source).is_file():
             raise ValueError(f"the linked report does not exist: {source}")
         machine, engines, models = machine_cell.split("/")
         pass_m = re.fullmatch(r"`?(\d+)\s*/\s*(\d+)`?", pass_cell)
         if not pass_m or not 0 <= int(pass_m[1]) <= int(pass_m[2]) or int(pass_m[2]) == 0:
             raise ValueError(f"cannot parse the pass rate cell '{pass_cell}'")
+        passed, tasks = int(pass_m.group(1)), int(pass_m.group(2))
+        if name in RETROSPECTIVE_DELIVERIES:
+            # The review reconstructed these deliveries after the fact and
+            # could not reliably split them by how the code reached delivery.
+            delivery = {"delivered": tasks, "assisted": None,
+                        "without_pass": tasks - passed, "evidence": "retrospective"}
+        else:
+            derived = classify_delivery((root / source).read_text(encoding="utf-8"), source, tasks)
+            if derived["passed"] != passed:
+                raise ValueError(
+                    f"{source}: the task rows show {derived['passed']} passes but the batch table says {passed}"
+                )
+            delivery = derived
         batches.append(
             {
                 "source": source,
@@ -114,8 +254,12 @@ def parse_field_readme(text: str) -> dict:
                 "machine": _code(machine),
                 "engines": [_code(e) for e in engines.split(",")],
                 "models": [_code(m) for m in models.split(",")],
-                "passed": int(pass_m.group(1)),
-                "tasks": int(pass_m.group(2)),
+                "passed": passed,
+                "tasks": tasks,
+                "delivered": delivery["delivered"],
+                "assisted": delivery["assisted"],
+                "delivered_without_native_pass": delivery["without_pass"],
+                "evidence": delivery["evidence"],
             }
         )
     if not batches:
