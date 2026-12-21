@@ -188,7 +188,16 @@ pub async fn run_task(
     run.screens.publish(&mut run.stats);
     run.stats.elapsed = started.elapsed();
     let _ = run.rec.finalize();
-    let changes = compute_changes(&run.sb, &run.rec.touched());
+    let mut changes = compute_changes(&run.sb, &run.rec.touched());
+    let command_only: Vec<String> = run
+        .rec
+        .command_only()
+        .iter()
+        .map(|p| run.sb.relative(p))
+        .collect();
+    for c in &mut changes {
+        c.by_command = command_only.contains(&c.rel);
+    }
     let mut note = if run.account.is_empty() {
         run.note.clone()
     } else {
@@ -1022,6 +1031,9 @@ a command changes; finish without it"
         let timeout = remaining.min(Duration::from_secs(limits.check_timeout_secs));
         let result = run_verify_cancellable(cmd, &cwd, timeout, cancel, &input.verify_env).await;
         let changes = snapshot.map(|s| s.settle(&self.sb, &self.rec));
+        if let Some(c) = &changes {
+            self.stats.protected.extend(c.protected.iter().cloned());
+        }
         if changes.as_ref().is_some_and(|c| !c.changed.is_empty()) {
             self.unchanged_since_failure = false;
         }

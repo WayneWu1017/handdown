@@ -5,6 +5,19 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- `revert_task` now leaves files that only changed while a command ran (a formatter's work, or
+  someone else's edits); `force=true` undoes them too. The report lists them apart, under
+  `changed while commands ran`.
+
+### Fixed
+
+- A protected file (such as `CLAUDE.md` or anything under `.claude/`) that someone else changed
+  while a command ran is no longer lost: handdown still puts it back, but keeps a copy of the
+  replaced content and warns about it in the report.
+- The instructions handdown sends to the cloud agent state the current diff limits.
+
 ## v0.13.1 - 2026-12-20
 
 ### Changed

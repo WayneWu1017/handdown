@@ -169,13 +169,17 @@ async fn command_runs_after_edits_and_its_changes_can_be_reverted() {
         out.report
     );
     assert!(out.report.contains("made.txt (new, +1)"), "{}", out.report);
-    // revert_task deletes what the command made.
+    // revert_task takes the edit back and leaves what only the command made...
     let report = e.store.revert("t1", false).unwrap();
-    assert!(!path(&e, "made.txt").exists(), "{report:?}");
+    assert_eq!(report.kept_command_changes, ["made.txt"], "{report:?}");
+    assert!(path(&e, "made.txt").is_file());
     assert_eq!(
         std::fs::read_to_string(path(&e, "src/a.txt")).unwrap(),
         "hello\n"
     );
+    // ...until force.
+    let report = e.store.revert("t1", true).unwrap();
+    assert!(!path(&e, "made.txt").exists(), "{report:?}");
     assert_consistent(&saved(&e));
 }
 
@@ -234,9 +238,9 @@ async fn cancelled_command_still_records_changes() {
         "{:?}",
         start.elapsed()
     );
-    // The command had created the file before it was cancelled; revert removes it.
+    // The command had created the file before it was cancelled; revert with force removes it.
     assert!(path(&e, "made.txt").is_file());
-    let report = e.store.revert("t1", false).unwrap();
+    let report = e.store.revert("t1", true).unwrap();
     assert!(report.deleted.iter().any(|r| r == "made.txt"), "{report:?}");
     assert!(!path(&e, "made.txt").exists());
     assert_consistent(&saved(&e));
@@ -362,8 +366,13 @@ async fn run_check_changes_are_recorded() {
     );
     assert!(path(&e, "made.txt").is_file());
     assert!(out.report.contains("checks: 1"), "{}", out.report);
-    assert!(out.report.contains("changed: made.txt"), "{}", out.report);
-    let report = e.store.revert("t1", false).unwrap();
+    assert!(
+        out.report
+            .contains("changed while commands ran: made.txt (new, +1)"),
+        "{}",
+        out.report
+    );
+    let report = e.store.revert("t1", true).unwrap();
     assert!(!path(&e, "made.txt").exists(), "{report:?}");
     assert_consistent(&saved(&e));
 }

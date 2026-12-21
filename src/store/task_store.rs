@@ -272,8 +272,17 @@ Changes made so far are kept; use revert_task to undo them.",
                 report.skipped_conflicts.push(e.rel.clone());
                 continue;
             }
-            match &e.snapshot {
-                Some(snap) if e.existed => {
+            // What only changed while a command ran may be someone else's work.
+            if !force && e.by_command && e.tool_base.is_none() {
+                report.kept_command_changes.push(e.rel.clone());
+                continue;
+            }
+            let (existed, snapshot) = match &e.tool_base {
+                Some(base) if !force => (base.existed, &base.snapshot),
+                _ => (e.existed, &e.snapshot),
+            };
+            match snapshot {
+                Some(snap) if existed => {
                     if let Some(parent) = e.abs.parent() {
                         std::fs::create_dir_all(parent)?;
                     }

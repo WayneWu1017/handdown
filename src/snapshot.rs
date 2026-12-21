@@ -53,10 +53,24 @@ pub struct CommandChanges {
     pub changed: Vec<String>,
     /// Protected files, put back (sorted).
     pub restored: Vec<String>,
+    /// The same files with the copy kept of what each one held, and those left as they
+    /// are because no copy could be kept.
+    pub protected: Vec<ProtectedChange>,
     /// New files left alone because an ignore rule changed (sorted).
     pub unrecorded: Vec<String>,
     /// Recording or restoring failed (sorted).
     pub failed: Vec<String>,
+}
+
+/// A protected file that changed while a command ran. The command may not have done it:
+/// whatever was there is kept before the file is put back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProtectedChange {
+    pub rel: String,
+    /// Where the replaced content is; None when there was none (the file was gone).
+    pub saved: Option<String>,
+    /// False when no copy could be kept, so the file was left as it is.
+    pub put_back: bool,
 }
 
 /// One file seen by [`list`].
@@ -341,7 +355,15 @@ impl Snapshot {
             }
             // Protected files are never recorded, always put back.
             let (done, list) = if e.protected {
-                (restore(&e.abs, original), &mut out.restored)
+                let Ok(saved) = keep_copy(rec, &e.abs) else {
+                    out.left(&e.rel);
+                    continue;
+                };
+                let done = restore(&e.abs, original);
+                if done.is_ok() {
+                    out.put_back(&e.rel, saved);
+                }
+                (done, &mut out.restored)
             } else {
                 (
                     rec.record_original(&e.abs, Some(original)),
@@ -361,7 +383,15 @@ impl Snapshot {
             let (done, list) = if unsure {
                 (Ok(()), &mut out.unrecorded)
             } else if f.protected {
-                (std::fs::remove_file(&f.abs), &mut out.restored)
+                let Ok(saved) = keep_copy(rec, &f.abs) else {
+                    out.left(&rel);
+                    continue;
+                };
+                let done = std::fs::remove_file(&f.abs);
+                if done.is_ok() {
+                    out.put_back(&rel, saved);
+                }
+                (done, &mut out.restored)
             } else {
                 (rec.record_original(&f.abs, None), &mut out.changed)
             };
@@ -395,6 +425,36 @@ impl Snapshot {
                 let parent = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
                 !self.rules.contains_key(rel) && self.dirs.contains(parent)
             })
+    }
+}
+
+impl CommandChanges {
+    fn put_back(&mut self, rel: &str, saved: Option<String>) {
+        self.protected.push(ProtectedChange {
+            rel: rel.to_string(),
+            saved,
+            put_back: true,
+        });
+    }
+
+    fn left(&mut self, rel: &str) {
+        self.failed.push(rel.to_string());
+        self.protected.push(ProtectedChange {
+            rel: rel.to_string(),
+            saved: None,
+            put_back: false,
+        });
+    }
+}
+
+/// Keep what the regular file at `abs` holds now; Ok(None) when there is no file, or a
+/// link (which has no content of its own).
+fn keep_copy(rec: &TaskRecorder, abs: &Path) -> io::Result<Option<String>> {
+    match abs.symlink_metadata() {
+        Ok(m) if m.is_file() => rec.save_replaced(abs, &std::fs::read(abs)?).map(Some),
+        Ok(_) => Ok(None),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
     }
 }
 
@@ -514,7 +574,7 @@ mod tests {
         );
 
         rec.finalize().unwrap();
-        let r = store.revert("t1", false).unwrap();
+        let r = store.revert("t1", true).unwrap();
         assert_eq!(
             r.restored,
             vec!["src/a.txt".to_string(), "src/gone.txt".to_string()],
@@ -570,7 +630,7 @@ mod tests {
         assert_eq!(out.changed, ["src/w.go"], "{out:?}");
         assert_eq!(read(root, "src/w.go"), "a\r\nc\r\n");
         rec.finalize().unwrap();
-        store.revert("t1", false).unwrap();
+        store.revert("t1", true).unwrap();
         assert_eq!(read(root, "src/w.go"), "a\r\nb\r\n");
     }
 
@@ -732,7 +792,7 @@ mod tests {
         assert!(out.restored.is_empty() && out.failed.is_empty(), "{out:?}");
         // revert_task leaves `.env` alone and puts `.gitignore` back.
         rec.finalize().unwrap();
-        store.revert("t1", false).unwrap();
+        store.revert("t1", true).unwrap();
         assert!(root.join(".env").exists());
         assert_eq!(read(root, ".env"), "SECRET=1\n");
         assert_eq!(read(root, ".gitignore"), ".env\n");

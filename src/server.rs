@@ -114,7 +114,8 @@ pub struct TaskIdParams {
 pub struct RevertParams {
     /// Task id from delegate_task.
     pub task_id: String,
-    /// Also overwrite files that were changed after the task ended (default false).
+    /// Also undo what force=false leaves: files changed after the task ended, and files
+    /// that only changed while the task's commands ran (default false).
     #[serde(default)]
     pub force: Option<bool>,
 }
@@ -229,7 +230,7 @@ impl HanddownServer {
     }
 
     #[tool(
-        description = "Undo a finished task's file changes. Files changed by someone else after the task ended are skipped unless force is true."
+        description = "Undo a finished task's file changes. Files changed by someone else after the task ended are skipped, and files that only changed while the task's commands ran (a formatter, or someone else working in the project) are left, unless force is true."
     )]
     async fn revert_task(
         &self,
@@ -244,12 +245,19 @@ impl HanddownServer {
                         v.join(", ")
                     }
                 };
-                ok(format!(
+                let mut text = format!(
                     "restored: {}\ndeleted: {}\nskipped (changed since task ended; use force=true to overwrite): {}",
                     list(&r.restored),
                     list(&r.deleted),
                     list(&r.skipped_conflicts)
-                ))
+                );
+                if !r.kept_command_changes.is_empty() {
+                    text.push_str(&format!(
+                        "\nleft (changed while commands ran, maybe by someone else; use force=true to undo them too): {}",
+                        list(&r.kept_command_changes)
+                    ));
+                }
+                ok(text)
             }
             Err(e) => fail(e),
         }
@@ -328,7 +336,7 @@ impl HanddownServer {
 #[tool_handler(
     router = self.tool_router,
     name = "handdown",
-    instructions = "Delegates coding work to a local model to save cloud quota.\nGood fits: any task where you can say what done looks like and a command can check it, not only that it compiles (a feature across several files, a new module, a long test suite, a compile-and-fix loop). Put the definition of done and the decisions already made in `task`, known files/symbols in `files`.\nKeep for yourself what no command can judge: requirements, design, how a screen compares with a design, cross-system behaviour no test exercises, the final review.\nWhen the project's .handdown.toml sets `screenshot`, handdown checks screenshots for broken layouts, so front-end changes are good fits too; read any WARNING in the report.\nPoor fits: edits of about 40 lines or less (do them yourself, the round trip costs more) and splitting test and implementation into two delegations (hand over both in one task).\nSize it: `reasoning: \"low\"` for small, fully specified changes; default `medium`; `high` only for tricky logic; avoid `none`. `max_tool_calls`: 30 for one file, otherwise leave it unset (limit 120 by default).\nIf the result says status: running, wait without polling: run `handdown wait <task_id> [<task_id> ...]` as a background command (see AGENTS.md / CLAUDE.md), or call await_task.\nTo compare local models, pass `model` to delegate_task, but only when handdown_status says model switching is supported.\nOn gave_up or verify_failed with a diff that heads the right way, call continue_task instead of starting over.\nOn needs_input, answer the question with continue_task (instruction); answer it yourself only when that follows from what the user asked, the code or decisions already made, otherwise ask the user first.\nA `diff:` section in the report is the whole change (the report has one when the diff is 600 lines or fewer): read it instead of running `git diff`; without one (over 600 lines, or only binary files) spot-check the listed files with `git diff` instead of re-reading everything. A passing verify covers only what it runs: read tests the local model wrote.\nIf the change is wrong, call revert_task, or fix it yourself."
+    instructions = "Delegates coding work to a local model to save cloud quota.\nGood fits: any task where you can say what done looks like and a command can check it, not only that it compiles (a feature across several files, a new module, a long test suite, a compile-and-fix loop). Put the definition of done and the decisions already made in `task`, known files/symbols in `files`.\nKeep for yourself what no command can judge: requirements, design, how a screen compares with a design, cross-system behaviour no test exercises, the final review.\nWhen the project's .handdown.toml sets `screenshot`, handdown checks screenshots for broken layouts, so front-end changes are good fits too; read any WARNING in the report.\nPoor fits: edits of about 40 lines or less (do them yourself, the round trip costs more) and splitting test and implementation into two delegations (hand over both in one task).\nSize it: `reasoning: \"low\"` for small, fully specified changes; default `medium`; `high` only for tricky logic; avoid `none`. `max_tool_calls`: 30 for one file, otherwise leave it unset (limit 120 by default).\nIf the result says status: running, wait without polling: run `handdown wait <task_id> [<task_id> ...]` as a background command (see AGENTS.md / CLAUDE.md), or call await_task.\nTo compare local models, pass `model` to delegate_task, but only when handdown_status says model switching is supported.\nOn gave_up or verify_failed with a diff that heads the right way, call continue_task instead of starting over.\nOn needs_input, answer the question with continue_task (instruction); answer it yourself only when that follows from what the user asked, the code or decisions already made, otherwise ask the user first.\nA `diff:` section in the report is the whole change of every file except those on the `not in the diff:` line (it is attached when the diff is 600 lines and 48000 bytes or less): read it instead of running `git diff`; without one spot-check the listed files with `git diff` instead of re-reading everything. A passing verify covers only what it runs: read tests the local model wrote.\nIf the change is wrong, call revert_task, or fix it yourself."
 )]
 impl ServerHandler for HanddownServer {}
 
