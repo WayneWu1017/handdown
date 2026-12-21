@@ -3,7 +3,7 @@
   <img width="100%" src="assets/brand/handdown-banner-compact.svg" alt="handdown — Think in the cloud. Hand the coding down.">
 </picture>
 
-[English](README.md) · [快速安裝](#安裝) · [實測結果](#效益) · [使用文件](docs/usage.zh-TW.md)
+[官方網站](https://handdown.dev/zh-tw/) · [English](README.md) · [快速安裝](#安裝) · [實測結果](#效益) · [使用文件](docs/usage.zh-TW.md)
 
 **handdown** 是一個 MCP server，讓 Claude Code、Codex 和 Antigravity 把寫程式的工作委派給**地端模型**，節省雲端額度。
 

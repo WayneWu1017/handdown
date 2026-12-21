@@ -3,7 +3,7 @@
   <img width="100%" src="assets/brand/handdown-banner-compact.svg" alt="handdown — Think in the cloud. Hand the coding down.">
 </picture>
 
-[繁體中文](README.zh-TW.md) · [Install](#installation) · [Benchmarks](docs/benchmarks.md) · [Docs](docs/usage.md)
+[Website](https://handdown.dev/) · [繁體中文](README.zh-TW.md) · [Install](#installation) · [Benchmarks](docs/benchmarks.md) · [Docs](docs/usage.md)
 
 **handdown** is an MCP server that lets Claude Code, Codex and Antigravity delegate coding tasks to a **local model** to save cloud quota.
 
