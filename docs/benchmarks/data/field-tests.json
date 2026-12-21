@@ -403,6 +403,26 @@
       "evidence": "classified"
     },
     {
+      "source": "docs/reports/field/2026-12-15-v0.11.0-vue-aspnetcore.md",
+      "date": "2026-12-15",
+      "version": "v0.11.0",
+      "stack": "Vue 3 / TypeScript / ASP.NET Core",
+      "cloud": "Codex TUI / gpt-6.3-astra",
+      "machine": "win-5090",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-35b-a3b"
+      ],
+      "passed": 0,
+      "tasks": 4,
+      "delivered": 4,
+      "assisted": 4,
+      "delivered_without_native_pass": 4,
+      "evidence": "classified"
+    },
+    {
       "source": "docs/reports/field/2026-12-16-v0.12.0-go-python-nextjs-flutter.md",
       "date": "2026-12-16",
       "version": "v0.12.0",
@@ -419,6 +439,46 @@
       "tasks": 2,
       "delivered": 2,
       "assisted": 2,
+      "delivered_without_native_pass": 0,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-16-v0.12.0-vue-aspnetcore.md",
+      "date": "2026-12-16",
+      "version": "v0.12.0",
+      "stack": "Vue 3 / TypeScript / ASP.NET Core",
+      "cloud": "Codex TUI / gpt-6.3-astra",
+      "machine": "win-5090",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-35b-a3b"
+      ],
+      "passed": 2,
+      "tasks": 3,
+      "delivered": 3,
+      "assisted": 3,
+      "delivered_without_native_pass": 1,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-17-v0.12.0-vue-aspnetcore.md",
+      "date": "2026-12-17",
+      "version": "v0.12.0",
+      "stack": "Vue 3 / TypeScript / ASP.NET Core",
+      "cloud": "Codex TUI / gpt-6.3-astra",
+      "machine": "win-5090",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-35b-a3b"
+      ],
+      "passed": 1,
+      "tasks": 1,
+      "delivered": 1,
+      "assisted": 1,
       "delivered_without_native_pass": 0,
       "evidence": "classified"
     },

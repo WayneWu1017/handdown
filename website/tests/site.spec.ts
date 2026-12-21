@@ -220,12 +220,12 @@ test.describe('navigation', () => {
 
   test('benchmark summary counts derive from public data', async ({ page }) => {
     await page.goto('/');
-    // field-tests.json: 26 batches, 156 tasks; ab-experiments.json: 4 experiments
-    await expect(page.locator('main')).toContainText('156');
-    await expect(page.locator('main')).toContainText('154 of 156');
+    // field-tests.json: 29 batches, 164 tasks; ab-experiments.json: 4 experiments
+    await expect(page.locator('main')).toContainText('164');
+    await expect(page.locator('main')).toContainText('162 of 164');
     await page.goto('/zh-tw/');
-    await expect(page.locator('main')).toContainText('156 項任務');
-    await expect(page.locator('main')).toContainText('154 項');
+    await expect(page.locator('main')).toContainText('164 項任務');
+    await expect(page.locator('main')).toContainText('162 項');
   });
 
   test('slogan stays English in both locales', async ({ page }) => {
