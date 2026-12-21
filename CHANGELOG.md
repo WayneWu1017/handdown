@@ -7,6 +7,8 @@ entries for those versions use the names of that time.
 
 ### Added
 
+- The report names files of the task that someone else also changed while it ran
+  (`also changed by someone else`), and `revert_task` leaves them unless `force=true`.
 - The report shows where the time of a run went: a `time:` line after `work:` lists the model,
   tools, snapshots, checks, verify and screenshots with the share of the total each took.
 

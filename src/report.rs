@@ -149,6 +149,8 @@ pub struct RunStats {
     pub screens: Option<ScreenReport>,
     /// Protected files that changed while a command ran, in order.
     pub protected: Vec<ProtectedChange>,
+    /// Files of the task that someone else changed too.
+    pub mixed: Vec<String>,
 }
 
 /// One screen the screenshot check calls broken, with where its pictures are.
@@ -496,6 +498,25 @@ pub fn render(
     }
     if let Some(line) = protected_line(&stats.protected) {
         lines.push(line);
+    }
+    if !stats.mixed.is_empty() {
+        let mut list: Vec<String> = stats
+            .mixed
+            .iter()
+            .take(MAX_CHANGED_LISTED)
+            .map(|rel| one_line(rel))
+            .collect();
+        if stats.mixed.len() > MAX_CHANGED_LISTED {
+            list.push(format!(
+                "… and {} more",
+                stats.mixed.len() - MAX_CHANGED_LISTED
+            ));
+        }
+        lines.push(format!(
+            "also changed by someone else: {} (the diff for these mixes their edits with \
+             the task's; revert_task leaves them unless force=true)",
+            list.join(", ")
+        ));
     }
     let after_limit = match stats.verify_context {
         VerifyContext::AfterToolLimit => " (run after the tool-call limit)",

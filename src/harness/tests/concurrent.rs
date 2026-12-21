@@ -156,3 +156,131 @@ async fn an_edit_after_a_command_change_reverts_to_what_the_command_left() {
     e.store.revert("t1", true).unwrap();
     assert_eq!(read(&e, "notes.txt").as_deref(), Some("before\n"));
 }
+
+/// A scripted model, with something that happens in the project just before one of its turns.
+struct Interrupted {
+    model: ScriptedBackend,
+    before_turn: usize,
+    turn: std::sync::atomic::AtomicUsize,
+    action: Box<dyn Fn() + Send + Sync>,
+}
+
+impl crate::llm::ChatBackend for Interrupted {
+    fn chat<'a>(
+        &'a self,
+        req: crate::llm::ChatRequest<'a>,
+        progress: crate::llm::ProgressFn<'a>,
+    ) -> crate::llm::ChatFuture<'a> {
+        let turn = self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if turn == self.before_turn {
+            (self.action)();
+        }
+        self.model.chat(req, progress)
+    }
+}
+
+async fn run_interrupted(e: &Env, inp: TaskInput, backend: Interrupted) -> String {
+    let mut inp = inp;
+    inp.timeout_secs = limits().task_timeout_secs;
+    inp.max_tool_calls = limits().max_tool_calls;
+    run_task(
+        &backend,
+        inp,
+        &limits(),
+        None,
+        &e.store,
+        &e.log,
+        CancellationToken::new(),
+        ProgressSink::new(Progress::default()).0,
+    )
+    .await
+    .report
+}
+
+fn interrupted(
+    e: &Env,
+    script: Vec<Result<ChatOutcome, LlmError>>,
+    before_turn: usize,
+    action: fn(&Path),
+) -> Interrupted {
+    let root = e.proj.path().to_path_buf();
+    Interrupted {
+        model: ScriptedBackend::new(script),
+        before_turn,
+        turn: Default::default(),
+        action: Box::new(move || action(&root)),
+    }
+}
+
+fn create_notes() -> Result<ChatOutcome, LlmError> {
+    tool_turn(
+        "create_file",
+        json!({"path": "notes.txt", "content": "mine\nkeep\n"}),
+    )
+}
+
+fn append_theirs(root: &Path) {
+    let path = root.join("notes.txt");
+    let mut text = std::fs::read_to_string(&path).unwrap();
+    text.push_str("theirs\n");
+    std::fs::write(path, text).unwrap();
+}
+
+const ALSO: &str = "also changed by someone else: notes.txt";
+
+#[tokio::test]
+async fn an_edit_by_someone_else_to_a_file_of_the_task_is_flagged_and_kept() {
+    let e = env();
+    // Turn 1 is `finish`: their edit lands after the task's last write.
+    let script = vec![create_notes(), tool_turn("finish", json!({"summary": "d"}))];
+    let backend = interrupted(&e, script, 1, append_theirs);
+    let report = run_interrupted(&e, input(&e, Some("exit 0")), backend).await;
+    assert!(report.contains(ALSO), "{report}");
+
+    let reverted = e.store.revert("t1", false).unwrap();
+    assert_eq!(reverted.skipped_conflicts, ["notes.txt"], "{reverted:?}");
+    assert!(read(&e, "notes.txt").unwrap().contains("theirs"));
+}
+
+#[tokio::test]
+async fn their_edit_is_still_flagged_when_the_task_writes_the_file_again() {
+    let e = env();
+    let script = vec![
+        create_notes(),
+        tool_turn(
+            "edit_file",
+            json!({"path": "notes.txt", "old_text": "mine", "new_text": "mine, again"}),
+        ),
+        tool_turn("finish", json!({"summary": "d"})),
+    ];
+    let backend = interrupted(&e, script, 1, append_theirs);
+    let report = run_interrupted(&e, input(&e, Some("exit 0")), backend).await;
+    assert!(report.contains(ALSO), "{report}");
+    assert_eq!(
+        read(&e, "notes.txt").as_deref(),
+        Some("mine, again\nkeep\ntheirs\n")
+    );
+}
+
+/// A check or the verify may rewrite the task's files (a formatter): that is not someone
+/// else.
+#[tokio::test]
+async fn what_the_tasks_own_commands_rewrite_is_not_flagged() {
+    let e = env();
+    let mut inp = input(&e, Some("echo verified>>notes.txt"));
+    inp.check = Some("echo checked>>notes.txt".into());
+    let script = vec![
+        create_notes(),
+        tool_turn("run_check", json!({})),
+        tool_turn(
+            "edit_file",
+            json!({"path": "notes.txt", "old_text": "keep", "new_text": "kept"}),
+        ),
+        tool_turn("finish", json!({"summary": "d"})),
+    ];
+    let backend = interrupted(&e, script, usize::MAX, |_| {});
+    let report = run_interrupted(&e, inp, backend).await;
+    let now = read(&e, "notes.txt").unwrap();
+    assert!(now.contains("checked") && now.contains("verified"), "{now}");
+    assert!(!report.contains("also changed by someone else"), "{report}");
+}
