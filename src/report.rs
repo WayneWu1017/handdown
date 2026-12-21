@@ -81,6 +81,24 @@ pub struct WebUse {
     pub error: Option<String>,
 }
 
+/// How long each phase of a run took. The phases do not overlap, so they never double count;
+/// whatever they leave of [`RunStats::elapsed`] is the run's `other` time.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PhaseTimes {
+    /// Time waiting for the local model, its turns included.
+    pub model: Duration,
+    /// Every local tool call that is not one of the phases below.
+    pub tools: Duration,
+    /// Taking snapshots and settling them.
+    pub snapshot: Duration,
+    /// The `run_check` / `run_command` processes themselves.
+    pub check: Duration,
+    /// The final verify command.
+    pub verify: Duration,
+    /// All screenshot work: baseline, the screenshot commands and judging screens.
+    pub screenshot: Duration,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct RunStats {
     pub model_turns: u32,
@@ -89,6 +107,8 @@ pub struct RunStats {
     pub verify_attempts: u32,
     pub max_verify_attempts: u32,
     pub elapsed: Duration,
+    /// Where the run's time went, per phase; a continued run reports only its own times.
+    pub phases: PhaseTimes,
     /// Largest `prompt_tokens` of any turn.
     pub peak_context: u64,
     /// The window the context guard uses; None = unknown, so there is no guard.
@@ -483,6 +503,9 @@ pub fn render(
         stats.max_verify_attempts,
         format_duration(stats.elapsed),
     ));
+    if let Some(line) = time_line(stats) {
+        lines.push(line);
+    }
     let reasoning = stats
         .reasoning_tokens
         .map(|n| format!(" (reasoning {})", format_tokens(n)))
@@ -548,6 +571,51 @@ pub fn render(
         ));
     }
     lines.join("\n")
+}
+
+/// The `time: …` line right after `work:`, where each phase's time goes. None when there is
+/// nothing worth showing: `stats.elapsed` under 1 second, or every phase would be omitted.
+fn time_line(stats: &RunStats) -> Option<String> {
+    const MIN_SHOWN: Duration = Duration::from_secs(1);
+    let p = &stats.phases;
+    // The time the phases do not account for.
+    let sum = [
+        p.model,
+        p.tools,
+        p.snapshot,
+        p.check,
+        p.verify,
+        p.screenshot,
+    ]
+    .into_iter()
+    .fold(Duration::ZERO, |a, b| a + b);
+    let other = stats.elapsed.saturating_sub(sum);
+    // Longest first; ties keep this order, so the line is deterministic.
+    let mut shown = [
+        ("model", p.model),
+        ("tools", p.tools),
+        ("snapshot", p.snapshot),
+        ("checks", p.check),
+        ("verify", p.verify),
+        ("screenshots", p.screenshot),
+        ("other", other),
+    ]
+    .into_iter()
+    .filter(|(_, d)| *d >= MIN_SHOWN)
+    .collect::<Vec<_>>();
+    if stats.elapsed < MIN_SHOWN || shown.is_empty() {
+        return None;
+    }
+    shown.sort_by_key(|&(_, d)| std::cmp::Reverse(d));
+    let total = stats.elapsed.as_secs_f64();
+    let parts = shown
+        .iter()
+        .map(|(name, d)| {
+            let pct = (d.as_secs_f64() / total * 100.0).round() as u64;
+            format!("{name} {} ({pct}%)", format_duration(*d))
+        })
+        .collect::<Vec<_>>();
+    Some(format!("time: {}", parts.join(", ")))
 }
 
 pub fn format_duration(d: Duration) -> String {
@@ -904,11 +972,13 @@ b
             lines[4],
             "work: 12 model turns, 14/40 tool calls, 2/3 verify attempts, 3m12s"
         );
+        // No phases were timed: the whole run shows as `other`.
+        assert_eq!(lines[5], "time: other 3m12s (100%)");
         assert_eq!(
-            lines[5],
+            lines[6],
             "local model: iq3_s (strata), reasoning low, peak context 41.2k tokens, output 3.1k tokens (reasoning 2.0k)"
         );
-        assert_eq!(lines[6], "note: Added retry.");
+        assert_eq!(lines[7], "note: Added retry.");
     }
 
     #[test]
@@ -984,6 +1054,123 @@ b
         assert_eq!(lines[i], "run: 2 (continued; run 1 ended gave_up)");
         assert!(lines[i - 1].starts_with("verify:"), "{out}");
         assert!(lines[i + 1].starts_with("work:"), "{out}");
+    }
+
+    fn secs(s: u64) -> Duration {
+        Duration::from_secs(s)
+    }
+
+    #[test]
+    fn time_line_orders_by_duration_with_percent_of_elapsed() {
+        let s = RunStats {
+            elapsed: secs(200),
+            phases: PhaseTimes {
+                model: secs(190),
+                tools: secs(10),
+                verify: secs(52),
+                ..Default::default()
+            },
+            ..stats()
+        };
+        assert_eq!(
+            time_line(&s).unwrap(),
+            "time: model 3m10s (95%), verify 52s (26%), tools 10s (5%)"
+        );
+    }
+
+    #[test]
+    fn time_line_omits_phases_under_one_second() {
+        let s = RunStats {
+            elapsed: secs(100),
+            phases: PhaseTimes {
+                model: secs(90),
+                tools: Duration::from_millis(500),
+                snapshot: secs(5),
+                check: Duration::from_millis(999),
+                verify: secs(5),
+                screenshot: Duration::ZERO,
+            },
+            ..stats()
+        };
+        assert_eq!(
+            time_line(&s).unwrap(),
+            "time: model 1m30s (90%), snapshot 5s (5%), verify 5s (5%)"
+        );
+    }
+
+    #[test]
+    fn time_line_computes_other_from_elapsed_minus_phases() {
+        let s = RunStats {
+            elapsed: secs(100),
+            phases: PhaseTimes {
+                model: secs(60),
+                tools: secs(20),
+                ..Default::default()
+            },
+            ..stats()
+        };
+        assert_eq!(
+            time_line(&s).unwrap(),
+            "time: model 1m00s (60%), tools 20s (20%), other 20s (20%)"
+        );
+    }
+
+    #[test]
+    fn time_line_is_none_when_nothing_is_shown() {
+        // Elapsed under 1 second: no line even with a phase in it.
+        let quick = RunStats {
+            elapsed: Duration::from_millis(500),
+            phases: PhaseTimes {
+                model: Duration::from_millis(400),
+                ..Default::default()
+            },
+            ..stats()
+        };
+        assert_eq!(time_line(&quick), None);
+        // Everything under 1 second, other included: no line.
+        let all_small = RunStats {
+            elapsed: Duration::from_millis(800),
+            phases: PhaseTimes {
+                model: Duration::from_millis(600),
+                ..Default::default()
+            },
+            ..stats()
+        };
+        assert_eq!(time_line(&all_small), None);
+    }
+
+    #[test]
+    fn time_line_never_double_counts_and_percent_is_rounded() {
+        // 1/3 of 3s = 33%, the rest goes to other.
+        let s = RunStats {
+            elapsed: secs(3),
+            phases: PhaseTimes {
+                model: secs(1),
+                ..Default::default()
+            },
+            ..stats()
+        };
+        assert_eq!(
+            time_line(&s).unwrap(),
+            "time: other 2s (67%), model 1s (33%)"
+        );
+    }
+
+    #[test]
+    fn render_shows_time_line_after_work_line() {
+        let mut s = stats();
+        s.phases = PhaseTimes {
+            model: secs(120),
+            verify: secs(60),
+            ..Default::default()
+        };
+        let out = render_with(&s);
+        let lines: Vec<&str> = out.lines().collect();
+        let i = lines.iter().position(|l| l.starts_with("work:")).unwrap();
+        assert_eq!(
+            lines[i + 1],
+            "time: model 2m00s (63%), verify 1m00s (31%), other 12s (6%)"
+        );
     }
 
     #[test]

@@ -14,7 +14,7 @@ use crate::config::{CommandsConfig, Limits};
 use crate::llm::{ChatBackend, ChatMessage, ChatOutcome, ChatRequest, StreamPhase};
 use crate::progress::{Phase, ProgressSink};
 use crate::prompt::{system_prompt, task_message};
-use crate::report::{RunStats, VerifyContext, compute_changes, one_line, render};
+use crate::report::{PhaseTimes, RunStats, VerifyContext, compute_changes, one_line, render};
 use crate::sandbox::Sandbox;
 use crate::snapshot::{self, CommandChanges, MAX_SNAPSHOT_BYTES, Snapshot};
 use crate::store::{TaskRecorder, TaskStatus, TaskStore, now_secs};
@@ -55,6 +55,8 @@ pub async fn run_task(
             return HarnessOutcome {
                 status: TaskStatus::Error,
                 report: format!("task: {}\nstatus: error\nnote: {e}", input.id),
+                #[cfg(test)]
+                stats: RunStats::default(),
             };
         }
     };
@@ -67,6 +69,8 @@ pub async fn run_task(
                     "task: {}\nstatus: error\nnote: cannot record task state: {e}",
                     input.id
                 ),
+                #[cfg(test)]
+                stats: RunStats::default(),
             };
         }
     };
@@ -122,9 +126,12 @@ pub async fn run_task(
     if input.screenshot.is_some() {
         let budget = Duration::from_secs(input.timeout_secs);
         let timeout = budget.min(Duration::from_secs(limits.check_timeout_secs));
+        // The judging turns inside count as screenshot time, not model time.
+        let timer = Instant::now();
         run.screens
             .capture_baseline(&input, run.sb.root(), timeout, &cancel, &run.progress)
             .await;
+        run.stats.phases.screenshot += timer.elapsed();
     }
     let mut status = run.drive(backend, &input, limits, &cancel, started).await;
     run.stats.verify_context = match run.stop {
@@ -166,6 +173,7 @@ pub async fn run_task(
     ) && status == TaskStatus::Success;
     if after_limit && input.screenshot.is_some() {
         let budget = Duration::from_secs(input.timeout_secs);
+        let timer = Instant::now();
         let checked = run
             .screens
             .check(
@@ -179,6 +187,7 @@ pub async fn run_task(
                 &run.progress,
             )
             .await;
+        run.stats.phases.screenshot += timer.elapsed();
         if checked.is_none() {
             status = TaskStatus::Cancelled;
         }
@@ -213,7 +222,12 @@ pub async fn run_task(
         &run.stats,
         &note,
     );
-    HarnessOutcome { status, report }
+    HarnessOutcome {
+        status,
+        report,
+        #[cfg(test)]
+        stats: run.stats.clone(),
+    }
 }
 
 pub(super) struct Run {
@@ -284,6 +298,37 @@ fn questions_in(history: &[ChatMessage]) -> u32 {
 /// How long the "what is left" turn may take; the task's own time budget is not used for it.
 const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(120);
 const ACCOUNT_MAX_CHARS: usize = 2000;
+
+/// Adds one finished tool call to `tools`: the time it took (`call_started` to now) minus
+/// what the other phases grew while it ran (they never overlap, so nothing is double counted).
+fn add_tools(stats: &mut RunStats, call_started: Instant, before: PhaseTimes) {
+    let after = stats.phases;
+    let measured = after.model.saturating_sub(before.model)
+        + after.snapshot.saturating_sub(before.snapshot)
+        + after.check.saturating_sub(before.check)
+        + after.verify.saturating_sub(before.verify)
+        + after.screenshot.saturating_sub(before.screenshot);
+    stats.phases.tools += call_started.elapsed().saturating_sub(measured);
+}
+
+/// Times one model turn, also when the turn is dropped by a cancel or the task limit:
+/// every early return of the code that waits for the model calls [`ModelTimer::add`] first.
+struct ModelTimer {
+    started: Instant,
+}
+
+impl ModelTimer {
+    fn new() -> Self {
+        Self {
+            started: Instant::now(),
+        }
+    }
+
+    /// Adds the waiting time so far to `phases.model`.
+    fn add(&self, phases: &mut PhaseTimes) {
+        phases.model += self.started.elapsed();
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StopReason {
@@ -421,16 +466,22 @@ impl Run {
                 thinking_budget: input.thinking_budget,
             };
             // A streaming turn never hits the idle timeout, so the task limit is enforced here.
+            let turn = ModelTimer::new();
             let deadline = tokio::time::Instant::from_std(started + budget);
             let outcome = tokio::select! {
-                _ = cancel.cancelled() => return TaskStatus::Cancelled,
+                _ = cancel.cancelled() => {
+                    turn.add(&mut self.stats.phases);
+                    return TaskStatus::Cancelled;
+                }
                 _ = tokio::time::sleep_until(deadline) => {
+                    turn.add(&mut self.stats.phases);
                     self.stop = Some(StopReason::TimeLimit);
                     self.note = format!("stopped after the {}s task time limit", budget.as_secs());
                     return TaskStatus::GaveUp;
                 }
                 r = backend.chat(request, &on_delta) => r,
             };
+            turn.add(&mut self.stats.phases);
             let outcome = match outcome {
                 Ok(o) => o,
                 Err(e) => {
@@ -470,6 +521,9 @@ impl Run {
                     }))
                     .chain(calls.iter().filter(|c| c.function.name == "finish"));
             for call in ordered {
+                // `tools` gets this call's time minus what the other phases grew meanwhile.
+                let call_start = Instant::now();
+                let phases_before = self.stats.phases;
                 if finished.is_some() {
                     // A second `finish` in the same batch: answer it, so the saved
                     // conversation has a result for every call, but do no work.
@@ -562,6 +616,7 @@ impl Run {
                         r = self.dispatch(&call.function.name, &call.function.arguments) => r,
                     }
                 };
+                add_tools(&mut self.stats, call_start, phases_before);
                 let repeat =
                     self.guard
                         .observe(&call.function.name, &call.function.arguments, &result);
@@ -745,13 +800,21 @@ Stop exploring: make the remaining edits now and call finish.",
             thinking_budget: input.thinking_budget,
         };
         let ignore = |_: StreamPhase| {};
+        let turn = ModelTimer::new();
         let outcome = tokio::select! {
-            _ = cancel.cancelled() => return String::new(),
+            _ = cancel.cancelled() => {
+                turn.add(&mut self.stats.phases);
+                return String::new();
+            }
             r = tokio::time::timeout(ACCOUNT_TIMEOUT, backend.chat(request, &ignore)) => match r {
                 Ok(Ok(o)) => o,
-                _ => return String::new(),
+                _ => {
+                    turn.add(&mut self.stats.phases);
+                    return String::new();
+                }
             },
         };
+        turn.add(&mut self.stats.phases);
         self.count_turn(&outcome);
         let text = outcome.message.content.unwrap_or_default();
         text.trim().chars().take(ACCOUNT_MAX_CHARS).collect()
@@ -809,6 +872,8 @@ Stop exploring: make the remaining edits now and call finish.",
         };
         if passed {
             // The verify passed: check the screens, then tell the model what is broken.
+            // The judging turns inside count as screenshot time, not model time.
+            let timer = Instant::now();
             let checked = self
                 .screens
                 .check(
@@ -822,6 +887,7 @@ Stop exploring: make the remaining edits now and call finish.",
                     &self.progress,
                 )
                 .await;
+            self.stats.phases.screenshot += timer.elapsed();
             if checked.is_none() {
                 return FinishOutcome::Done(
                     TaskStatus::Cancelled,
@@ -896,7 +962,9 @@ the assumption in finish's summary"
             ));
         }
         let cwd = self.sb.root().to_path_buf();
+        let timer = Instant::now();
         let snapshot = Snapshot::take(&self.sb, MAX_SNAPSHOT_BYTES);
+        self.stats.phases.snapshot += timer.elapsed();
         let (result, changes) = self
             .snapshot_run(cmd, cwd, snapshot, limits, started, cancel, input)
             .await?;
@@ -972,7 +1040,10 @@ the assumption in finish's summary"
             self.sb.root().join(&cmd.dir)
         };
         // Without a snapshot its changes could not be undone, so nothing runs.
-        let Some(snapshot) = Snapshot::take(&self.sb, MAX_SNAPSHOT_BYTES) else {
+        let timer = Instant::now();
+        let snapshot = Snapshot::take(&self.sb, MAX_SNAPSHOT_BYTES);
+        self.stats.phases.snapshot += timer.elapsed();
+        let Some(snapshot) = snapshot else {
             return refused(
                 "the project's files are now over 100 MB, so run_command cannot track what \
 a command changes; finish without it"
@@ -1020,8 +1091,12 @@ a command changes; finish without it"
             .saturating_sub(started.elapsed())
             .max(Duration::from_secs(10));
         let timeout = remaining.min(Duration::from_secs(limits.check_timeout_secs));
+        let timer = Instant::now();
         let result = run_verify_cancellable(cmd, &cwd, timeout, cancel, &input.verify_env).await;
+        self.stats.phases.check += timer.elapsed();
+        let timer = Instant::now();
         let changes = snapshot.map(|s| s.settle(&self.sb, &self.rec));
+        self.stats.phases.snapshot += timer.elapsed();
         if changes.as_ref().is_some_and(|c| !c.changed.is_empty()) {
             self.unchanged_since_failure = false;
         }
@@ -1075,8 +1150,10 @@ revert the change, or edit the files instead",
         cancel: &CancellationToken,
     ) -> Option<VerifyResult> {
         self.progress.update(|p| p.phase = Phase::Verify);
+        let timer = Instant::now();
         let result =
             run_verify_cancellable(cmd, self.sb.root(), timeout, cancel, &input.verify_env).await;
+        self.stats.phases.verify += timer.elapsed();
         if cancel.is_cancelled() {
             return None;
         }

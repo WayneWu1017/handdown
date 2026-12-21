@@ -5,6 +5,11 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Added
+
+- The report shows where the time of a run went: a `time:` line after `work:` lists the model,
+  tools, snapshots, checks, verify and screenshots with the share of the total each took.
+
 ## v0.13.1 - 2026-12-20
 
 ### Changed
