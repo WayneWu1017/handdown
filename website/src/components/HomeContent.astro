@@ -1,0 +1,406 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { sharedRoute, type Lang } from '../data/i18n';
+import { fieldBenchmarks, experimentCount } from '../data/stats';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const zh = lang === 'zh-tw';
+
+const stats = fieldBenchmarks();
+const deliveredText = stats.delivered === null ? '—' : String(stats.delivered);
+const batchesText = String(stats.batches);
+const experimentsText = String(experimentCount);
+
+const t = zh
+  ? {
+      title: 'handdown — 讓雲端助理把程式任務交給地端模型的 MCP 伺服器',
+      description:
+        'handdown 是開源 MCP 伺服器，讓 Claude Code、Codex 和 Antigravity 把程式任務委派給地端模型。handdown 在專案中執行測試，並把結果送回原本的對話。',
+      slogan1: 'Think in the cloud.',
+      slogan2: 'Hand the coding down.',
+      lead: '用熟悉的雲端助理，把程式任務交給地端模型。handdown 會執行測試，將結果送回同一段對話。',
+      getStarted: '快速安裝',
+      howLink: '運作方式',
+      worksWith: '支援',
+      quickEyebrow: '快速上手',
+      quickTitle: '用一句話委派任務',
+      quickCopy: '在 Windows 或 Linux 安裝 handdown，連上地端模型。在專案中啟用 handdown，重啟雲端助理後就能開始委派。',
+      quickLink: '查看完整設定步驟',
+      cmdProjectRoot: '安裝後，在專案根目錄執行',
+      cmdConnect: '連接地端模型',
+      cmdEnable: '在專案中啟用',
+      cmdAfterRestart: '重啟助理後，在對話中輸入',
+      cmdPrompt: '「請讓地端模型幫 API 用戶端補上測試，並執行 npm test。」',
+      howEyebrow: '運作方式',
+      howTitle: '從委派到審查',
+      cardCloudTitle: '雲端助理',
+      cardCloudText: '規劃任務與驗證方式，收到報告後審查程式變更。',
+      cardHanddownTitle: 'handdown',
+      cardHanddownText: '提供檔案操作工具，執行測試並回報結果。',
+      cardLocalTitle: '地端模型',
+      cardLocalText: '透過工具修改程式，依測試結果修正錯誤。',
+      mcpLabel: 'MCP · stdio',
+      apiLabel: 'OpenAI-compatible API',
+      retryNote: '測試沒通過時，handdown 會把錯誤訊息傳回地端模型，讓它再試一次。',
+      benchEyebrow: '實測總覽',
+      benchTitle: '我們測了哪些事？',
+      benchCopy: stats.delivered === null ? '部分實測未分列交付結果，請參閱各批報告。' : `${batchesText} 批現場實測共記錄 ${stats.tasks} 項任務，其中 ${deliveredText} 項有地端程式碼進入通過驗證的交付成果。部分任務仍需雲端助理大幅補修。`,
+      benchLink: '探索所有實測',
+      stat1Value: String(stats.tasks),
+      stat1Label: '現場任務',
+      stat1Note: `${batchesText} 批實測，記錄原生通過與最終交付`,
+      stat2Value: experimentsText,
+      stat2Label: '雲端對照實驗',
+      stat2Note: '比較委派前後的加權用量與耗時',
+    }
+  : {
+      title: 'handdown — Delegate coding tasks to a local LLM via MCP',
+      description:
+        'Use handdown, an open-source MCP server, to delegate coding tasks from Claude Code, Codex or Antigravity to a local LLM and review test results in the same chat.',
+      slogan1: 'Think in the cloud.',
+      slogan2: 'Hand the coding down.',
+      lead: 'Ask your coding agent to hand a task to a local model. Get the test results back in the same conversation.',
+      getStarted: 'Get started',
+      howLink: 'How it works',
+      worksWith: 'Works with',
+      quickEyebrow: 'QUICK START',
+      quickTitle: 'Delegate from your chat.',
+      quickCopy:
+        'Install handdown on Windows or Linux. Connect your local model, enable handdown in your project, then restart your coding agent.',
+      quickLink: 'Open the setup guide',
+      cmdProjectRoot: 'Project root',
+      cmdConnect: 'Connect your model',
+      cmdEnable: 'Enable for this project',
+      cmdAfterRestart: 'AFTER RESTARTING YOUR AGENT',
+      cmdPrompt: '“Hand this to the local model. Add tests for the API client and run npm test.”',
+      howEyebrow: 'HOW IT WORKS',
+      howTitle: 'From request to review',
+      cardCloudTitle: 'Cloud agent',
+      cardCloudText: 'Plans the task and reviews the changes.',
+      cardHanddownTitle: 'handdown',
+      cardHanddownText: 'Provides file tools, runs tests and reports the results.',
+      cardLocalTitle: 'Local model',
+      cardLocalText: 'Uses the tools to edit files and fix failing tests.',
+      mcpLabel: 'MCP · stdio',
+      apiLabel: 'OpenAI-compatible API',
+      retryNote: 'If a test fails, handdown sends the error back to the local model so it can try again.',
+      benchEyebrow: 'BENCHMARKS',
+      benchTitle: 'What did we test?',
+      benchCopy: stats.delivered === null ? 'Some reports did not record delivery outcomes. See the individual reports for details.' : `Across ${batchesText} field reports, ${deliveredText} of ${stats.tasks} tasks contributed local code to a verified delivery. Some needed substantial fixes from the cloud agent.`,
+      benchLink: 'Explore the benchmarks',
+      stat1Value: String(stats.tasks),
+      stat1Label: 'Field tasks',
+      stat1Note: `${batchesText} batches tracked through delivery`,
+      stat2Value: experimentsText,
+      stat2Label: 'Cloud comparisons',
+      stat2Note: 'Weighted tokens and elapsed time',
+    };
+
+const agents = ['Claude Code', 'Codex', 'Antigravity'];
+---
+
+<Layout zh={zh} title={t.title} description={t.description}>
+  <!-- 1. Hero -->
+  <section class="hero">
+    <div class="wrap hero__grid">
+      <div class="hero__text">
+        <p class="eyebrow eyebrow--dot">OPEN SOURCE&nbsp;&nbsp;/&nbsp;&nbsp;MCP SERVER</p>
+        <h1 class="hero__slogan">
+          <span>{t.slogan1}</span>
+          <span class="hero__slogan-accent">{t.slogan2}</span>
+        </h1>
+        <p class="hero__lead">{t.lead}</p>
+        <div class="hero__actions">
+          <a class="btn btn--primary" href={zh ? '/zh-tw/start/' : '/start/'}>
+            {t.getStarted}
+            <img src="/start.svg" alt="" width="20" height="20" />
+          </a>
+          <a class="btn btn--secondary" href={zh ? '/zh-tw/#how' : '/#how'}>{t.howLink}</a>
+        </div>
+        <p class="hero__works">
+          <span class="hero__works-label">{t.worksWith}</span>
+          <span class="hero__works-agents">
+            {agents.map((a, i) => (
+              <span>
+                {i > 0 && <span class="hero__works-sep" aria-hidden="true">/</span>}
+                {a}
+              </span>
+            ))}
+          </span>
+        </p>
+      </div>
+      <div class="hero__media">
+        <img src="/hero.svg" width="620" height="530" alt="" />
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Quick start -->
+  <section class="quick">
+    <div class="wrap quick__grid">
+      <div class="quick__text">
+        <p class="eyebrow">{t.quickEyebrow}</p>
+        <h2>{t.quickTitle}</h2>
+        <p class="quick__copy">{t.quickCopy}</p>
+        <a class="text-link" href={zh ? '/zh-tw/start/' : '/start/'}>
+          {t.quickLink}
+          <img src="/next.svg" alt="" width="19" height="19" />
+        </a>
+      </div>
+      <div class="terminal">
+        <div class="terminal__head">
+          <span>{zh ? t.cmdProjectRoot : 'AFTER INSTALLATION'}</span>
+          {!zh && t.cmdProjectRoot}
+        </div>
+        <div class="terminal__row">
+          <code>handdown config</code>
+          <span class="terminal__label">{t.cmdConnect}</span>
+        </div>
+        <div class="terminal__row">
+          <code>handdown init --local</code>
+          <span class="terminal__label">{t.cmdEnable}</span>
+        </div>
+        <p class="terminal__prompt-text">{t.cmdAfterRestart}</p>
+        <p class="terminal__quote">{t.cmdPrompt}</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. How it works -->
+  <section class="how" id="how">
+    <div class="wrap">
+      <p class="eyebrow">{t.howEyebrow}</p>
+      <h2 class="how__title">{t.howTitle}</h2>
+      <div class="how__flow">
+        <div class="how__card how__card--cloud">
+          <img src="/cloud.svg" alt="" width="28" height="28" />
+          <h3>{t.cardCloudTitle}</h3>
+          <p>{t.cardCloudText}</p>
+        </div>
+        <div class="how__link how__link--mcp">
+          <picture>
+            <source media="(max-width: 940px)" srcset="/mcp-v.svg" />
+            <img src="/mcp.svg" alt="" width="111" height="18" />
+          </picture>
+          <span class="how__link-label">{t.mcpLabel}</span>
+        </div>
+        <div class="how__card how__card--handdown">
+          <img src="/server.svg" alt="" width="28" height="28" />
+          <h3>{t.cardHanddownTitle}</h3>
+          <p>{t.cardHanddownText}</p>
+        </div>
+        <div class="how__link how__link--api">
+          <picture>
+            <source media="(max-width: 940px)" srcset="/api-v.svg" />
+            <img src="/api.svg" alt="" width="111" height="18" />
+          </picture>
+          <span class="how__link-label">{t.apiLabel}</span>
+        </div>
+        <div class="how__card how__card--local">
+          <img src="/local.svg" alt="" width="28" height="28" />
+          <h3>{t.cardLocalTitle}</h3>
+          <p>{t.cardLocalText}</p>
+        </div>
+      </div>
+      <p class="how__retry">
+        <img src="/retry.svg" alt="" width="20" height="20" />
+        <span>{t.retryNote}</span>
+      </p>
+    </div>
+  </section>
+
+  <!-- 4. Benchmarks summary -->
+  <section class="bench">
+    <div class="wrap bench__grid">
+      <div class="bench__intro">
+        <p class="eyebrow">{t.benchEyebrow}</p>
+        <h2>{t.benchTitle}</h2>
+        <p class="bench__copy">{t.benchCopy}</p>
+        <a class="text-link" href={sharedRoute('benchmarks', lang)}>
+          {t.benchLink}
+          <img src="/next.svg" alt="" width="19" height="19" />
+        </a>
+      </div>
+      <div class="bench__stats">
+        <a class="bench__stat bench__stat--field" href={sharedRoute('benchmarksField', lang)}>
+          <span class="bench__stat-value">{t.stat1Value}</span>
+          <span class="bench__stat-body">
+            <span class="bench__stat-label">{t.stat1Label}</span>
+            <span class="bench__stat-note">{t.stat1Note}</span>
+          </span>
+          <img src="/external.svg" alt="" width="18" height="18" />
+        </a>
+        <a class="bench__stat bench__stat--cloud" href={sharedRoute('benchmarksCloud', lang)}>
+          <span class="bench__stat-value">{t.stat2Value}</span>
+          <span class="bench__stat-body">
+            <span class="bench__stat-label">{t.stat2Label}</span>
+            <span class="bench__stat-note">{t.stat2Note}</span>
+          </span>
+          <img src="/external.svg" alt="" width="18" height="18" />
+        </a>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .hero__grid, .quick__grid, .bench__grid {
+    display: grid;
+    align-items: center;
+    gap: 4%;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .hero__grid { min-height: 568px; gap: 0; grid-template-columns: 51% 49%; }
+  .hero__text { padding: 56px 0 30px; }
+  .hero__slogan {
+    font-size: clamp(32px, 4.84vw, 62px);
+    line-height: 1.16;
+    letter-spacing: -.054em;
+    margin: 25px 0 28px;
+  }
+  .hero__slogan span { display: block; white-space: nowrap; }
+  .hero__slogan-accent {
+    width: fit-content;
+    background: linear-gradient(90deg, #ffc744, #ff8d38);
+    background-clip: text;
+    color: transparent;
+  }
+  .hero__lead, .quick__copy, .bench__copy {
+    color: var(--muted);
+    line-height: 1.6;
+    font-size: clamp(17px, 1.5vw, 19px);
+    text-wrap: pretty;
+  }
+  .hero__lead { font-size: clamp(17px, 1.6vw, 20px); text-wrap: balance; margin: 0 0 36px; max-width: 570px; }
+  .hero__actions { display: flex; gap: 15px; }
+  .hero__actions .btn { min-height: 50px; min-width: 167px; }
+  .hero__actions .btn--secondary { min-width: 191px; }
+  .hero__works { display: flex; gap: 24px; margin: 32px 0 0; font-size: 14px; color: var(--muted); }
+  .hero__works-sep { margin: 0 15px; }
+  .hero__media img { width: 100%; height: auto; }
+  @media (min-width: 1410px) {
+    .hero__media { transform: translate(36px, -4px) scale(1.025); }
+  }
+  h2 { font-size: clamp(34px, 3.32vw, 44px); letter-spacing: -.04em; line-height: 1.32; }
+  .quick, .bench { background: var(--panel); border-block: 1px solid var(--border); }
+  .quick__grid { min-height: 448px; grid-template-columns: 43% 53%; padding-block: 48px; }
+  .quick__copy, .bench__copy { margin: 21px 0 35px; max-width: 525px; }
+  .terminal {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 0 28px 30px;
+    min-height: 338px;
+  }
+  .terminal__head, .terminal__row { display: flex; align-items: center; justify-content: space-between; }
+  .terminal__head {
+    margin: 0 -28px 16px;
+    padding: 18px 28px;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .terminal__head span, .terminal__prompt-text { font: 500 13px/1.5 var(--font-mono); letter-spacing: .045em; }
+  .terminal__row { min-height: 42px; }
+  .terminal__row code { font-size: clamp(16px, 1.5vw, 19px); }
+  .terminal__row code::before { content: '$'; color: var(--green); margin-right: 15px; }
+  .terminal__label { width: 45%; color: var(--muted); font-size: 15px; }
+  .terminal__prompt-text { border-top: 1px solid var(--border); padding-top: 22px; margin: 20px 0 12px; color: var(--blue); }
+  .terminal__quote { font-size: 19px; line-height: 1.58; font-weight: 500; margin: 0; text-wrap: pretty; }
+  .how { padding-block: 60px; min-height: 524px; }
+  .how__flow {
+    display: grid;
+    grid-template-columns: 1fr 11% 1fr 11% 1fr;
+    margin-top: 42px;
+  }
+  .how__card {
+    min-width: 0;
+    min-height: 188px;
+    padding: 26px 23px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: start;
+    align-items: center;
+    gap: 20px 14px;
+    background: var(--panel);
+    border: 1px solid #384351;
+    border-radius: 13px;
+  }
+  .how__card--cloud { color: var(--blue); background: #101c2b; border-color: #294362; }
+  .how__card--local { color: var(--orange); background: #201a15; border-color: #543922; }
+  .how__card h3 { font-size: clamp(20px, 1.9vw, 24px); }
+  .how__card p, .how__retry { color: var(--muted); font-size: 17px; line-height: 1.55; }
+  .how__card p { margin: 0; grid-column: 1/-1; text-wrap: pretty; }
+  .how__link { position: relative; display: flex; align-items: center; justify-content: center; color: var(--blue); min-width: 0; }
+  .how__link--api { color: var(--orange); }
+  .how__link picture { width: 82%; }
+  .how__link img { width: 100%; height: auto; margin: auto; }
+  .how__link-label { position: absolute; bottom: calc(50% + 17px); text-align: center; font-size: 12px; line-height: 16px; padding-inline: 3px; }
+  .how__retry { display: flex; align-items: start; gap: 12px; margin: 38px 0 0; }
+  .how__retry img { margin-top: 3px; }
+  .bench__grid { min-height: 433px; padding-block: 54px; grid-template-columns: 44% 52%; }
+  .bench__copy { margin-bottom: 58px; }
+  .bench__stats { border-top: 1px solid var(--border); }
+  .bench__stat {
+    display: grid;
+    grid-template-columns: 112px 1fr auto;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    padding-block: 21px;
+  }
+  .bench__stat-value { font: 700 44px/1.4 var(--font-heading); color: var(--orange); }
+  .bench__stat:last-child .bench__stat-value { color: var(--blue); }
+  .bench__stat-label { font: 700 21px/1.45 var(--font-heading); }
+  .bench__stat-note { display: block; color: var(--muted); margin-top: 4px; }
+  .bench__stat:hover .bench__stat-label { text-decoration: underline; }
+  @media (max-width: 940px) {
+    .hero__grid, .quick__grid, .bench__grid, .how__flow {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      max-width: 654px;
+    }
+    .how .wrap { max-width: 654px; }
+    .hero__text { padding: 36px 0 0; }
+    .hero__slogan { font-size: clamp(24px, calc((100vw - 48px) / 10), 54px); margin: 17px 0 18px; }
+    .hero__lead, .quick__copy, .bench__copy { font-size: 15px; margin: 14px 0 24px; }
+    .hero__lead { text-wrap: pretty; }
+    .hero__actions { gap: 12px; }
+    .hero__actions .btn { min-width: 0; width: 44%; padding: 0 6px; font-size: clamp(13px, 3.8vw, 15px); min-height: 46px; }
+    .hero__actions .btn--secondary { min-width: 0; width: 50%; }
+    .hero__works { font-size: 13px; margin: 16px 0 0; }
+    .hero__works-sep { margin: 0 10px; }
+    .hero__works-label, .terminal__label { display: none; }
+    .hero__media img { margin: 0 auto; width: 100%; max-width: 430px; }
+    .hero__media { padding-bottom: 26px; }
+    h2 { font-size: clamp(25px, 7.2vw, 36px); }
+    .eyebrow { margin-bottom: 12px; }
+    .quick__grid, .bench__grid { padding-block: 38px 50px; }
+    .quick__text, .bench__intro { display: contents; }
+    .quick__grid .text-link, .bench__grid .text-link { order: 1; margin-top: 24px; padding-block: 8px; }
+    .terminal { min-height: 228px; padding: 0 16px 18px; }
+    .terminal__head { margin: 0 -16px 10px; padding: 12px 16px; font-size: 12px; }
+    .terminal__head span, .terminal__prompt-text { font-size: 11px; }
+    .terminal__row { min-height: 29px; }
+    .terminal__row code { font-size: 15px; }
+    .terminal__prompt-text { padding-top: 12px; margin: 12px 0 8px; }
+    .terminal__quote { font-size: 14px; }
+    .how { padding-block: 36px 44px; }
+    .how__flow { margin-top: 26px; }
+    .how__link { justify-content: start; height: 53px; padding-left: 18px; gap: 14px; }
+    .how__link picture { width: 18px; }
+    .how__link-label { position: static; font-size: 13px; }
+    .how__card { padding: 15px; min-height: 108px; gap: 6px 12px; }
+    .how__card img { width: 22px; height: auto; }
+    .how__card h3 { font-size: 19px; }
+    .how__card p { grid-column: 2; font-size: 14px; }
+    .how__retry { margin-top: 22px; font-size: 14px; }
+    .bench__stat { grid-template-columns: 64px 1fr auto; gap: 8px; }
+    .bench__stat-value { font-size: 31px; }
+    .bench__stat-label { font-size: 18px; }
+    .bench__stat-note { font-size: 14px; }
+  }
+</style>

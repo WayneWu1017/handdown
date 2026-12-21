@@ -1,0 +1,65 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const zh = Astro.url.pathname.startsWith('/zh-tw');
+const other = zh ? '/zh-tw/start/' : '/start/';
+const title = zh ? '找不到頁面 — handdown' : 'Page not found — handdown';
+const description = zh
+  ? '這個頁面不存在。handdown 是讓雲端助理委派程式任務給地端模型的開源 MCP 伺服器。'
+  : 'This page does not exist. handdown is an open-source MCP server for delegating local LLM coding tasks from cloud coding agents.';
+---
+
+<Layout zh={zh} title={title} description={description}>
+  <section class="nf">
+    <div class="wrap">
+      <p class="eyebrow">{zh ? '404' : '404 — NOT FOUND'}</p>
+      <h1>{zh ? '找不到這個頁面' : 'Page not found'}</h1>
+      <p class="nf__lead">
+        {
+          zh
+            ? '連結可能已失效。你可以回到首頁，或前往快速安裝頁面。'
+            : 'The link may be outdated. You can go back to the home page or open the quick start guide.'
+        }
+      </p>
+      <div class="nf__actions">
+        <a class="btn btn--primary" href={zh ? '/zh-tw/' : '/'}>
+          {zh ? '回到首頁' : 'Home'}
+          <img src="/start.svg" alt="" width="20" height="20" />
+        </a>
+        <a class="btn btn--secondary" href={other}>{zh ? '快速安裝' : 'Quick start'}</a>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<style is:global>
+  .nf {
+    padding-block: 96px 128px;
+  }
+
+  .nf h1 {
+    font-size: 34px;
+    line-height: 1.2;
+    margin-bottom: 16px;
+  }
+
+  .nf__lead {
+    font-size: 16px;
+    line-height: 25px;
+    color: var(--muted);
+    max-width: 36em;
+    margin: 0 0 32px;
+  }
+
+  .nf__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  @media (min-width: 768px) {
+    .nf h1 {
+      font-size: 48px;
+    }
+  }
+</style>

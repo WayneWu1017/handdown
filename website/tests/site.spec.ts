@@ -1,0 +1,403 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const EN_ROUTES = ['/', '/start/', '/benchmarks/', '/benchmarks/paired/'];
+const ZH_ROUTES = ['/zh-tw/', '/zh-tw/start/', '/zh-tw/benchmarks/', '/zh-tw/benchmarks/paired/'];
+const ALL_ROUTES = [...EN_ROUTES, ...ZH_ROUTES];
+
+const VIEWPORTS = [
+  { width: 320, height: 700 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 900 },
+];
+
+async function expectNoOverflow(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, 'page must not overflow horizontally').toBeLessThanOrEqual(1);
+}
+
+test.describe('routes', () => {
+  for (const path of ALL_ROUTES) {
+    test(`${path} responds 200`, async ({ page }) => {
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(200);
+      await expect(page.locator('h1').first()).toBeVisible();
+    });
+  }
+
+  test('unknown route renders the friendly 404', async ({ page }) => {
+    const response = await page.goto('/does-not-exist/');
+    expect(response?.status()).toBe(404);
+    await expect(page.locator('h1')).toContainText(/not found|找不到/i);
+  });
+});
+
+test.describe('metadata', () => {
+  const expected: Record<string, { lang: string; title: RegExp; description: RegExp }> = {
+    '/': {
+      lang: 'en',
+      title: /handdown/i,
+      description: /mcp server/i,
+    },
+    '/start/': {
+      lang: 'en',
+      title: /install handdown/i,
+      description: /windows or linux/i,
+    },
+    '/zh-tw/': {
+      lang: 'zh-TW',
+      title: /handdown.*MCP/i,
+      description: /MCP/,
+    },
+    '/zh-tw/start/': {
+      lang: 'zh-TW',
+      title: /handdown/,
+      description: /Windows/,
+    },
+  };
+
+  for (const [path, { lang, title, description }] of Object.entries(expected)) {
+    test(`${path} metadata`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      await expect(page).toHaveTitle(title);
+      await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', description);
+    });
+  }
+
+  test('titles are unique across locales', async ({ page }) => {
+    const titles = new Set<string>();
+    for (const path of Object.keys(expected)) {
+      await page.goto(path);
+      titles.add(await page.title());
+    }
+    expect(titles.size).toBe(Object.keys(expected).length);
+  });
+
+  for (const path of ALL_ROUTES) {
+    test(`${path} SEO tags`, async ({ page }) => {
+      await page.goto(path);
+      const url = `https://handdown.dev${path}`;
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', url);
+      const enPath = path.replace(/^\/zh-tw/, '');
+      const hrefs = { en: enPath, 'zh-TW': '/zh-tw' + enPath, 'x-default': enPath };
+      for (const [lang, href] of Object.entries(hrefs)) {
+        await expect(page.locator('link[hreflang="' + lang + '"]')).toHaveAttribute('href', 'https://handdown.dev' + href);
+      }
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+        'content',
+        'https://handdown.dev/social-preview.png',
+      );
+      await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+        'content',
+        'summary_large_image',
+      );
+      await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/mark.svg');
+      const charset = await page.evaluate(() => document.characterSet);
+      expect(charset.toLowerCase()).toBe('utf-8');
+    });
+  }
+
+  test('homepage JSON-LD includes WebSite and SoftwareSourceCode', async ({ page }) => {
+    await page.goto('/');
+    const ld = await page.locator('script[type="application/ld+json"]').innerHTML();
+    const data = JSON.parse(ld);
+    const types = data['@graph'].map((n: { '@type': string }) => n['@type']);
+    expect(types).toContain('WebSite');
+    const software = data['@graph'].find((n: { '@type': string }) => n['@type'] === 'SoftwareSourceCode');
+    expect(software.codeRepository).toBe('https://github.com/WayneWu1017/handdown');
+    expect(software.programmingLanguage).toBe('Rust');
+  });
+
+  test('robots.txt allows indexing and points at the sitemap', async ({ page }) => {
+    const response = await page.goto('/robots.txt');
+    expect(response?.status()).toBe(200);
+    const text = await response?.text();
+    expect(text).toContain('User-agent: *');
+    expect(text).toContain('Allow: /');
+    expect(text).toContain('Sitemap: https://handdown.dev/sitemap.xml');
+  });
+
+  test('sitemap lists exactly the 8 public routes', async ({ page }) => {
+    const response = await page.goto('/sitemap.xml');
+    expect(response?.status()).toBe(200);
+    const xml = await response?.text();
+    const locs = [...xml!.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    expect(locs.sort()).toEqual(
+      [
+        'https://handdown.dev/',
+        'https://handdown.dev/start/',
+        'https://handdown.dev/benchmarks/',
+        'https://handdown.dev/benchmarks/paired/',
+        'https://handdown.dev/zh-tw/',
+        'https://handdown.dev/zh-tw/start/',
+        'https://handdown.dev/zh-tw/benchmarks/',
+        'https://handdown.dev/zh-tw/benchmarks/paired/',
+      ].sort(),
+    );
+  });
+});
+
+test.describe('navigation', () => {
+  test('home header links (EN)', async ({ page }) => {
+    await page.goto('/');
+    const header = page.locator('header');
+    if (await page.locator('#nav-toggle').isVisible()) await page.locator('#nav-toggle').click();
+    await expect(header.getByRole('link', { name: 'handdown', exact: true })).toHaveAttribute('href', '/');
+    await expect(header.getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '/#how');
+    await expect(header.getByRole('link', { name: 'Benchmarks' })).toHaveAttribute('href', '/benchmarks/');
+    await expect(header.getByRole('link', { name: 'Quick start' })).toHaveAttribute('href', '/start/');
+    const docs = header.getByRole('link', { name: /Docs/ });
+    await expect(docs).toHaveAttribute('href', 'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.md');
+    await expect(docs).toHaveAttribute('target', '_blank');
+    await expect(header.getByRole('link', { name: '繁中', exact: true })).toHaveAttribute('href', /\/zh-tw\/(\?.*)?$/);
+    await expect(header.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
+      'href',
+      'https://github.com/WayneWu1017/handdown',
+    );
+  });
+
+  test('home header links (繁中)', async ({ page }) => {
+    await page.goto('/zh-tw/');
+    const header = page.locator('header');
+    if (await page.locator('#nav-toggle').isVisible()) await page.locator('#nav-toggle').click();
+    await expect(header.getByRole('link', { name: 'handdown', exact: true })).toHaveAttribute('href', '/zh-tw/');
+    await expect(header.getByRole('link', { name: '運作方式' })).toHaveAttribute('href', '/zh-tw/#how');
+    await expect(header.getByRole('link', { name: '實測結果' })).toHaveAttribute('href', '/zh-tw/benchmarks/');
+    await expect(header.getByRole('link', { name: '快速安裝' })).toHaveAttribute('href', '/zh-tw/start/');
+    await expect(header.getByRole('link', { name: /使用文件/ })).toHaveAttribute(
+      'href',
+      'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.zh-TW.md',
+    );
+    await expect(header.getByRole('link', { name: 'EN', exact: true })).toHaveAttribute('href', '/');
+  });
+
+  test('language switch preserves the equivalent route', async ({ page }) => {
+    await page.goto('/start/');
+    await page.locator('header').getByRole('link', { name: '繁中', exact: true }).click();
+    await expect(page).toHaveURL(/\/zh-tw\/start\/(\?.*)?$/);
+    await page.locator('header').getByRole('link', { name: 'EN', exact: true }).click();
+    await expect(page).toHaveURL(/\/start\/(\?.*)?$/);
+  });
+
+  test('footer links', async ({ page }) => {
+    await page.goto('/');
+    const footer = page.locator('footer');
+    await expect(footer).toContainText('MIT');
+    await expect(footer).toContainText('Apache-2.0');
+    await expect(footer.getByRole('link', { name: /Documentation/ })).toHaveAttribute(
+      'href',
+      'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.md',
+    );
+    await expect(footer.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
+      'href',
+      'https://github.com/WayneWu1017/handdown',
+    );
+  });
+
+  test('hero links to start and #how', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: /Get started/ })).toHaveAttribute('href', '/start/');
+    await expect(page.locator('main').getByRole('link', { name: 'How it works' })).toHaveAttribute(
+      'href',
+      '/#how',
+    );
+    await expect(page.locator('#how')).toBeAttached();
+  });
+
+  test('home benchmark summary links to the localized benchmark routes', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: /Explore the benchmarks/ })).toBeVisible();
+    await expect(page.locator('a[href*="#field"]')).toHaveAttribute('href', /\/benchmarks\/#field$/);
+    await expect(page.locator('a[href*="#cloud"]')).toHaveAttribute('href', /\/benchmarks\/#cloud$/);
+    await page.goto('/zh-tw/');
+    await expect(page.getByRole('link', { name: /探索所有實測/ })).toBeVisible();
+    await expect(page.locator('a[href*="#field"]')).toHaveAttribute('href', /\/zh-tw\/benchmarks\/#field$/);
+    await expect(page.locator('a[href*="#cloud"]')).toHaveAttribute('href', /\/zh-tw\/benchmarks\/#cloud$/);
+  });
+
+  test('benchmark summary counts derive from public data', async ({ page }) => {
+    await page.goto('/');
+    // field-tests.json: 20 batches, 131 tasks; ab-experiments.json: 4 experiments
+    await expect(page.locator('main')).toContainText('131');
+    await expect(page.locator('main')).toContainText('130 of 131');
+    await page.goto('/zh-tw/');
+    await expect(page.locator('main')).toContainText('131 項任務');
+    await expect(page.locator('main')).toContainText('130 項');
+  });
+
+  test('slogan stays English in both locales', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('h1')).toContainText('Think in the cloud.');
+    await expect(page.locator('h1')).toContainText('Hand the coding down.');
+    await page.goto('/zh-tw/');
+    await expect(page.locator('h1')).toContainText('Think in the cloud.');
+    await expect(page.locator('h1')).toContainText('Hand the coding down.');
+  });
+
+  test('mobile menu opens, is accessible and closes on Escape', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const toggle = page.locator('#nav-toggle');
+    const nav = page.locator('#site-nav');
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Quick start' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav).toBeHidden();
+    // Reopens and closes on link navigation too
+    await toggle.click();
+    await expect(nav).toBeVisible();
+  });
+});
+
+test.describe('install pages', () => {
+  test('default state shows Windows instructions in both locales', async ({ page }) => {
+    await page.goto('/start/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('heading', { name: 'Your first handoff' })).toBeVisible();
+    await expect(page.locator('body')).toContainText('Windows x86_64');
+    await expect(page.locator('body')).toContainText('PowerShell');
+    await expect(page.locator('body')).toContainText(
+      'irm https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-installer.ps1 | iex',
+    );
+
+    await page.goto('/zh-tw/start/');
+    await expect(page.getByRole('heading', { name: '第一次委派' })).toBeVisible();
+    await expect(page.locator('body')).toContainText('PowerShell');
+  });
+
+  test('commands are exact one-liners without "$"', async ({ page }) => {
+    await page.goto('/start/');
+    await expect(page.locator('body')).toContainText(
+      'irm https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-installer.ps1 | iex',
+    );
+    await expect(page.locator('body')).toContainText('handdown config');
+    await expect(page.locator('body')).toContainText('handdown init --local');
+    const allCode = await page.locator('code').allTextContents();
+    for (const text of allCode) {
+      expect(text.startsWith('$')).toBe(false);
+    }
+  });
+
+  test('OS switch updates instructions, requirements and URL, keeping language', async ({ page }) => {
+    await page.goto('/start/');
+    await page.getByRole('button', {name: 'Linux'}).click();
+    await expect(page.locator('[data-os-variant="linux"]')).toBeVisible();
+    await expect(page.locator('[data-os-variant="windows"]')).toBeHidden();
+    await expect(page.locator('.req__list li:visible').first()).toHaveText('Linux x86_64');
+    await expect(page).toHaveURL(/\/start\/\?os=linux/);
+    await expect(page.locator('body')).toContainText(
+      'curl -fsSL https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-installer.sh | sh',
+    );
+    await expect(page.locator('body')).toContainText('Linux x86_64');
+    await expect(page.locator('body')).toContainText('curl + sh');
+
+    // Language switch keeps ?os=linux
+    await page.locator('header').getByRole('link', { name: '繁中', exact: true }).click();
+    await expect(page).toHaveURL(/\/zh-tw\/start\/\?os=linux/);
+    await expect(page.locator('body')).toContainText('curl -fsSL');
+
+    // Deep link into the localized page
+    await page.goto('/zh-tw/start/?os=linux');
+    await expect(page.locator('body')).toContainText(
+      'curl -fsSL https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-installer.sh | sh',
+    );
+  });
+
+  test('copy button copies the exact command via mocked clipboard', async ({ page, context }) => {
+    await context.addInitScript(() => {
+      let value = '';
+      Object.defineProperty(navigator, 'clipboard', {value: {
+        writeText: async (text: string) => { value = text; },
+        readText: async () => value,
+      }});
+    });
+    await page.goto('/start/');
+    const copyButtons = page.getByRole('button', { name: /copy command/i });
+    await copyButtons.first().click();
+    await expect(page.locator('[aria-live]').first()).toContainText(/copied to clipboard/i);
+    const installer = await page.evaluate(() => navigator.clipboard.readText());
+    expect(installer).toBe('irm https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-installer.ps1 | iex');
+    await page.getByRole('button', {name: 'Linux'}).click();
+    await copyButtons.first().click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      'curl -fsSL https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-installer.sh | sh',
+    );
+    expect(installer).not.toContain('$');
+
+    // Every copy button produces a non-empty exact command
+    const count = await copyButtons.count();
+    for (let i = 0; i < count; i++) {
+      await copyButtons.nth(i).click();
+      const text = await page.evaluate(() => navigator.clipboard.readText());
+      expect(text.length).toBeGreaterThan(0);
+      expect(text.startsWith('$')).toBe(false);
+    }
+
+    // Localized success message
+    await page.goto('/zh-tw/start/');
+    await page.getByRole('button', { name: /複製指令/ }).first().click();
+    await expect(page.locator('[aria-live]').first()).toContainText('已複製到剪貼簿');
+  });
+
+  test('copy reports failure in an aria-live region when the clipboard is unavailable', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: undefined,
+        configurable: true,
+      });
+    });
+    await page.goto('/start/');
+    await page.getByRole('button', { name: /copy command/i }).first().click();
+    const status = page.locator('[aria-live]').first();
+    await expect(status).toHaveAttribute('aria-live', 'polite');
+    await expect(status).toContainText(/could not copy/i);
+  });
+
+  test('commands remain readable without JavaScript', async ({ browser, baseURL }) => {
+    const page = await browser.newPage({javaScriptEnabled: false, baseURL});
+    for (const path of ['/start/', '/zh-tw/start/']) {
+      await page.goto(path);
+      for (const os of ['windows','linux']) {
+        await expect(page.locator('[data-os-variant="' + os + '"]')).toBeVisible();
+      }
+      await expect(page.getByText('handdown config', {exact: true})).toBeVisible();
+      await expect(page.getByText('handdown init --local', {exact: true})).toBeVisible();
+    }
+    await page.close();
+  });
+
+  test('requirements aside and config guide link', async ({ page }) => {
+    await page.goto('/start/');
+    const aside = page.locator('.req');
+    await expect(aside).toContainText(/REQUIREMENTS|環境需求/);
+    await expect(aside).toContainText('Claude Code, Codex or Antigravity');
+    await expect(aside.getByRole('link', { name: /Other model servers/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Read the configuration guide/ })).toHaveAttribute(
+      'href',
+      'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.md',
+    );
+  });
+});
+
+test.describe('layout', () => {
+  for (const { width, height } of VIEWPORTS) {
+    test(`no horizontal overflow at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      for (const path of [...ALL_ROUTES, '/no-such-page/']) {
+        await page.goto(path);
+        await expectNoOverflow(page);
+      }
+    });
+  }
+});
