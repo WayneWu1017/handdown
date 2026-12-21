@@ -2,7 +2,9 @@
 
 pub mod failure;
 pub mod record;
+pub mod summary;
 
 pub(crate) use failure::classify;
 pub use failure::{FailureKind, failure_line};
-pub use record::{PhasesMs, RunRecord, stats_path};
+pub use record::{PhasesMs, RunRecord, append, load, stats_path};
+pub use summary::{Summary, parse_last, render_text, summarize};

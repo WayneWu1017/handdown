@@ -93,6 +93,20 @@ enum Command {
         #[arg(long)]
         timeout_secs: Option<u64>,
     },
+    /// Show what the runs recorded on this computer add up to: success rate, failure kinds,
+    /// time per task and where the time went. The record holds no task text, code, commands
+    /// or command output.
+    Stats {
+        /// Only runs that ended within this window, e.g. 30d or 12h (default: everything).
+        #[arg(long)]
+        last: Option<String>,
+        /// Only tasks of this project (or its subfolders).
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// Print the summary as JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Shown when someone runs the bare binary in a terminal instead of from an MCP client.
@@ -164,6 +178,14 @@ fn main() -> anyhow::Result<()> {
             task_ids,
             timeout_secs,
         }) => run_wait(task_ids, timeout_secs),
+        Some(Command::Stats {
+            last,
+            project,
+            json,
+        }) => {
+            run_stats(last, project, json);
+            Ok(())
+        }
     }
 }
 
@@ -248,6 +270,48 @@ fn run_wait(task_ids: Vec<String>, timeout_secs: Option<u64>) -> anyhow::Result<
             );
             std::process::exit(2);
         }
+    }
+}
+
+fn run_stats(last: Option<String>, project: Option<PathBuf>, json: bool) {
+    // Checked before anything is read; the error says which forms are accepted.
+    let since = match last.as_deref().map(handdown::stats::parse_last) {
+        Some(Err(e)) => {
+            eprintln!("handdown stats: {e}");
+            std::process::exit(2);
+        }
+        Some(Ok(secs)) => Some(now_secs().saturating_sub(secs)),
+        None => None,
+    };
+    let data_dir = config::data_dir();
+    let path = handdown::stats::stats_path(&data_dir);
+    let (records, skipped) = match handdown::stats::load(&path) {
+        Ok(loaded) => loaded,
+        Err(e) => {
+            eprintln!("handdown stats: {e}");
+            std::process::exit(1);
+        }
+    };
+    // A project that no longer exists still matches its records by the text given.
+    let project = project.map(|p| dunce::canonicalize(&p).unwrap_or(p));
+    let summary = handdown::stats::summarize(&records, since, project.as_deref(), skipped);
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&summary).unwrap_or_default()
+        );
+    } else if records.is_empty() && skipped == 0 {
+        println!("No runs recorded yet ({}).", path.display());
+    } else if summary.tasks == 0 {
+        // The window or the filter excluded everything, or no line could be read.
+        println!(
+            "No runs match ({}; {} recorded, {skipped} unreadable).",
+            path.display(),
+            records.len()
+        );
+    } else {
+        let window = last.as_deref();
+        print!("{}", handdown::stats::render_text(&summary, window));
     }
 }
 
