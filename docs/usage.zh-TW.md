@@ -74,7 +74,7 @@ lint = ""                                                     # 關掉這個名�
 
 執行方式和 `verify` 相同（同一套 shell、同樣的 `[env]`），在指令自己的目錄執行，時間上限是 `check_timeout_secs`。每個任務最多執行 `max_command_calls` 次（預設 12，在 `[limits]`，和 `run_check` 分開算）。任務改過某個 `package.json` script（或它的 `pre…`／`post…`）之後，該指令拒絕執行。報告會列出跑過哪些，例如 `commands: format (passed), test parser (failed)`。
 
-**指令改到的檔案。** `run_command` 和 `run_check` 會比對執行前後的專案檔案。被改、新增、刪除的檔案算這個任務的改動：列在 `changed`，`revert_task` 還原得了。整份都是 CRLF 換行的文字檔，被指令改寫成 LF 時（Windows 上的 `gofmt -w` 就會），handdown 會換回 CRLF；除此之外沒有變動的檔案不算改動。能執行指令或指揮 agent 的檔案會直接寫回，被忽略的也一樣（被忽略的目錄內部不看）。其他被忽略的檔案不追蹤。編譯產物不論有沒有忽略規則都不追蹤：`node_modules`、`__pycache__`，以及帶標準 `CACHEDIR.TAG` 的資料夾（例如 Cargo 的 `target`）。指令如果改變了忽略規則，新檔案不記錄，避免 `revert_task` 刪掉本來就在的檔案。未忽略的檔案超過 100 MB 時，不提供 `run_command`，`run_check` 照常執行但不追蹤。指令執行期間你或另一個 client 改的檔案，會算成這個任務的改動。
+**指令改到的檔案。** `run_command` 和 `run_check` 會比對執行前後的專案檔案。被改、新增、刪除、而且編輯工具沒寫過的檔案另外列在 `changed while commands ran`：handdown 分不出是指令改的還是別人同時在專案裡改的，所以 `revert_task` 會保留它們，`force` 為 true 才還原。編輯工具也寫過的檔案仍列在 `changed`；還原時只收回編輯工具的修改，`force` 才連同之前的變動一起收回。整份都是 CRLF 換行的文字檔，被指令改寫成 LF 時（Windows 上的 `gofmt -w` 就會），handdown 會換回 CRLF；除此之外沒有變動的檔案不算改動。能執行指令或指揮 agent 的檔案會直接寫回，被忽略的也一樣（被忽略的目錄內部不看）。那個改動可能是別人做的，所以寫回前會先把被蓋掉的內容存成任務資料夾裡的 `.bak` 檔，報告以 `WARNING` 行列出位置；存不下副本時，檔案保持原狀不動。其他被忽略的檔案不追蹤。編譯產物不論有沒有忽略規則都不追蹤：`node_modules`、`__pycache__`，以及帶標準 `CACHEDIR.TAG` 的資料夾（例如 Cargo 的 `target`）。指令如果改變了忽略規則，新檔案不記錄，避免 `revert_task` 刪掉本來就在的檔案。未忽略的檔案超過 100 MB 時，不提供 `run_command`，`run_check` 照常執行但不追蹤。指令執行期間你或另一個 client 改的檔案仍會出現在報告裡（`changed while commands ran` 那行和 diff）；兩個 agent 同時工作時，用各自的 git worktree。
 
 具名指令不是安全邊界：它用你的權限執行模型可能改過的程式（建置腳本、測試、`package.json` scripts）。
 
@@ -348,7 +348,7 @@ tool_timeout_sec = 120
 | `continue_task` | 接續已經結束的任務：同一個 task id，保留已經改的檔案和地端模型讀過的內容。參數有 `task_id`，選填 `instruction`、`extra_tool_calls`、`wait_secs`。`gave_up` 或 `verify_failed` 而且方向對的時候用它，不必重做；`success` 之後想補一點東西也可以；任務結束在 `needs_input` 時也用它回答（`instruction` 帶你的答案，此時必填）。`revert_task` 還原的是整個任務（所有次的接續） |
 | `await_task` | 繼續等一個任務，用長輪詢（最多 50 秒） |
 | `cancel_task` | 中止任務，最多等 10 秒讓它收尾，已經做的修改會保留。任務已經結束時會回傳它實際的狀態 |
-| `revert_task` | 還原任務改過的檔案。任務結束後又被別人改過的檔案會跳過，加 `force=true` 才覆蓋 |
+| `revert_task` | 還原任務改過的檔案。任務結束後又被別人改過的檔案會跳過，只在指令執行期間變動的檔案會保留；加 `force=true` 才一併處理 |
 | `handdown_status` | 檢查 Strata 連不連得上，列出執行中的任務和各自的進度，以及這個 session 裡等你回答（`needs_input`）的任務 |
 
 任務還在跑的時候，回傳的文字會附上進度：
