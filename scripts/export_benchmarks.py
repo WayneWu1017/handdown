@@ -311,9 +311,17 @@ def _arm_sum(rows: list[dict], arm: str) -> int:
     return total
 
 
+def _arm_seconds(rows: list[dict], arm: str) -> int:
+    total = sum(r["seconds"] for r in rows if r["arm"] == arm)
+    if total == 0:
+        raise ValueError(f"no times for arm {arm}")
+    return total
+
+
 def build_ab_experiments() -> dict:
     experiments = []
     baselines = {}
+    baseline_seconds = {}
     for name, exp_id, version, baseline_id in AB_REPORTS:
         source = f"{AB_DIR}/{name}"
         path = REPO_ROOT / source
@@ -330,6 +338,8 @@ def build_ab_experiments() -> dict:
             if arm_a != arm_b:
                 raise ValueError(f"{source}: unmatched attempts {sorted(arm_a ^ arm_b)}")
         cloud = baselines.get(baseline_id) if baseline_id else _arm_sum(rows, "B")
+        delegated_s = _arm_seconds(rows, "A")
+        cloud_s = baseline_seconds.get(baseline_id) if baseline_id else _arm_seconds(rows, "B")
         if exp_id == "initial":
             # The appendix lacks the T8 rows; use the totals the report itself
             # publishes ("加權用量加總：A `...`、B `...`") instead of the sums
@@ -338,11 +348,16 @@ def build_ab_experiments() -> dict:
             if not m:
                 raise ValueError(f"{source}: cannot find the published group totals")
             delegated, cloud = _num(m.group(1), source), _num(m.group(2), source)
+            m = re.search(r"全部 A 組合計約 `([\d,]+)` 秒，B 組約 `([\d,]+)` 秒", text)
+            if not m:
+                raise ValueError(f"{source}: cannot find the published group times")
+            delegated_s, cloud_s = _num(m.group(1), source), _num(m.group(2), source)
         if not cloud:
             raise ValueError(f"{source}: missing cloud-only baseline")
         if exp_id in baselines:
             raise ValueError(f"{source}: duplicate experiment ID {exp_id}")
         baselines[exp_id] = cloud
+        baseline_seconds[exp_id] = cloud_s
         pct = round((cloud - delegated) / cloud * 100, 1)
         experiment = {
             "source": source,
@@ -351,6 +366,8 @@ def build_ab_experiments() -> dict:
             "delegated_tokens": delegated,
             "cloud_tokens": cloud,
             "savings_pct": pct,
+            "delegated_seconds": delegated_s,
+            "cloud_seconds": cloud_s,
             "baseline_id": baseline_id,
             "runs": rows,
         }

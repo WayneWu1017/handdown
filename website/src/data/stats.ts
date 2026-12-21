@@ -8,8 +8,12 @@ export const fieldBenchmarks = () => summarize(fieldTests.batches);
 export type ExperimentId = 'initial' | 'rerun' | 'paired' | 'pilot';
 
 export function cloudExperiments() {
-  return abExperiments.experiments.map(({ id, source, savings_pct }) => ({
-    id, source, savingsPct: savings_pct ?? null,
+  return abExperiments.experiments.map((e) => ({
+    id: e.id,
+    source: e.source,
+    savingsPct: e.savings_pct ?? null,
+    /** How many times as long delegation took as cloud only, 1 decimal. */
+    timeRatio: Math.round((e.delegated_seconds / e.cloud_seconds) * 10) / 10,
   }));
 }
 

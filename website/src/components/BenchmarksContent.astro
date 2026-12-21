@@ -35,6 +35,15 @@ function ratio(value: number | null, total: number): string {
   return `${value} / ${total}`;
 }
 
+const slower = experiments.every((e) => e.timeRatio > 1);
+const ratios = experiments.map((e) => e.timeRatio);
+const range = [Math.min(...ratios), Math.max(...ratios)].map((r) => r.toFixed(1));
+
+/** "4.5×" / "4.5 倍": delegated wall time over cloud-only wall time. */
+function times(value: number): string {
+  return zh ? `${value.toFixed(1)} 倍` : `${value.toFixed(1)}×`;
+}
+
 const known = field.contributed != null && field.passed != null;
 const COPY = {
   title: zh ? 'handdown 實測資料庫 — 現場交付成果與雲端用量對照' : 'handdown benchmarks — Field delivery results and cloud usage comparisons',
@@ -58,8 +67,12 @@ const COPY = {
     : 'Tasks without a native pass that still contributed code to a verified delivery.',
   fieldLink: zh ? `查看 ${field.batches} 批現場實測` : `Read all ${field.batches} field reports`,
   cloudEyebrow: experiments.length + (zh ? ' 份雲端對照實驗' : ' CLOUD COMPARISONS'),
-  cloudTitle: zh ? '委派後雲端用量怎麼變？' : 'How did cloud usage change?',
-  cloudLede: zh ? '每列呈現委派相較於純雲端的加權總用量變化。部分實驗沿用題目或對照組，結果分開列示。' : 'Each row compares total price-weighted cloud tokens with and without delegation. Some trials share tasks or a control group.',
+  cloudTitle: zh ? '委派後雲端用量與耗時怎麼變？' : 'How did cloud usage and time change?',
+  cloudLede: zh
+    ? `每列比較委派與純雲端的加權總用量和總耗時。${slower ? `${experiments.length} 組的委派耗時都比純雲端長，是 ${range[0]} 到 ${range[1]} 倍。` : ''}部分實驗沿用題目或對照組，結果分開列示。`
+    : `Each row compares total price-weighted cloud tokens and wall time with and without delegation. ${slower ? `Delegation took longer in all ${experiments.length}: ${range[0]} to ${range[1]} times as long as cloud only. ` : ''}Some trials share tasks or a control group.`,
+  labelUsage: zh ? '雲端用量' : 'cloud usage',
+  labelTime: zh ? '耗時' : 'wall time',
   cloudLink: zh ? '閱讀全部對照報告' : 'Read the comparison reports',
   stripFailure: zh ? '失敗案例分析' : 'Failure analysis',
   stripMethod: zh ? '測量方法與原始資料' : 'Methodology & data',
@@ -67,8 +80,8 @@ const COPY = {
 const bigNote = !known
   ? (zh ? '部分批次未分列交付結果，無法彙總。' : 'Some reports did not record delivery outcomes, so the total is unknown.')
   : zh
-    ? `${field.assisted} 項有協作成功紀錄，另 ${field.retrospective} 項來自事後補判。現場實測沒有純雲端對照組，無法估算節省率。`
-    : `${field.assisted} were assisted and ${field.retrospective} were classified retrospectively. These reports have no cloud-only control, so they cannot measure cloud savings.`;
+    ? `其中 ${field.assisted} 項有雲端協助的紀錄；另 ${field.retrospective} 項出自早期批次，是事後補判，無法確認雲端是否幫過忙。現場實測沒有純雲端對照組，無法估算節省率。`
+    : `${field.assisted} of them are recorded as needing cloud help. The other ${field.retrospective} come from earlier reports reviewed afterwards, which could not tell whether the cloud helped. These reports have no cloud-only control, so they cannot measure cloud savings.`;
 
 // Experiment row copy. Savings come from savings_pct in ab-experiments.json.
 const ROW_COPY: Record<ExperimentId, { name: [string, string]; summary: [string, string] }> = {
@@ -196,7 +209,14 @@ const deliveredPct =
                 <time class="bm-row__date mono">{zh ? date.zh : date.en}</time>
                 <span class="bm-row__name">{name}</span>
                 <span class="bm-row__summary">{summary}</span>
-                <span class="bm-row__pct mono">{pct(exp.savingsPct == null ? null : -exp.savingsPct)}</span>
+                <span class="bm-row__metric bm-row__metric--usage">
+                  <span class="bm-row__pct mono">{pct(exp.savingsPct == null ? null : -exp.savingsPct)}</span>
+                  <span class="bm-row__label">{COPY.labelUsage}</span>
+                </span>
+                <span class="bm-row__metric bm-row__metric--time">
+                  <span class="bm-row__time mono">{times(exp.timeRatio)}</span>
+                  <span class="bm-row__label">{COPY.labelTime}</span>
+                </span>
                 <img
                   class="bm-row__icon"
                   src={link.external ? '/row-link.svg' : '/row-next.svg'}
@@ -393,7 +413,7 @@ const deliveredPct =
 
   .bm-row__link {
     display: grid;
-    grid-template-columns: 90px minmax(0, 1fr) minmax(0, 2.4fr) auto 18px;
+    grid-template-columns: 90px minmax(0, 1fr) minmax(0, 2.4fr) 100px 72px 18px;
     align-items: center;
     gap: 20px;
     min-height: 65px;
@@ -424,10 +444,24 @@ const deliveredPct =
     line-height: 1.5;
   }
 
+  .bm-row__metric {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    white-space: nowrap;
+  }
+
   .bm-row__pct {
     color: var(--orange);
     font-size: 19px;
-    white-space: nowrap;
+  }
+
+  .bm-row__time { font-size: 19px; }
+
+  .bm-row__label {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
   }
 
   .bm-row__icon {
@@ -516,11 +550,11 @@ const deliveredPct =
     }
 
     .bm-row__link {
-      grid-template-columns: auto 1fr 18px;
+      grid-template-columns: 1fr auto auto;
       grid-template-areas:
         'date date icon'
-        'name name pct'
-        'summary summary summary';
+        'name name name'
+        'summary usage time';
       gap: 4px 14px;
       padding-block: 16px;
     }
@@ -528,7 +562,8 @@ const deliveredPct =
     .bm-row__date { grid-area: date; }
     .bm-row__name { grid-area: name; }
     .bm-row__summary { grid-area: summary; }
-    .bm-row__pct { grid-area: pct; justify-self: end; }
+    .bm-row__metric--usage { grid-area: usage; }
+    .bm-row__metric--time { grid-area: time; min-width: 3.4em; }
     .bm-row__icon { grid-area: icon; }
 
     .bm-strip__inner {

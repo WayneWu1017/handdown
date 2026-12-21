@@ -223,9 +223,11 @@ test.describe('navigation', () => {
     // field-tests.json: 29 batches, 164 tasks; ab-experiments.json: 4 experiments
     await expect(page.locator('main')).toContainText('164');
     await expect(page.locator('main')).toContainText('162 of 164');
+    await expect(page.locator('main')).toContainText('the cloud agent helped with 57 of the 68 delivered tasks');
     await page.goto('/zh-tw/');
     await expect(page.locator('main')).toContainText('164 項任務');
     await expect(page.locator('main')).toContainText('162 項');
+    await expect(page.locator('main')).toContainText('68 項交付中，有 57 項經過雲端助理');
   });
 
   test('slogan stays English in both locales', async ({ page }) => {

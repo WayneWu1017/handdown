@@ -2,6 +2,7 @@ interface FieldBatch {
   tasks: number;
   passed: number | null;
   delivered: number | null;
+  assisted: number | null;
   delivered_without_native_pass: number | null;
   evidence: string;
 }
@@ -18,6 +19,15 @@ export function fieldBenchmarks(batches: FieldBatch[]) {
     }
     return total;
   }
+  // Only batches whose reports recorded cloud help can say how often it was
+  // needed; retrospective ones could not tell, so they stay out of both numbers.
+  const recorded = batches.filter(b => b.assisted != null && b.delivered != null);
+  const cloudHelp = recorded.length
+    ? {
+        helped: recorded.reduce((n, b) => n + b.assisted!, 0),
+        delivered: recorded.reduce((n, b) => n + b.delivered!, 0),
+      }
+    : null;
   const known = batches.every(b => b.evidence === 'classified' || b.evidence === 'retrospective');
   const assisted = known ? sum('delivered_without_native_pass', 'classified') : null;
   const retrospective = known ? sum('delivered_without_native_pass', 'retrospective') : null;
@@ -28,6 +38,7 @@ export function fieldBenchmarks(batches: FieldBatch[]) {
     delivered: sum('delivered'),
     assisted,
     retrospective,
+    cloudHelp,
     contributed: assisted == null || retrospective == null ? null : assisted + retrospective,
   };
 }
