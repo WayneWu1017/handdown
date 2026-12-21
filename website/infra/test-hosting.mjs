@@ -33,3 +33,12 @@ test('www redirects to the primary host with path and query intact', () => {
 test('CloudFront hostname remains available for deployment checks', () => {
   assert.equal(request('/benchmarks/', 'example.cloudfront.net').uri, '/benchmarks/index.html');
 });
+
+test('only the immutable GitHub production subject can assume the role', () => {
+  const policy = template.Resources.DeployRole.Properties.AssumeRolePolicyDocument;
+  assert.equal(policy.Statement.length, 1);
+  assert.deepEqual(policy.Statement[0].Condition.StringEquals, {
+    'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+    'token.actions.githubusercontent.com:sub': 'repo:WayneWu1017@111260258/handdown@1477495020:environment:website-production',
+  });
+});
