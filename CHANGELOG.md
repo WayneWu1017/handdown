@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.14.0 - 2026-12-21
+
 ### Added
 
 - The report names files of the task that someone else also changed while it ran
