@@ -1,4 +1,5 @@
-//! edit_file (exact search/replace) and create_file. Both snapshot before writing.
+//! edit_file (exact search/replace), create_file, delete_file, move_file and move_lines
+//! (cut a range of lines from one file, paste them into another). Both snapshot before writing.
 
 use super::read::human_size;
 use super::{MAX_MOVE_BYTES, ToolError, looks_binary};
@@ -326,6 +327,250 @@ pub fn move_file(
         sb.relative(&from_abs),
         sb.relative(&to_abs)
     ))
+}
+
+/// One `move_lines` call: cut lines `start_line..=end_line` of `from` and paste them into
+/// `to`. `first_line` and `last_line` are the exact text of the first and the last moved
+/// line (without line numbers and line break); they refuse a stale line number. `at_line`
+/// places the block in `to` (None = append at the end).
+#[derive(Debug, Clone)]
+pub struct MoveLines {
+    pub from: String,
+    pub start_line: usize,
+    pub end_line: usize,
+    pub first_line: String,
+    pub last_line: String,
+    pub to: String,
+    pub at_line: Option<usize>,
+}
+
+/// Checks shared by `move_file` and `move_lines` for the destination; returns the file's
+/// absolute path. A path that does not exist yet is fine (`resolve_new`), a symlink is not.
+fn check_writable_target(sb: &Sandbox, path: &str) -> Result<std::path::PathBuf, ToolError> {
+    // resolve() follows symlinks, so a link must be refused before it is resolved.
+    let lexical = sb.lexical_path(path)?;
+    if std::fs::symlink_metadata(&lexical).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(ToolError::Invalid(format!(
+            "'{path}' is a symbolic link; symbolic links are not supported"
+        )));
+    }
+    let abs = sb.resolve_new(path)?;
+    sb.check_writable(path, &abs)?;
+    if abs.is_dir() {
+        return Err(ToolError::Invalid(format!(
+            "'{path}' is a directory; use these tools on files: list_dir it and handle each file"
+        )));
+    }
+    Ok(abs)
+}
+
+/// Cuts lines `start_line..=end_line` of `from` out and pastes them into `to` (created
+/// when it does not exist), all or nothing: both new contents are computed in memory,
+/// every check runs, then `to` is written first and `from` second.
+pub fn move_lines(sb: &Sandbox, rec: &TaskRecorder, req: &MoveLines) -> Result<String, ToolError> {
+    let from_abs = check_movable(sb, &req.from)?;
+    let to_abs = check_writable_target(sb, &req.to)?;
+    // resolve_new canonicalizes an existing path, so the same file (whatever its
+    // spelling or case) compares equal here.
+    if to_abs == from_abs {
+        return Err(ToolError::Invalid(format!(
+            "'{}' and '{}' are the same file; use edit_file to move lines inside one file",
+            req.from, req.to
+        )));
+    }
+    let to_exists = std::fs::symlink_metadata(&to_abs).is_ok();
+    let from_bytes = std::fs::read(&from_abs)?;
+    if looks_binary(&from_bytes) {
+        return Err(ToolError::Binary(req.from.clone()));
+    }
+    let from_text = utf8_text(&from_bytes, &req.from, "edited")?;
+    let from_lines: Vec<&str> = from_text.split_inclusive('\n').collect();
+    let to_bytes = if to_exists {
+        let size = std::fs::metadata(&to_abs)?.len();
+        if size > MAX_MOVE_BYTES as u64 {
+            return Err(ToolError::Invalid(format!(
+                "'{}' is {}; too large to move lines into",
+                req.to,
+                human_size(size)
+            )));
+        }
+        let b = std::fs::read(&to_abs)?;
+        if looks_binary(&b) {
+            return Err(ToolError::Binary(req.to.clone()));
+        }
+        Some(b)
+    } else {
+        None
+    };
+    let to_text = match &to_bytes {
+        Some(b) => Some(utf8_text(b, &req.to, "edited")?),
+        None => None,
+    };
+    // The style the moved lines take: that of `to`, else (a new `to`) that of `from`.
+    let crlf = to_text
+        .as_deref()
+        .map(|t| t.contains("\r\n"))
+        .unwrap_or_else(|| from_text.contains("\r\n"));
+    let range = move_line_range(&req.from, &from_lines, req.start_line, req.end_line)?;
+    check_guard(
+        &req.from,
+        &from_lines,
+        range.start,
+        &req.first_line,
+        "first_line",
+    )?;
+    check_guard(
+        &req.from,
+        &from_lines,
+        range.end - 1,
+        &req.last_line,
+        "last_line",
+    )?;
+    // Inserting before old line `at_line` means the block becomes lines at_line...; the
+    // highest valid `at_line` is after the last line of `to` (an append, for an existing
+    // file), and a file that does not exist yet has 0 lines, so only 1 is valid.
+    let to_line_count = to_text
+        .as_deref()
+        .map(|t| {
+            if t.is_empty() {
+                0
+            } else {
+                t.split_inclusive('\n').count()
+            }
+        })
+        .unwrap_or(0);
+    let max_at = to_line_count + 1;
+    if let Some(at) = req.at_line
+        && (at < 1 || at > max_at)
+    {
+        return Err(ToolError::Invalid(format!(
+            "at_line {at} is out of range for '{}': it has {} lines, so at_line must be 1..={}",
+            req.to, to_line_count, max_at
+        )));
+    }
+    // The moved lines in the style of `to`: every one ends with a line break, also a last
+    // line that had none.
+    let eol = if crlf { "\r\n" } else { "\n" };
+    let moved: Vec<String> = range
+        .clone()
+        .map(|i| format!("{}{eol}", strip_break(from_lines[i])))
+        .collect();
+    // The rest of `from` keeps its bytes exactly.
+    let new_from: String = from_lines
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i < range.start || *i >= range.end)
+        .map(|(_, l)| (*l).to_string())
+        .collect();
+    let at = req.at_line.unwrap_or(max_at);
+    let mut new_to = String::new();
+    match &to_text {
+        Some(t) => {
+            let mut before: String = t.to_string();
+            // Appending behind a last line that has no line break: give it one first (the
+            // rest of the file keeps its bytes).
+            if at == max_at && !before.is_empty() && !before.ends_with('\n') {
+                before.push_str(eol);
+            }
+            let lines: Vec<&str> = before.split_inclusive('\n').collect();
+            new_to.push_str(&lines[..at - 1].concat());
+            new_to.push_str(&moved.concat());
+            new_to.push_str(&lines[at - 1..].concat());
+        }
+        None => new_to.push_str(&moved.concat()),
+    }
+    // All or nothing: snapshot both files, write `to` first and `from` second. A failed
+    // second write puts the original bytes of `to` back (or removes it when it was new).
+    rec.before_write(&to_abs)?;
+    rec.before_write(&from_abs)?;
+    if let Some(parent) = to_abs.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&to_abs, new_to.as_bytes())?;
+    if let Err(e) = std::fs::write(&from_abs, new_from.as_bytes()) {
+        match to_bytes {
+            Some(b) => {
+                let _ = std::fs::write(&to_abs, b);
+            }
+            None => {
+                let _ = std::fs::remove_file(&to_abs);
+            }
+        }
+        return Err(e.into());
+    }
+    rec.wrote(&to_abs);
+    rec.wrote(&from_abs);
+    Ok(format!(
+        "moved lines {}-{} ({} lines) from {} to {} at line {}; {} now has {} lines, {} has {} lines",
+        req.start_line,
+        req.end_line,
+        range.end - range.start,
+        sb.relative(&from_abs),
+        sb.relative(&to_abs),
+        at,
+        sb.relative(&from_abs),
+        new_from.lines().count(),
+        sb.relative(&to_abs),
+        new_to.lines().count()
+    ))
+}
+
+/// The text of `bytes`, or an `Invalid` error saying `what` cannot do that.
+fn utf8_text(bytes: &[u8], path: &str, what: &str) -> Result<String, ToolError> {
+    String::from_utf8(bytes.to_vec()).map_err(|_| {
+        ToolError::Invalid(format!("'{path}' is not valid UTF-8; it cannot be {what}"))
+    })
+}
+
+/// The half-open line range `start_line..=end_line` (1-based) of `lines`, or an error
+/// that states how many lines the file has.
+fn move_line_range(
+    path: &str,
+    lines: &[&str],
+    start: usize,
+    end: usize,
+) -> Result<std::ops::Range<usize>, ToolError> {
+    let invalid =
+        |msg: String| ToolError::Invalid(format!("{msg}: '{path}' has {} lines", lines.len()));
+    if start < 1 {
+        return Err(invalid(format!(
+            "start_line {start} is before the first line"
+        )));
+    }
+    if start > end {
+        return Err(invalid(format!(
+            "start_line {start} is after end_line {end}"
+        )));
+    }
+    if end > lines.len() {
+        return Err(invalid(format!("end_line {end} is past the last line")));
+    }
+    Ok(start - 1..end)
+}
+
+/// The guard text of one moved line: `given` must equal the actual text of line `idx`
+/// (0-based, without its line break), so a stale line number cannot move the wrong code.
+fn check_guard(
+    path: &str,
+    lines: &[&str],
+    idx: usize,
+    given: &str,
+    which: &str,
+) -> Result<(), ToolError> {
+    let actual = strip_break(lines[idx]);
+    if actual != given {
+        return Err(ToolError::Invalid(format!(
+            "{which} does not match line {}: it is '{actual}'; read_file '{path}' again and give the exact text of the line",
+            idx + 1
+        )));
+    }
+    Ok(())
+}
+
+/// The line without its trailing `\n` / `\r\n`.
+fn strip_break(line: &str) -> &str {
+    line.strip_suffix("\r\n")
+        .unwrap_or_else(|| line.strip_suffix('\n').unwrap_or(line))
 }
 
 /// Normalize any mix of `\n` / `\r\n` to `\r\n`.
@@ -1174,6 +1419,569 @@ mod tests {
         assert!(err.to_string().contains("create_file"), "{err}");
         // The first edit was fine, but nothing is written.
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "a");
+    }
+
+    #[test]
+    fn move_lines_moves_a_block_into_a_new_file() {
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"a\nblock\nb\n");
+        let (_x, _s, rec) = recorder(&sb);
+        let out = move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/a.rs".into(),
+                start_line: 2,
+                end_line: 2,
+                first_line: "block".into(),
+                last_line: "block".into(),
+                to: "src/new.rs".into(),
+                at_line: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            out,
+            "moved lines 2-2 (1 lines) from src/a.rs to src/new.rs at line 1; src/a.rs now has 2 lines, src/new.rs has 1 lines"
+        );
+        assert_eq!(std::fs::read(d.path().join("src/a.rs")).unwrap(), b"a\nb\n");
+        assert_eq!(
+            std::fs::read(d.path().join("src/new.rs")).unwrap(),
+            b"block\n"
+        );
+    }
+
+    #[test]
+    fn move_lines_inserts_and_appends() {
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"head\nmid\ntail\n");
+        put(d.path(), "src/b.rs", b"x\ny\n");
+        let (_x, _s, rec) = recorder(&sb);
+        let mv = |line: &str, n: usize, at: Option<usize>| MoveLines {
+            from: "src/a.rs".into(),
+            start_line: n,
+            end_line: n,
+            first_line: line.into(),
+            last_line: line.into(),
+            to: "src/b.rs".into(),
+            at_line: at,
+        };
+        // Insert before the first line.
+        let out = move_lines(&sb, &rec, &mv("mid", 2, Some(1))).unwrap();
+        assert_eq!(
+            out,
+            "moved lines 2-2 (1 lines) from src/a.rs to src/b.rs at line 1; src/a.rs now has 2 lines, src/b.rs has 3 lines"
+        );
+        assert_eq!(
+            std::fs::read(d.path().join("src/b.rs")).unwrap(),
+            b"mid\nx\ny\n"
+        );
+        assert_eq!(
+            std::fs::read(d.path().join("src/a.rs")).unwrap(),
+            b"head\ntail\n"
+        );
+        // Insert in the middle.
+        let out = move_lines(&sb, &rec, &mv("tail", 2, Some(3))).unwrap();
+        assert!(out.contains("at line 3"), "{out}");
+        assert_eq!(
+            std::fs::read(d.path().join("src/b.rs")).unwrap(),
+            b"mid\nx\ntail\ny\n"
+        );
+        // Append when at_line is omitted.
+        let out = move_lines(&sb, &rec, &mv("head", 1, None)).unwrap();
+        assert_eq!(
+            out,
+            "moved lines 1-1 (1 lines) from src/a.rs to src/b.rs at line 5; src/a.rs now has 0 lines, src/b.rs has 5 lines"
+        );
+        assert_eq!(
+            std::fs::read(d.path().join("src/b.rs")).unwrap(),
+            b"mid\nx\ntail\ny\nhead\n"
+        );
+        assert_eq!(std::fs::read(d.path().join("src/a.rs")).unwrap(), b"");
+    }
+
+    #[test]
+    fn move_lines_refuses_a_stale_guard_line() {
+        for (first, last) in [("stale", "b"), ("a", "stale")] {
+            let (d, sb) = project();
+            let before = b"a\nblock\nb\n".to_vec();
+            put(d.path(), "src/a.rs", &before);
+            put(d.path(), "src/b.rs", b"x\n");
+            let before_b = std::fs::read(d.path().join("src/b.rs")).unwrap();
+            let (_x, _s, rec) = recorder(&sb);
+            let err = move_lines(
+                &sb,
+                &rec,
+                &MoveLines {
+                    from: "src/a.rs".into(),
+                    start_line: 2,
+                    end_line: 2,
+                    first_line: first.into(),
+                    last_line: last.into(),
+                    to: "src/b.rs".into(),
+                    at_line: None,
+                },
+            )
+            .unwrap_err();
+            assert!(matches!(err, ToolError::Invalid(_)), "{err}");
+            let msg = err.to_string();
+            let actual = if first == "stale" { "a" } else { "b" };
+            assert!(msg.contains(actual), "{msg}");
+            assert!(msg.contains("read_file"), "{msg}");
+            assert_eq!(std::fs::read(d.path().join("src/a.rs")).unwrap(), before);
+            assert_eq!(std::fs::read(d.path().join("src/b.rs")).unwrap(), before_b);
+            assert!(rec.touched().is_empty());
+        }
+    }
+
+    #[test]
+    fn move_lines_range_errors() {
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"one\ntwo\nthree\n");
+        put(d.path(), "src/b.rs", b"x\n");
+        let (_x, _s, rec) = recorder(&sb);
+        let mv = |s: usize, e: usize, at: Option<usize>| MoveLines {
+            from: "src/a.rs".into(),
+            start_line: s,
+            end_line: e,
+            first_line: "one".into(),
+            last_line: "three".into(),
+            to: "src/b.rs".into(),
+            at_line: at,
+        };
+        let err = move_lines(&sb, &rec, &mv(0, 1, None)).unwrap_err();
+        assert!(matches!(err, ToolError::Invalid(_)), "{err}");
+        assert!(err.to_string().contains("3 lines"), "{err}");
+        let err = move_lines(&sb, &rec, &mv(3, 2, None)).unwrap_err();
+        assert!(err.to_string().contains("3 lines"), "{err}");
+        let err = move_lines(&sb, &rec, &mv(1, 4, None)).unwrap_err();
+        assert!(err.to_string().contains("3 lines"), "{err}");
+        let err = move_lines(&sb, &rec, &mv(1, 3, Some(3))).unwrap_err();
+        assert!(err.to_string().contains("at_line"), "{err}");
+        // A file that does not exist yet has 0 lines: only 1 is valid.
+        let err = move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                to: "src/new.rs".into(),
+                ..mv(1, 3, Some(2))
+            },
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("at_line"), "{err}");
+        assert!(!d.path().join("src/new.rs").exists());
+        assert_eq!(
+            std::fs::read(d.path().join("src/a.rs")).unwrap(),
+            b"one\ntwo\nthree\n"
+        );
+        assert!(rec.touched().is_empty());
+    }
+
+    #[test]
+    fn move_lines_follows_the_destination_line_endings() {
+        // CRLF destination, LF source: the moved lines become CRLF, the source keeps its bytes.
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"keep\nmove\nme\nlast\r\n");
+        put(d.path(), "src/b.rs", b"head\r\ntail\r\n");
+        let (_x, _s, rec) = recorder(&sb);
+        move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/a.rs".into(),
+                start_line: 2,
+                end_line: 3,
+                first_line: "move".into(),
+                last_line: "me".into(),
+                to: "src/b.rs".into(),
+                at_line: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(d.path().join("src/b.rs")).unwrap(),
+            b"head\r\ntail\r\nmove\r\nme\r\n"
+        );
+        // The rest of the source keeps its bytes exactly (the mixed endings stay).
+        assert_eq!(
+            std::fs::read(d.path().join("src/a.rs")).unwrap(),
+            b"keep\nlast\r\n"
+        );
+        // LF destination, CRLF source: the moved lines become LF.
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"keep\r\nmove\r\nme\r\n");
+        put(d.path(), "src/b.rs", b"head\ntail\n");
+        let (_x, _s, rec) = recorder(&sb);
+        move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/a.rs".into(),
+                start_line: 2,
+                end_line: 3,
+                first_line: "move".into(),
+                last_line: "me".into(),
+                to: "src/b.rs".into(),
+                at_line: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(d.path().join("src/b.rs")).unwrap(),
+            b"head\ntail\nmove\nme\n"
+        );
+        assert_eq!(
+            std::fs::read(d.path().join("src/a.rs")).unwrap(),
+            b"keep\r\n"
+        );
+        // A new destination takes the style of the source.
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"x\nmove\r\nme\r\n");
+        let (_x, _s, rec) = recorder(&sb);
+        move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/a.rs".into(),
+                start_line: 2,
+                end_line: 3,
+                first_line: "move".into(),
+                last_line: "me".into(),
+                to: "src/new.rs".into(),
+                at_line: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(d.path().join("src/new.rs")).unwrap(),
+            b"move\r\nme\r\n"
+        );
+    }
+
+    #[test]
+    fn move_lines_without_a_line_break_joins_nothing() {
+        // The final line of the source has no line break; it lands in the middle.
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"one\ntail");
+        put(d.path(), "src/b.rs", b"head\nx\n");
+        let (_x, _s, rec) = recorder(&sb);
+        move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/a.rs".into(),
+                start_line: 2,
+                end_line: 2,
+                first_line: "tail".into(),
+                last_line: "tail".into(),
+                to: "src/b.rs".into(),
+                at_line: Some(1),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(d.path().join("src/b.rs")).unwrap(),
+            b"tail\nhead\nx\n"
+        );
+        assert_eq!(std::fs::read(d.path().join("src/a.rs")).unwrap(), b"one\n");
+        // Appending to a destination whose last line has no line break.
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"one\ntail\n");
+        put(d.path(), "src/b.rs", b"head\ntail");
+        let (_x, _s, rec) = recorder(&sb);
+        let out = move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/a.rs".into(),
+                start_line: 2,
+                end_line: 2,
+                first_line: "tail".into(),
+                last_line: "tail".into(),
+                to: "src/b.rs".into(),
+                at_line: None,
+            },
+        )
+        .unwrap();
+        assert!(out.contains("at line 3"), "{out}");
+        // The old last line got a line break first, so no two lines run together.
+        assert_eq!(
+            std::fs::read(d.path().join("src/b.rs")).unwrap(),
+            b"head\ntail\ntail\n"
+        );
+        assert_eq!(std::fs::read(d.path().join("src/a.rs")).unwrap(), b"one\n");
+    }
+
+    #[test]
+    fn move_lines_refuses_a_destination_over_the_size_limit() {
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"x\n");
+        put(d.path(), "src/big.rs", &vec![b'a'; MAX_MOVE_BYTES + 1]);
+        let (_x, _s, rec) = recorder(&sb);
+        let err = move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/a.rs".into(),
+                start_line: 1,
+                end_line: 1,
+                first_line: "x".into(),
+                last_line: "x".into(),
+                to: "src/big.rs".into(),
+                at_line: None,
+            },
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("too large"), "{err}");
+        assert_eq!(std::fs::read(d.path().join("src/a.rs")).unwrap(), b"x\n");
+    }
+
+    #[test]
+    fn move_lines_moves_a_block_that_starts_and_ends_with_blank_lines() {
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"keep\n\nfn f() {}\n\nlast\n");
+        let (_x, _s, rec) = recorder(&sb);
+        move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/a.rs".into(),
+                start_line: 2,
+                end_line: 4,
+                first_line: String::new(),
+                last_line: String::new(),
+                to: "src/b.rs".into(),
+                at_line: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(d.path().join("src/b.rs")).unwrap(),
+            b"\nfn f() {}\n\n"
+        );
+        assert_eq!(
+            std::fs::read(d.path().join("src/a.rs")).unwrap(),
+            b"keep\nlast\n"
+        );
+    }
+
+    #[test]
+    fn move_lines_refuses_same_file() {
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"x\n");
+        let (_x, _s, rec) = recorder(&sb);
+        for to in ["src/a.rs", "src/../src/a.rs"] {
+            let err = move_lines(
+                &sb,
+                &rec,
+                &MoveLines {
+                    from: "src/a.rs".into(),
+                    start_line: 1,
+                    end_line: 1,
+                    first_line: "x".into(),
+                    last_line: "x".into(),
+                    to: to.into(),
+                    at_line: None,
+                },
+            )
+            .unwrap_err();
+            assert!(matches!(err, ToolError::Invalid(_)), "{to}: {err}");
+            assert!(err.to_string().contains("edit_file"), "{to}: {err}");
+        }
+        assert_eq!(std::fs::read(d.path().join("src/a.rs")).unwrap(), b"x\n");
+    }
+
+    #[test]
+    fn move_lines_refuses_directory_binary_and_non_utf8() {
+        // A directory as source.
+        let (d, sb) = project();
+        std::fs::create_dir(d.path().join("src/sub")).unwrap();
+        let (_x, _s, rec) = recorder(&sb);
+        let err = move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/sub".into(),
+                start_line: 1,
+                end_line: 1,
+                first_line: "x".into(),
+                last_line: "x".into(),
+                to: "src/out.rs".into(),
+                at_line: None,
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, ToolError::Invalid(_)), "{err}");
+        assert!(err.to_string().contains("list_dir"), "{err}");
+        // A binary file as source.
+        let (d, sb) = project();
+        put(d.path(), "src/bin.rs", b"x\0y\n");
+        let (_x, _s, rec) = recorder(&sb);
+        let err = move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/bin.rs".into(),
+                start_line: 1,
+                end_line: 1,
+                first_line: "x".into(),
+                last_line: "x".into(),
+                to: "src/out.rs".into(),
+                at_line: None,
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, ToolError::Binary(_)), "{err}");
+        assert!(!d.path().join("src/out.rs").exists());
+        // A file that is not valid UTF-8, as source and as destination.
+        let (d, sb) = project();
+        put(d.path(), "src/latin.rs", b"caf\xe9\n");
+        put(d.path(), "src/plain.rs", b"ok\n");
+        let (_x, _s, rec) = recorder(&sb);
+        let mv = |from: &str, to: &str| MoveLines {
+            from: from.into(),
+            start_line: 1,
+            end_line: 1,
+            first_line: "ok".into(),
+            last_line: "ok".into(),
+            to: to.into(),
+            at_line: None,
+        };
+        let err = move_lines(&sb, &rec, &mv("src/latin.rs", "src/out.rs")).unwrap_err();
+        assert!(matches!(err, ToolError::Invalid(_)), "{err}");
+        assert!(err.to_string().contains("UTF-8"), "{err}");
+        let plain_before = std::fs::read(d.path().join("src/plain.rs")).unwrap();
+        let err = move_lines(&sb, &rec, &mv("src/plain.rs", "src/latin.rs")).unwrap_err();
+        assert!(matches!(err, ToolError::Invalid(_)), "{err}");
+        assert!(!d.path().join("src/out.rs").exists());
+        assert_eq!(
+            std::fs::read(d.path().join("src/plain.rs")).unwrap(),
+            plain_before
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn move_lines_refuses_a_symlink() {
+        let (d, sb) = project();
+        std::fs::write(d.path().join("src/real.rs"), "x\n").unwrap();
+        std::os::unix::fs::symlink(d.path().join("src/real.rs"), d.path().join("src/link.rs"))
+            .unwrap();
+        let (_x, _s, rec) = recorder(&sb);
+        let mv = |from: &str, to: &str| MoveLines {
+            from: from.into(),
+            start_line: 1,
+            end_line: 1,
+            first_line: "x".into(),
+            last_line: "x".into(),
+            to: to.into(),
+            at_line: None,
+        };
+        let err = move_lines(&sb, &rec, &mv("src/link.rs", "src/out.rs")).unwrap_err();
+        assert!(err.to_string().contains("symbolic link"), "{err}");
+        let err = move_lines(&sb, &rec, &mv("src/real.rs", "src/link.rs")).unwrap_err();
+        assert!(err.to_string().contains("symbolic link"), "{err}");
+        assert!(!d.path().join("src/out.rs").exists());
+        assert_eq!(std::fs::read(d.path().join("src/real.rs")).unwrap(), b"x\n");
+    }
+
+    #[test]
+    fn move_lines_refuses_protected_and_missing_paths() {
+        use crate::deps::test_support::{fake_home, lock_for};
+        use crate::sandbox::SandboxError;
+        use std::sync::Arc;
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"a\n");
+        put(d.path(), "CLAUDE.md", b"keep\n");
+        let home = fake_home(d.path(), &[("foo", "1.0.0")]);
+        std::fs::write(d.path().join("Cargo.lock"), lock_for(&[("foo", "1.0.0")])).unwrap();
+        let sb = sb.with_deps(Arc::new(crate::deps::DepRoots::discover_in(
+            d.path(),
+            Some(&home),
+        )));
+        let (_x, _s, rec) = recorder(&sb);
+        let dep = home.join("registry/src/index.crates.io-abc/foo-1.0.0/src/lib.rs");
+        let mv = |from: &str, to: &str| MoveLines {
+            from: from.into(),
+            start_line: 1,
+            end_line: 1,
+            first_line: "a".into(),
+            last_line: "a".into(),
+            to: to.into(),
+            at_line: None,
+        };
+        // Protected destinations: CLAUDE.md and a dep: path.
+        for to in ["CLAUDE.md", "dep:foo/src/x.rs"] {
+            let err = move_lines(&sb, &rec, &mv("src/a.rs", to)).unwrap_err();
+            assert!(
+                matches!(
+                    err,
+                    ToolError::Sandbox(SandboxError::Protected(_))
+                        | ToolError::Sandbox(SandboxError::DepReadOnly)
+                ),
+                "{to}: {err}"
+            );
+            assert!(!d.path().join("src/x.rs").exists());
+        }
+        // Protected and dep: sources.
+        let err = move_lines(&sb, &rec, &mv("CLAUDE.md", "src/out.rs")).unwrap_err();
+        assert!(
+            matches!(err, ToolError::Sandbox(SandboxError::Protected(_))),
+            "{err}"
+        );
+        let err = move_lines(&sb, &rec, &mv("dep:foo/src/lib.rs", "src/out.rs")).unwrap_err();
+        assert!(
+            matches!(err, ToolError::Sandbox(SandboxError::DepReadOnly)),
+            "{err}"
+        );
+        // A `from` that does not exist.
+        let err = move_lines(&sb, &rec, &mv("src/nope.rs", "src/out.rs")).unwrap_err();
+        assert!(
+            matches!(err, ToolError::Sandbox(SandboxError::NotFound(_))),
+            "{err}"
+        );
+        assert_eq!(
+            std::fs::read(d.path().join("CLAUDE.md")).unwrap(),
+            b"keep\n"
+        );
+        assert_eq!(std::fs::read(d.path().join("src/a.rs")).unwrap(), b"a\n");
+        assert!(!d.path().join("src/out.rs").exists());
+        assert_eq!(
+            std::fs::read_to_string(dep).unwrap(),
+            "pub fn marker() {}\n"
+        );
+        assert!(rec.touched().is_empty());
+    }
+
+    #[test]
+    fn move_lines_revert_restores_both_files() {
+        let (d, sb) = project();
+        put(d.path(), "src/a.rs", b"a\nblock\nb\n");
+        let (_x, store, rec) = recorder(&sb);
+        let out = move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/a.rs".into(),
+                start_line: 2,
+                end_line: 2,
+                first_line: "block".into(),
+                last_line: "block".into(),
+                to: "src/new.rs".into(),
+                at_line: None,
+            },
+        )
+        .unwrap();
+        assert!(out.contains("src/new.rs"), "{out}");
+        let r = revert(&store, &rec);
+        // `to` was new, so revert removes it (reported under deleted).
+        assert_eq!(r.restored, vec!["src/a.rs".to_string()], "{r:?}");
+        assert_eq!(r.deleted, vec!["src/new.rs".to_string()], "{r:?}");
+        assert_eq!(
+            std::fs::read(d.path().join("src/a.rs")).unwrap(),
+            b"a\nblock\nb\n"
+        );
+        assert!(!d.path().join("src/new.rs").exists());
     }
 
     #[test]

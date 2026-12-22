@@ -12,6 +12,8 @@ entries for those versions use the names of that time.
 - Git repositories that sit directly under the project root but are hidden by its
   `.gitignore` (a workspace of separate `backend/` and `frontend/` repos) are now
   searched, offer their commands, and have command changes inside them tracked.
+- The local model has a `move_lines` tool that moves a block of lines from one file to
+  another without retyping it, so splitting a file is faster and cannot mistype the code.
 
 ### Changed
 

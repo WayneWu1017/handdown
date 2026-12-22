@@ -8,7 +8,9 @@ use crate::tools::glob::glob;
 use crate::tools::grep::grep;
 use crate::tools::read::{list_dir, read_file};
 use crate::tools::truncate_output;
-use crate::tools::write::{FileEdit, create_file, delete_file, edit_files, move_file};
+use crate::tools::write::{
+    FileEdit, MoveLines, create_file, delete_file, edit_files, move_file, move_lines,
+};
 
 use super::run::Run;
 use super::todo::{parse_todos, render_todos};
@@ -94,6 +96,21 @@ pub fn local_tool_defs(has_deps: bool) -> Vec<ToolDef> {
                 "from": {"type": "string"},
                 "to": {"type": "string"}
             }, "required": ["from", "to"]}),
+        ),
+        def(
+            "move_lines",
+            "Cut lines start_line..end_line out of `from` and paste them into `to` (created when missing; at_line = insert before that line, omitted = append). \
+Use it to move a block between files instead of retyping it. first_line/last_line must be the exact text of the first and last moved line (they guard against a stale line number). \
+Imports and references are not updated: grep afterwards.",
+            json!({"type": "object", "properties": {
+                "from": {"type": "string", "description": "The file the lines are cut from (must exist)"},
+                "start_line": {"type": "integer", "description": "First line to move (1-based, inclusive, same numbering as read_file)"},
+                "end_line": {"type": "integer", "description": "Last line to move (1-based, inclusive)"},
+                "first_line": {"type": "string", "description": "The exact text of line start_line, without line numbers and without the line break (a mismatch is refused)"},
+                "last_line": {"type": "string", "description": "The exact text of line end_line, without line numbers and without the line break (a mismatch is refused)"},
+                "to": {"type": "string", "description": "The file the lines are pasted into; created when it does not exist"},
+                "at_line": {"type": "integer", "description": "The moved block becomes lines at_line.. of to, inserted before the old line at_line; omitted = append at the end"}
+            }, "required": ["from", "start_line", "end_line", "first_line", "last_line", "to"]}),
         ),
         def(
             "todo_write",
@@ -205,6 +222,32 @@ impl Run {
                 let (from, to) = (arg(&args, "from")?, arg(&args, "to")?);
                 move_file(&self.sb, &self.rec, from, to).map_err(|e| e.to_string())
             })(),
+            "move_lines" => (|| {
+                let from = arg(&args, "from")?.to_string();
+                let to = arg(&args, "to")?.to_string();
+                let first_line = arg(&args, "first_line")?.to_string();
+                let last_line = arg(&args, "last_line")?.to_string();
+                let start_line = num(&args, "start_line")?;
+                let end_line = num(&args, "end_line")?;
+                let at_line = match args.get("at_line") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(_) => Some(num(&args, "at_line")?),
+                };
+                move_lines(
+                    &self.sb,
+                    &self.rec,
+                    &MoveLines {
+                        from,
+                        start_line,
+                        end_line,
+                        first_line,
+                        last_line,
+                        to,
+                        at_line,
+                    },
+                )
+                .map_err(|e| e.to_string())
+            })(),
             "todo_write" => match parse_todos(&args) {
                 Ok(parsed) => {
                     self.todos = parsed;
@@ -217,7 +260,7 @@ impl Run {
                 None => Err(format!("unknown tool '{other}'")),
             },
             other => Err(format!(
-                "unknown tool '{other}'; available: read_file, list_dir, grep, glob, edit_file, create_file, delete_file, move_file, todo_write, finish"
+                "unknown tool '{other}'; available: read_file, list_dir, grep, glob, edit_file, create_file, delete_file, move_file, move_lines, todo_write, finish"
             )),
         };
         match result {
@@ -365,4 +408,12 @@ fn opt_str<'a>(args: &'a serde_json::Value, key: &str) -> Option<&'a str> {
 
 fn opt_usize(args: &serde_json::Value, key: &str) -> Option<usize> {
     args.get(key).and_then(|v| v.as_u64()).map(|n| n as usize)
+}
+
+/// A required integer argument; missing or not an integer is an error for the model.
+fn num(args: &serde_json::Value, key: &str) -> Result<usize, String> {
+    args.get(key)
+        .and_then(|v| v.as_u64())
+        .map(|n| n as usize)
+        .ok_or_else(|| format!("'{key}' must be an integer"))
 }

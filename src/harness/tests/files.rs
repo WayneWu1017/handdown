@@ -14,6 +14,7 @@ fn local_tools_are_defined() {
             "create_file",
             "delete_file",
             "move_file",
+            "move_lines",
             "todo_write",
             "finish"
         ]
@@ -56,6 +57,39 @@ async fn move_file_through_the_loop() {
     assert_eq!(
         std::fs::read_to_string(e.proj.path().join("src/b.txt")).unwrap(),
         "hello\n"
+    );
+}
+
+#[tokio::test]
+async fn move_lines_through_the_loop() {
+    let e = env();
+    std::fs::write(e.proj.path().join("src/b.txt"), "world\n").unwrap();
+    let b = ScriptedBackend::new(vec![
+        tool_turn(
+            "move_lines",
+            json!({"from": "src/a.txt", "start_line": 1, "end_line": 1,
+                   "first_line": "hello", "last_line": "hello", "to": "src/b.txt"}),
+        ),
+        tool_turn("finish", json!({"summary": "moved the line"})),
+    ]);
+    let out = run(&e, &b, None, limits()).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    assert!(out.report.contains("src/a.txt (+0 -1)"), "{}", out.report);
+    assert!(out.report.contains("src/b.txt (+1 -0)"), "{}", out.report);
+    assert_eq!(
+        std::fs::read_to_string(e.proj.path().join("src/a.txt")).unwrap(),
+        ""
+    );
+    assert_eq!(
+        std::fs::read_to_string(e.proj.path().join("src/b.txt")).unwrap(),
+        "world\nhello\n"
+    );
+    assert_eq!(
+        tool_results(&b.requests()[1]),
+        [
+            "moved lines 1-1 (1 lines) from src/a.txt to src/b.txt at line 2; \
+src/a.txt now has 0 lines, src/b.txt has 2 lines"
+        ]
     );
 }
 
@@ -363,6 +397,13 @@ fn tool_label_uses_from_when_there_is_no_path() {
     assert_eq!(
         tool_label("move_file", r#"{"from":"src/a.rs","to":"src/b.rs"}"#),
         "move_file src/a.rs"
+    );
+    assert_eq!(
+        tool_label(
+            "move_lines",
+            r#"{"from":"src/a.rs","start_line":1,"end_line":2,"first_line":"x","last_line":"y","to":"src/b.rs"}"#
+        ),
+        "move_lines src/a.rs"
     );
     assert_eq!(tool_label("read_file", r#"{"path":"x"}"#), "read_file x");
 }
