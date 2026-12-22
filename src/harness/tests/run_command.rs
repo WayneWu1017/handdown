@@ -54,6 +54,16 @@ fn counts_calls() -> &'static str {
     }
 }
 
+/// Appends a line to both `src/a.txt` and `src/b.txt` (as a formatter would rewrite
+/// both), then exits 0.
+fn formats_both() -> &'static str {
+    if cfg!(windows) {
+        "echo x>> src/a.txt& echo x>> src/b.txt"
+    } else {
+        "echo x >> src/a.txt && echo x >> src/b.txt"
+    }
+}
+
 /// A `test` command whose filter version runs `sh -c 'echo "$1" > filter.txt' _ {filter}`.
 fn echo_filter() -> CommandEntry {
     CommandEntry::Full(crate::config::CommandEntryFull {
@@ -180,6 +190,73 @@ async fn command_runs_after_edits_and_its_changes_can_be_reverted() {
     // ...until force.
     let report = e.store.revert("t1", true).unwrap();
     assert!(!path(&e, "made.txt").exists(), "{report:?}");
+    assert_consistent(&saved(&e));
+}
+
+/// The `format` command keeps its change only for the task's own file: `src/b.txt`,
+/// which only the command touched, goes back to what it held before.
+#[tokio::test]
+async fn the_format_command_keeps_only_the_tasks_own_files() {
+    let e = env();
+    std::fs::write(path(&e, "src/b.txt"), "hi\n").unwrap();
+    let b = ScriptedBackend::new(vec![
+        crate::testing::multi_tool_turn(&[
+            ("run_command", json!({"name": "format"})),
+            ("edit_file", edit_call()),
+        ]),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let inp = with_commands(&e, table(&[("format", formats_both())]));
+    let (out, _) = run_input(&e, &b, inp, limits()).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    let results = tool_results(&b.requests()[1]);
+    assert!(results[1].contains("put back"), "{results:?}");
+    // b.txt is back to its original; a.txt keeps the edit plus the command's change.
+    assert_eq!(
+        std::fs::read_to_string(path(&e, "src/b.txt")).unwrap(),
+        "hi\n"
+    );
+    let a = std::fs::read_to_string(path(&e, "src/a.txt")).unwrap();
+    assert_eq!(a.lines().collect::<Vec<_>>(), ["bye", "x"], "in {a:?}");
+    assert!(
+        out.report
+            .contains("WARNING: format changed files this task did not touch"),
+        "{}",
+        out.report
+    );
+    assert_consistent(&saved(&e));
+}
+
+/// The same command under another name keeps both files: only `format` puts back.
+#[tokio::test]
+async fn another_name_keeps_every_file_a_command_changed() {
+    let e = env();
+    std::fs::write(path(&e, "src/b.txt"), "hi\n").unwrap();
+    let b = ScriptedBackend::new(vec![
+        crate::testing::multi_tool_turn(&[
+            ("run_command", json!({"name": "gen"})),
+            ("edit_file", edit_call()),
+        ]),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let inp = with_commands(&e, table(&[("gen", formats_both())]));
+    let (out, _) = run_input(&e, &b, inp, limits()).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    // Both files keep the command's change.
+    assert_eq!(
+        std::fs::read_to_string(path(&e, "src/b.txt"))
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        ["hi", "x"]
+    );
+    let a = std::fs::read_to_string(path(&e, "src/a.txt")).unwrap();
+    assert_eq!(a.lines().collect::<Vec<_>>(), ["bye", "x"], "in {a:?}");
+    assert!(
+        !out.report.contains("WARNING: format changed files"),
+        "{}",
+        out.report
+    );
     assert_consistent(&saved(&e));
 }
 

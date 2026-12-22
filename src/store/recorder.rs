@@ -206,6 +206,19 @@ impl TaskRecorder {
             .collect()
     }
 
+    /// The absolute paths of every file of the task's manifest except the ones only a
+    /// command changed (which [`TaskRecorder::command_only`] returns).
+    pub fn task_files(&self) -> std::collections::HashSet<PathBuf> {
+        let inner = self.inner.lock().expect("recorder lock");
+        inner
+            .manifest
+            .entries
+            .iter()
+            .filter(|e| !(e.by_command && e.tool_base.is_none()))
+            .map(|e| e.abs.clone())
+            .collect()
+    }
+
     /// An editing tool has just written (or removed) `abs`.
     pub fn wrote(&self, abs: &Path) {
         let mut inner = self.inner.lock().expect("recorder lock");

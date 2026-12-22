@@ -10,6 +10,11 @@ entries for those versions use the names of that time.
 - `handdown init` detects a verify command for projects that keep their code in subfolders
   (such as `backend` and `frontend`) and have no build file in the root.
 
+### Changed
+
+- The `format` command now keeps only its changes to files the task changed; other files
+  it reformatted are put back, with a copy of what was replaced.
+
 ## v0.15.0 - 2026-12-22
 
 ### Added

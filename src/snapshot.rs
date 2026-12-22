@@ -56,6 +56,9 @@ pub struct CommandChanges {
     /// The same files with the copy kept of what each one held, and those left as they
     /// are because no copy could be kept.
     pub protected: Vec<ProtectedChange>,
+    /// Files the command changed that are not one of the task's own (only settled when
+    /// just the task's files are kept, as `format` does), sorted and deduped.
+    pub unrelated: Vec<ProtectedChange>,
     /// New files left alone because an ignore rule changed (sorted).
     pub unrecorded: Vec<String>,
     /// Recording or restoring failed (sorted).
@@ -316,6 +319,23 @@ impl Snapshot {
     /// What the command did: record every changed file in `rec`, put every protected
     /// file back, and say what could not be done.
     pub fn settle(self, sb: &Sandbox, rec: &TaskRecorder) -> CommandChanges {
+        self.settle_with(sb, rec, false)
+    }
+
+    /// Like [`settle`], but only the task's own files (every manifest file except the
+    /// ones only a command changed, [`TaskRecorder::command_only`]) are recorded:
+    /// everything else the command changed is put back, keeping a copy of what it wrote
+    /// there first. The `format` command settles this way.
+    pub fn settle_task_files_only(self, sb: &Sandbox, rec: &TaskRecorder) -> CommandChanges {
+        self.settle_with(sb, rec, true)
+    }
+
+    fn settle_with(
+        self,
+        sb: &Sandbox,
+        rec: &TaskRecorder,
+        only_task_files: bool,
+    ) -> CommandChanges {
         let mut out = CommandChanges::default();
         let after = list(sb);
         // Looked at before anything is restored. When a new file may only look new (an
@@ -324,6 +344,9 @@ impl Snapshot {
         let unsure = !self.complete || !after.complete || self.ignore_rules_changed(sb, &after);
         // Modified and deleted: read every snapshotted path directly; a command may have
         // made one ignored. A file whose content is unknown is left alone.
+        // With `only_task_files`: whether the command may not keep its change to `abs`.
+        let own = only_task_files.then(|| rec.task_files());
+        let not_the_tasks = |abs: &Path| own.as_ref().is_some_and(|own| !own.contains(abs));
         for e in &self.entries {
             let Some(original) = e.original.as_deref() else {
                 continue;
@@ -353,7 +376,18 @@ impl Snapshot {
             {
                 continue;
             }
-            // Protected files are never recorded, always put back.
+            // A file that is not one of the task's own is put back, never recorded.
+            if not_the_tasks(&e.abs) {
+                let Ok(saved) = keep_copy(rec, &e.abs) else {
+                    out.unrelated_left(&e.rel);
+                    continue;
+                };
+                match restore(&e.abs, original) {
+                    Ok(()) => out.unrelated_put_back(&e.rel, saved),
+                    Err(_) => out.failed.push(e.rel.clone()),
+                }
+                continue;
+            }
             let (done, list) = if e.protected {
                 let Ok(saved) = keep_copy(rec, &e.abs) else {
                     out.left(&e.rel);
@@ -378,6 +412,18 @@ impl Snapshot {
         let known: HashSet<String> = self.entries.iter().map(|e| key(&e.rel)).collect();
         for (rel, f) in after.files {
             if known.contains(&key(&rel)) {
+                continue;
+            }
+            // Not one of the task's own: a copy is kept, then the file goes.
+            if !unsure && not_the_tasks(&f.abs) {
+                let Ok(saved) = keep_copy(rec, &f.abs) else {
+                    out.unrelated_left(&rel);
+                    continue;
+                };
+                match std::fs::remove_file(&f.abs) {
+                    Ok(()) => out.unrelated_put_back(&rel, saved),
+                    Err(_) => out.failed.push(rel),
+                }
                 continue;
             }
             let (done, list) = if unsure {
@@ -409,6 +455,8 @@ impl Snapshot {
             list.sort();
             list.dedup();
         }
+        out.unrelated.sort_by(|a, b| a.rel.cmp(&b.rel));
+        out.unrelated.dedup_by(|a, b| a.rel == b.rel);
         out
     }
 
@@ -440,6 +488,27 @@ impl CommandChanges {
     fn left(&mut self, rel: &str) {
         self.failed.push(rel.to_string());
         self.protected.push(ProtectedChange {
+            rel: rel.to_string(),
+            saved: None,
+            put_back: false,
+        });
+    }
+
+    /// A file that is not one of the task's own and was put back; `saved` is where the
+    /// content the command wrote there is kept.
+    fn unrelated_put_back(&mut self, rel: &str, saved: Option<String>) {
+        self.unrelated.push(ProtectedChange {
+            rel: rel.to_string(),
+            saved,
+            put_back: true,
+        });
+    }
+
+    /// A file that is not one of the task's own but was left as it is, because no copy
+    /// of what the command wrote there could be kept.
+    fn unrelated_left(&mut self, rel: &str) {
+        self.failed.push(rel.to_string());
+        self.unrelated.push(ProtectedChange {
             rel: rel.to_string(),
             saved: None,
             put_back: false,
@@ -541,6 +610,119 @@ mod tests {
         let snap = Snapshot::take(sb, MAX_SNAPSHOT_BYTES).expect("under the limit");
         changes(sb.root());
         snap.settle(sb, rec)
+    }
+
+    /// Like [`run`], but settling only the task's own files (the `format` command).
+    fn run_task_files_only(
+        sb: &Sandbox,
+        rec: &TaskRecorder,
+        changes: impl FnOnce(&Path),
+    ) -> CommandChanges {
+        let snap = Snapshot::take(sb, MAX_SNAPSHOT_BYTES).expect("under the limit");
+        changes(sb.root());
+        snap.settle_task_files_only(sb, rec)
+    }
+
+    #[test]
+    fn format_keeps_the_task_files_and_puts_the_rest_back() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        rec.before_write(&root.join("src/a.txt")).unwrap();
+        std::fs::write(root.join("src/b.txt"), "b before\n").unwrap();
+
+        let out = run_task_files_only(&sb, &rec, |root| {
+            std::fs::write(root.join("src/a.txt"), "a formatted\n").unwrap();
+            std::fs::write(root.join("src/b.txt"), "b formatted\n").unwrap();
+        });
+        assert_eq!(out.changed, ["src/a.txt"], "{out:?}");
+        assert_eq!(out.unrelated.len(), 1, "{out:?}");
+        let b = &out.unrelated[0];
+        assert_eq!(b.rel, "src/b.txt");
+        assert!(b.put_back);
+        let saved = b.saved.clone().expect("a copy of what was replaced");
+        assert_eq!(read(root, "src/b.txt"), "b before\n");
+        assert_eq!(read(root, "src/a.txt"), "a formatted\n");
+        assert_eq!(
+            std::fs::read(root.join(&saved)).unwrap(),
+            b"b formatted\n",
+            "the copy holds what the command wrote"
+        );
+    }
+
+    #[test]
+    fn format_deletes_new_unrelated_files_and_restores_deleted_ones() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("src/gone.txt"), "gone\n").unwrap();
+
+        let out = run_task_files_only(&sb, &rec, |root| {
+            std::fs::write(root.join("src/new.txt"), "new\n").unwrap();
+            std::fs::remove_file(root.join("src/gone.txt")).unwrap();
+        });
+        assert!(out.changed.is_empty(), "{out:?}");
+        assert_eq!(
+            out.unrelated
+                .iter()
+                .map(|u| u.rel.as_str())
+                .collect::<Vec<_>>(),
+            ["src/gone.txt", "src/new.txt"],
+            "{out:?}"
+        );
+        assert!(out.unrelated.iter().all(|u| u.put_back), "{out:?}");
+        assert!(!root.join("src/new.txt").exists());
+        assert_eq!(read(root, "src/gone.txt"), "gone\n");
+    }
+
+    #[test]
+    fn format_leaves_new_files_alone_when_unsure() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
+
+        let out = run_task_files_only(&sb, &rec, |root| {
+            std::fs::write(root.join("src/new.txt"), "new\n").unwrap();
+            // A new ignore rule, not a changed one: a changed rule is put back like any
+            // other file the command touched.
+            std::fs::write(root.join("src/.gitignore"), "*.tmp\n").unwrap();
+        });
+        assert_eq!(out.unrecorded, ["src/.gitignore", "src/new.txt"], "{out:?}");
+        assert!(out.unrelated.is_empty(), "{out:?}");
+        assert!(root.join("src/new.txt").exists());
+    }
+
+    #[test]
+    fn a_file_only_a_command_changed_earlier_is_not_the_tasks() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("src/c.txt"), "old\n").unwrap();
+        rec.record_original(&root.join("src/c.txt"), Some(b"old\n"))
+            .unwrap();
+
+        let out = run_task_files_only(&sb, &rec, |root| {
+            std::fs::write(root.join("src/c.txt"), "changed again\n").unwrap();
+        });
+        assert!(out.changed.is_empty(), "{out:?}");
+        assert_eq!(out.unrelated.len(), 1, "{out:?}");
+        assert_eq!(out.unrelated[0].rel, "src/c.txt");
+        assert!(out.unrelated[0].put_back);
+        assert_eq!(read(root, "src/c.txt"), "old\n");
+    }
+
+    #[test]
+    fn crlf_only_change_is_not_reported() {
+        let (_d, _data, sb, _store, rec) = env();
+        let root = sb.root();
+        std::fs::write(root.join("src/w.go"), "a\r\nb\r\n").unwrap();
+
+        let out = run_task_files_only(&sb, &rec, |root| {
+            std::fs::write(root.join("src/w.go"), "a\nb\n").unwrap();
+        });
+        assert!(
+            out.unrelated.is_empty() && out.changed.is_empty(),
+            "{out:?}"
+        );
+        assert_eq!(read(root, "src/w.go"), "a\r\nb\r\n");
+        assert!(rec.touched().is_empty());
     }
 
     fn read(root: &Path, rel: &str) -> String {

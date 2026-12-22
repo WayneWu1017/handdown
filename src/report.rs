@@ -150,6 +150,9 @@ pub struct RunStats {
     pub screens: Option<ScreenReport>,
     /// Protected files that changed while a command ran, in order.
     pub protected: Vec<ProtectedChange>,
+    /// Files a command (namely `format`) changed that are not one of the task's own;
+    /// put back, with the copy of what was replaced, in order.
+    pub unrelated: Vec<ProtectedChange>,
     /// Files of the task that someone else changed too.
     pub mixed: Vec<String>,
     /// Why the run did not succeed; None for `success` and `needs_input`.
@@ -466,6 +469,36 @@ fn protected_line(changes: &[ProtectedChange]) -> Option<String> {
     ))
 }
 
+/// Files a command changed that are not one of the task's own (only `format` puts them
+/// back): what happened to each, and where the replaced content went.
+fn unrelated_line(changes: &[ProtectedChange]) -> Option<String> {
+    if changes.is_empty() {
+        return None;
+    }
+    let list: Vec<String> = changes
+        .iter()
+        .take(MAX_CHANGED_LISTED)
+        .map(|c| {
+            let what = match (&c.saved, c.put_back) {
+                (_, false) => "left as it is, no copy could be saved".to_string(),
+                (Some(path), true) => format!("the replaced version is in {path}"),
+                (None, true) => "put back".to_string(),
+            };
+            format!("{} ({what})", one_line(&c.rel))
+        })
+        .chain(
+            (changes.len() > MAX_CHANGED_LISTED)
+                .then(|| format!("… and {} more", changes.len() - MAX_CHANGED_LISTED)),
+        )
+        .collect();
+    Some(format!(
+        "WARNING: format changed files this task did not touch; they were put back: {}. \
+         If someone else changed one of them while format ran, restore it from the saved \
+         copy.",
+        list.join(", ")
+    ))
+}
+
 pub fn render(
     task_id: &str,
     status: TaskStatus,
@@ -503,6 +536,9 @@ pub fn render(
         ));
     }
     if let Some(line) = protected_line(&stats.protected) {
+        lines.push(line);
+    }
+    if let Some(line) = unrelated_line(&stats.unrelated) {
         lines.push(line);
     }
     if !stats.mixed.is_empty() {
@@ -1789,6 +1825,38 @@ b
         assert_eq!(lines[3], "  library.png: the button is cut off");
         assert!(!out.contains("    before:"), "{out}");
         assert!(!out.contains("    after:"), "{out}");
+    }
+
+    #[test]
+    fn unrelated_files_line_names_each_and_where_its_copy_is() {
+        let out = render_with(&stats());
+        assert!(!out.contains("files this task did not touch"), "{out}");
+        let s = RunStats {
+            unrelated: vec![
+                ProtectedChange {
+                    rel: "src/b.txt".into(),
+                    saved: Some(".handdown/tasks/t1/replaced/0-b.txt.bak".into()),
+                    put_back: true,
+                },
+                ProtectedChange {
+                    rel: "src/c.txt".into(),
+                    saved: None,
+                    put_back: false,
+                },
+            ],
+            ..stats()
+        };
+        let out = render_with(&s);
+        assert!(
+            out.contains(
+                "WARNING: format changed files this task did not touch; they were put back: \
+                 src/b.txt (the replaced version is in \
+                 .handdown/tasks/t1/replaced/0-b.txt.bak), src/c.txt (left as it is, no copy \
+                 could be saved). If someone else changed one of them while format ran, restore \
+                 it from the saved copy."
+            ),
+            "{out}"
+        );
     }
 
     #[test]
