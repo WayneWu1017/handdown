@@ -76,6 +76,7 @@ const COPY = {
   cloudLink: zh ? '閱讀全部對照報告' : 'Read the comparison reports',
   stripFailure: zh ? '失敗案例分析' : 'Failure analysis',
   stripMethod: zh ? '測量方法與原始資料' : 'Methodology & data',
+  stripGuide: zh ? '什麼時候委派給地端模型真的能省 Claude Code 用量？' : 'When does delegating save Claude Code tokens?',
 };
 const bigNote = !known
   ? (zh ? '部分批次未分列交付結果，無法彙總。' : 'Some reports did not record delivery outcomes, so the total is unknown.')
@@ -247,7 +248,10 @@ const deliveredPct =
         {COPY.stripMethod}
         <img src="/info-link.svg" alt="" width="18" height="18" />
       </a>
-
+      <a class="bm-strip__link" href={sharedRoute('guideTokenSavings', lang)}>
+        {COPY.stripGuide}
+        <img src="/info-link.svg" alt="" width="18" height="18" />
+      </a>
     </div>
   </div>
 </Layout>

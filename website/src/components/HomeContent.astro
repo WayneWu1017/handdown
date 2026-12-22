@@ -25,7 +25,8 @@ const t = zh
         'handdown 是開源 MCP 伺服器，讓 Claude Code、Codex 和 Antigravity 把程式任務委派給地端模型。handdown 在專案中執行測試，並把結果送回原本的對話。',
       slogan1: 'Think in the cloud.',
       slogan2: 'Hand the coding down.',
-      lead: '用熟悉的雲端助理，把程式任務交給地端模型。handdown 會執行測試，將結果送回同一段對話。',
+      h1Title: '透過 MCP 將程式任務委派給地端 LLM',
+      lead: '用 Claude Code、Codex 或 Antigravity 把可由測試驗證的程式改動交給地端模型，減少雲端用量，並在原本的對話審查結果。',
       getStarted: '快速安裝',
       howLink: '運作方式',
       worksWith: '支援',
@@ -66,7 +67,8 @@ const t = zh
         'Use handdown, an open-source MCP server, to delegate coding tasks from Claude Code, Codex or Antigravity to a local LLM and review test results in the same chat.',
       slogan1: 'Think in the cloud.',
       slogan2: 'Hand the coding down.',
-      lead: 'Ask your coding agent to hand a task to a local model. Get the test results back in the same conversation.',
+      h1Title: 'Delegate coding tasks to a local LLM via MCP',
+      lead: 'Use Claude Code, Codex or Antigravity to hand testable changes to a local model, reduce cloud usage, and review verified results in the same chat.',
       getStarted: 'Get started',
       howLink: 'How it works',
       worksWith: 'Works with',
@@ -112,10 +114,11 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
     <div class="wrap hero__grid">
       <div class="hero__text">
         <p class="eyebrow eyebrow--dot">OPEN SOURCE&nbsp;&nbsp;/&nbsp;&nbsp;MCP SERVER</p>
-        <h1 class="hero__slogan">
+        <p class="hero__slogan">
           <span>{t.slogan1}</span>
           <span class="hero__slogan-accent">{t.slogan2}</span>
-        </h1>
+        </p>
+        <h1 class="hero__title">{t.h1Title}</h1>
         <p class="hero__lead">{t.lead}</p>
         <div class="hero__actions">
           <a class="btn btn--primary" href={zh ? '/zh-tw/start/' : '/start/'}>
@@ -260,12 +263,21 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
   .hero__grid { min-height: 568px; gap: 0; grid-template-columns: 51% 49%; }
   .hero__text { padding: 56px 0 30px; }
   .hero__slogan {
+    font-family: var(--font-heading);
+    font-weight: 700;
     font-size: clamp(32px, 4.84vw, 62px);
     line-height: 1.16;
     letter-spacing: -.054em;
-    margin: 25px 0 28px;
+    margin: 25px 0 16px;
   }
   .hero__slogan span { display: block; white-space: nowrap; }
+  .hero__title {
+    font-size: clamp(20px, 2vw, 26px);
+    line-height: 1.32;
+    color: var(--text);
+    margin: 0 0 14px;
+    letter-spacing: -0.02em;
+  }
   .hero__slogan-accent {
     width: fit-content;
     background: linear-gradient(90deg, #ffc744, #ff8d38);
@@ -368,7 +380,7 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
     }
     .how .wrap { max-width: 654px; }
     .hero__text { padding: 36px 0 0; }
-    .hero__slogan { font-size: clamp(24px, calc((100vw - 48px) / 10), 54px); margin: 17px 0 18px; }
+    .hero__slogan { font-size: clamp(24px, calc((100vw - 48px) / 10), 54px); margin: 17px 0 12px; }
     .hero__lead, .quick__copy, .bench__copy { font-size: 15px; margin: 14px 0 24px; }
     .hero__lead { text-wrap: pretty; }
     .hero__actions { gap: 12px; }

@@ -14,6 +14,8 @@ export function cloudExperiments() {
     savingsPct: e.savings_pct ?? null,
     /** How many times as long delegation took as cloud only, 1 decimal. */
     timeRatio: Math.round((e.delegated_seconds / e.cloud_seconds) * 10) / 10,
+    /** Individual runs, used for derived per-task guide metrics. */
+    runs: e.runs,
   }));
 }
 

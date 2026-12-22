@@ -1,0 +1,284 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { renderUsageDoc } from '../data/docs';
+import type { Lang } from '../data/i18n';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const zh = lang === 'zh-tw';
+const doc = await renderUsageDoc(lang);
+
+const copy = zh
+  ? {
+      title: 'handdown 使用說明 — 設定、server 與工具',
+      description: 'handdown 的完整設定指南：連接地端模型、設定驗證指令、接其他 server，以及提供給雲端 agent 的工具。',
+      eyebrow: 'HANDDOWN   /   使用文件',
+      h1: '使用說明',
+      lead: '設定、server、client 和工具的完整說明，協助你把程式任務委派給地端模型。',
+      source: '在 GitHub 查看原始檔',
+      toc: '本頁內容',
+    }
+  : {
+      title: 'handdown usage guide — Configuration, servers and tools',
+      description: 'The complete handdown usage guide: connect a local model, configure verification, connect other servers, and use the tools for cloud agents.',
+      eyebrow: 'HANDDOWN   /   DOCUMENTATION',
+      h1: 'Usage guide',
+      lead: 'The complete configuration, server, client and tool guide for delegating coding tasks to a local model.',
+      source: 'View source on GitHub',
+      toc: 'On this page',
+    };
+---
+
+<Layout zh={zh} title={copy.title} description={copy.description}>
+  <section class="docs-page">
+    <div class="wrap">
+      <header class="docs-header">
+        <p class="eyebrow">{copy.eyebrow}</p>
+        <h1>{copy.h1}</h1>
+        <p class="docs-lead">{copy.lead}</p>
+        <a class="docs-source" href={doc.sourceUrl} target="_blank" rel="noopener">
+          {copy.source}
+          <span aria-hidden="true">↗</span>
+        </a>
+      </header>
+      <div class="docs-layout">
+        <aside class="docs-toc" aria-label={copy.toc}>
+          <p class="docs-toc-title">{copy.toc}</p>
+          <nav>
+            <ul>
+              {doc.headings.map((heading) => (
+                <li><a href={`#${heading.slug}`}>{heading.text}</a></li>
+              ))}
+            </ul>
+          </nav>
+        </aside>
+        <article class="docs-main">
+          <div class="docs-prose" set:html={doc.html} />
+        </article>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<style is:global>
+  .docs-page {
+    padding-block: 48px 80px;
+  }
+
+  .docs-header {
+    margin-bottom: 40px;
+  }
+
+  .docs-header h1 {
+    font-size: clamp(32px, 4vw, 48px);
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+  }
+
+  .docs-lead {
+    max-width: 720px;
+    margin: 18px 0 0;
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1.65;
+  }
+
+  .docs-source {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 20px;
+    color: var(--blue);
+    font-weight: 600;
+  }
+
+  .docs-source:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .docs-layout {
+    display: grid;
+    grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+    gap: 48px;
+    align-items: start;
+  }
+
+  .docs-toc {
+    position: sticky;
+    top: calc(var(--header-h) + 24px);
+    min-width: 0;
+    padding: 20px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .docs-toc-title {
+    margin: 0 0 14px;
+    color: var(--orange);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+  }
+
+  .docs-toc ul {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .docs-toc a {
+    display: block;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .docs-toc a:hover {
+    color: var(--text);
+  }
+
+  .docs-main,
+  .docs-prose {
+    min-width: 0;
+  }
+
+  .docs-prose {
+    color: var(--text);
+    line-height: 1.7;
+  }
+
+  .docs-prose h2 {
+    margin: 48px 0 16px;
+    color: var(--text);
+    font-size: clamp(26px, 2.5vw, 34px);
+    line-height: 1.25;
+  }
+
+  .docs-prose h3 {
+    margin: 30px 0 12px;
+    color: var(--orange);
+    font-size: 22px;
+    line-height: 1.3;
+  }
+
+  .docs-prose p,
+  .docs-prose ul,
+  .docs-prose ol,
+  .docs-prose blockquote {
+    margin: 0 0 18px;
+  }
+
+  .docs-prose p,
+  .docs-prose li {
+    overflow-wrap: anywhere;
+  }
+
+  .docs-prose a {
+    color: var(--blue);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    overflow-wrap: anywhere;
+  }
+
+  .docs-prose ul,
+  .docs-prose ol {
+    padding-left: 24px;
+  }
+
+  .docs-prose code {
+    padding: 2px 5px;
+    color: var(--blue);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
+  }
+
+  .docs-prose pre {
+    max-width: 100%;
+    margin: 0 0 22px;
+    padding: 18px;
+    overflow-x: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    line-height: 1.6;
+  }
+
+  .docs-prose pre code {
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    font-size: inherit;
+    overflow-wrap: normal;
+  }
+
+  .docs-prose .doc-table-wrap {
+    max-width: 100%;
+    margin: 0 0 24px;
+    overflow-x: auto;
+  }
+
+  .docs-prose .doc-table-wrap table {
+    width: max-content;
+    min-width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  .docs-prose .doc-table-wrap th,
+  .docs-prose .doc-table-wrap td {
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .docs-prose .doc-table-wrap th {
+    color: var(--orange);
+    background: var(--panel);
+    font-family: var(--font-heading);
+  }
+
+  .docs-prose blockquote {
+    padding-left: 16px;
+    color: var(--muted);
+    border-left: 3px solid var(--orange);
+  }
+
+  @media (max-width: 939px) {
+    .docs-page {
+      padding-block: 36px 56px;
+    }
+
+    .docs-header {
+      margin-bottom: 28px;
+    }
+
+    .docs-layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+    }
+
+    .docs-toc {
+      position: static;
+    }
+
+    .docs-prose h2 {
+      margin-top: 38px;
+    }
+  }
+</style>

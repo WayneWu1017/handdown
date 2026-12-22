@@ -1,7 +1,21 @@
 import { test, expect, type Page } from '@playwright/test';
 
-const EN_ROUTES = ['/', '/start/', '/benchmarks/', '/benchmarks/paired/'];
-const ZH_ROUTES = ['/zh-tw/', '/zh-tw/start/', '/zh-tw/benchmarks/', '/zh-tw/benchmarks/paired/'];
+const EN_ROUTES = [
+  '/',
+  '/start/',
+  '/docs/',
+  '/benchmarks/',
+  '/benchmarks/paired/',
+  '/guides/reduce-claude-code-token-usage/',
+];
+const ZH_ROUTES = [
+  '/zh-tw/',
+  '/zh-tw/start/',
+  '/zh-tw/docs/',
+  '/zh-tw/benchmarks/',
+  '/zh-tw/benchmarks/paired/',
+  '/zh-tw/guides/reduce-claude-code-token-usage/',
+];
 const ALL_ROUTES = [...EN_ROUTES, ...ZH_ROUTES];
 
 const VIEWPORTS = [
@@ -120,7 +134,7 @@ test.describe('metadata', () => {
     expect(text).toContain('Sitemap: https://handdown.dev/sitemap.xml');
   });
 
-  test('sitemap lists exactly the 8 public routes', async ({ page }) => {
+  test('sitemap lists exactly the 12 public routes', async ({ page }) => {
     const response = await page.goto('/sitemap.xml');
     expect(response?.status()).toBe(200);
     const xml = await response?.text();
@@ -129,12 +143,16 @@ test.describe('metadata', () => {
       [
         'https://handdown.dev/',
         'https://handdown.dev/start/',
+        'https://handdown.dev/docs/',
         'https://handdown.dev/benchmarks/',
         'https://handdown.dev/benchmarks/paired/',
+        'https://handdown.dev/guides/reduce-claude-code-token-usage/',
         'https://handdown.dev/zh-tw/',
         'https://handdown.dev/zh-tw/start/',
+        'https://handdown.dev/zh-tw/docs/',
         'https://handdown.dev/zh-tw/benchmarks/',
         'https://handdown.dev/zh-tw/benchmarks/paired/',
+        'https://handdown.dev/zh-tw/guides/reduce-claude-code-token-usage/',
       ].sort(),
     );
   });
@@ -150,8 +168,8 @@ test.describe('navigation', () => {
     await expect(header.getByRole('link', { name: 'Benchmarks' })).toHaveAttribute('href', '/benchmarks/');
     await expect(header.getByRole('link', { name: 'Quick start' })).toHaveAttribute('href', '/start/');
     const docs = header.getByRole('link', { name: /Docs/ });
-    await expect(docs).toHaveAttribute('href', 'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.md');
-    await expect(docs).toHaveAttribute('target', '_blank');
+    await expect(docs).toHaveAttribute('href', '/docs/');
+    await expect(docs).not.toHaveAttribute('target');
     await expect(header.getByRole('link', { name: '繁中', exact: true })).toHaveAttribute('href', /\/zh-tw\/(\?.*)?$/);
     await expect(header.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
       'href',
@@ -167,10 +185,9 @@ test.describe('navigation', () => {
     await expect(header.getByRole('link', { name: '運作方式' })).toHaveAttribute('href', '/zh-tw/#how');
     await expect(header.getByRole('link', { name: '實測結果' })).toHaveAttribute('href', '/zh-tw/benchmarks/');
     await expect(header.getByRole('link', { name: '快速安裝' })).toHaveAttribute('href', '/zh-tw/start/');
-    await expect(header.getByRole('link', { name: /使用文件/ })).toHaveAttribute(
-      'href',
-      'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.zh-TW.md',
-    );
+    const docs = header.getByRole('link', { name: /使用文件/ });
+    await expect(docs).toHaveAttribute('href', '/zh-tw/docs/');
+    await expect(docs).not.toHaveAttribute('target');
     await expect(header.getByRole('link', { name: 'EN', exact: true })).toHaveAttribute('href', '/');
   });
 
@@ -187,10 +204,9 @@ test.describe('navigation', () => {
     const footer = page.locator('footer');
     await expect(footer).toContainText('MIT');
     await expect(footer).toContainText('Apache-2.0');
-    await expect(footer.getByRole('link', { name: /Documentation/ })).toHaveAttribute(
-      'href',
-      'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.md',
-    );
+    const docs = footer.getByRole('link', { name: /Documentation/ });
+    await expect(docs).toHaveAttribute('href', '/docs/');
+    await expect(docs).not.toHaveAttribute('target');
     await expect(footer.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
       'href',
       'https://github.com/WayneWu1017/handdown',
@@ -230,13 +246,22 @@ test.describe('navigation', () => {
     await expect(page.locator('main')).toContainText('68 項交付中，有 57 項經過雲端助理');
   });
 
-  test('slogan stays English in both locales', async ({ page }) => {
+  test('slogan stays English in both locales and h1 describes the product', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('h1')).toContainText('Think in the cloud.');
-    await expect(page.locator('h1')).toContainText('Hand the coding down.');
+    await expect(page.locator('.hero__slogan')).toContainText('Think in the cloud.');
+    await expect(page.locator('.hero__slogan')).toContainText('Hand the coding down.');
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.locator('h1')).toContainText(/local LLM/i);
+    await expect(page.locator('h1')).toContainText(/MCP/i);
+    await expect(page.locator('.hero__lead')).toContainText(/reduce cloud usage/i);
+
     await page.goto('/zh-tw/');
-    await expect(page.locator('h1')).toContainText('Think in the cloud.');
-    await expect(page.locator('h1')).toContainText('Hand the coding down.');
+    await expect(page.locator('.hero__slogan')).toContainText('Think in the cloud.');
+    await expect(page.locator('.hero__slogan')).toContainText('Hand the coding down.');
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.locator('h1')).toContainText(/地端 LLM/);
+    await expect(page.locator('h1')).toContainText(/MCP/);
+    await expect(page.locator('.hero__lead')).toContainText(/減少雲端用量/);
   });
 
   test('mobile menu opens, is accessible and closes on Escape', async ({ page }) => {
@@ -384,12 +409,122 @@ test.describe('install pages', () => {
     const aside = page.locator('.req');
     await expect(aside).toContainText(/REQUIREMENTS|環境需求/);
     await expect(aside).toContainText('Claude Code, Codex or Antigravity');
-    await expect(aside.getByRole('link', { name: /Other model servers/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Read the configuration guide/ })).toHaveAttribute(
+    const otherServers = aside.getByRole('link', { name: /Other model servers/ });
+    await expect(otherServers).toHaveAttribute('href', '/docs/#connecting-other-servers');
+    await expect(otherServers).not.toHaveAttribute('target');
+    const guide = page.getByRole('link', { name: /Read the configuration guide/ });
+    await expect(guide).toHaveAttribute('href', '/docs/');
+    await expect(guide).not.toHaveAttribute('target');
+
+    await page.goto('/zh-tw/start/');
+    await expect(
+      page.locator('.req').getByRole('link', { name: /其他模型伺服器/ }),
+    ).toHaveAttribute('href', '/zh-tw/docs/#接其他-server');
+    await expect(page.getByRole('link', { name: /閱讀完整設定指南/ })).toHaveAttribute(
       'href',
-      'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.md',
+      '/zh-tw/docs/',
     );
   });
+});
+
+test.describe('docs pages', () => {
+  const cases = [
+    {
+      path: '/docs/',
+      anchor: 'connecting-other-servers',
+      source: 'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.md',
+      sourceLabel: 'View source on GitHub',
+    },
+    {
+      path: '/zh-tw/docs/',
+      anchor: '接其他-server',
+      source: 'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.zh-TW.md',
+      sourceLabel: '在 GitHub 查看原始檔',
+    },
+  ];
+
+  for (const { path, anchor, source, sourceLabel } of cases) {
+    test(`${path} renders the hosted guide`, async ({ page }) => {
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(200);
+      await expect(page.locator('h1')).toHaveCount(1);
+      await expect(page.locator(`h2#${anchor}`)).toBeVisible();
+      const sourceLink = page.getByRole('link', { name: new RegExp(sourceLabel) });
+      await expect(sourceLink).toHaveAttribute('href', source);
+      await expect(sourceLink).toHaveAttribute('target', '_blank');
+      await expect(sourceLink).toHaveAttribute('rel', 'noopener');
+
+      const hrefs = await page.locator('article a').evaluateAll((links) =>
+        links.map((link) => link.getAttribute('href') ?? ''),
+      );
+      for (const href of hrefs) {
+        expect(href.startsWith('../'), `unrewritten parent link: ${href}`).toBe(false);
+        expect(href.startsWith('reports/'), `unrewritten report link: ${href}`).toBe(false);
+        expect(href === 'usage.md' || href === 'usage.zh-TW.md', `unrewritten guide link: ${href}`).toBe(
+          false,
+        );
+      }
+    });
+  }
+});
+
+test.describe('token savings guide', () => {
+  const cases = [
+    {
+      path: '/guides/reduce-claude-code-token-usage/',
+      benchmarkPath: '/benchmarks/',
+      h1: 'How to Reduce Claude Code Token Usage with a Local LLM',
+      title: /reduce Claude Code token usage/i,
+      description: /reduce Claude Code token usage/i,
+      time: '2.7×',
+      start: '/start/',
+      docs: '/docs/',
+      paired: '/benchmarks/paired/',
+    },
+    {
+      path: '/zh-tw/guides/reduce-claude-code-token-usage/',
+      benchmarkPath: '/zh-tw/benchmarks/',
+      h1: '如何用本地端 LLM 減少 Claude Code Token 用量（實測數據分析）',
+      title: /減少 Claude Code Token 用量/,
+      description: /減少 Claude Code Token 用量/,
+      time: '2.7 倍',
+      start: '/zh-tw/start/',
+      docs: '/zh-tw/docs/',
+      paired: '/zh-tw/benchmarks/paired/',
+    },
+  ];
+
+  for (const { path, benchmarkPath, h1, title, description, time, start, docs, paired } of cases) {
+    test(`${path} renders measured guidance and structured data`, async ({ page }) => {
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(200);
+      await expect(page.locator('h1')).toHaveCount(1);
+      await expect(page.locator('h1')).toHaveText(h1);
+      await expect(page).toHaveTitle(title);
+      await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', description);
+
+      const jsonLd = page.locator('script[type="application/ld+json"]');
+      await expect(jsonLd).toHaveCount(1);
+      const data = JSON.parse(await jsonLd.innerHTML());
+      expect(data['@context']).toBe('https://schema.org');
+      expect(data['@type']).toBe('TechArticle');
+      expect(data.headline).toBe(h1);
+      expect(data.url).toBe(`https://handdown.dev${path}`);
+      expect(data.mainEntityOfPage).toBe(data.url);
+      expect(data.about['@id']).toBe('https://handdown.dev/#software');
+
+      const main = page.locator('main');
+      for (const figure of ['27.2%', time, '67.4%', '12.0%', '50.1%', '38.0%', '1,013,058', '1,391,532', '1,658 s', '617 s', '1,889 s', '827 s']) {
+        await expect(main).toContainText(figure);
+      }
+      for (const href of [start, docs, paired]) {
+        await expect(main.locator(`a[href="${href}"]`)).toHaveCount(1);
+      }
+
+      await page.goto(benchmarkPath);
+      await expect(page.locator(`main a[href="${path}"]`)).toHaveCount(1);
+    });
+  }
 });
 
 test.describe('layout', () => {

@@ -17,6 +17,10 @@ const SHARED_ROUTES: Record<string, Record<Lang, string>> = {
   benchmarksPaired: { en: '/benchmarks/paired/', 'zh-tw': '/zh-tw/benchmarks/paired/' },
   benchmarksField: { en: '/benchmarks/#field', 'zh-tw': '/zh-tw/benchmarks/#field' },
   benchmarksCloud: { en: '/benchmarks/#cloud', 'zh-tw': '/zh-tw/benchmarks/#cloud' },
+  guideTokenSavings: {
+    en: '/guides/reduce-claude-code-token-usage/',
+    'zh-tw': '/zh-tw/guides/reduce-claude-code-token-usage/',
+  },
 };
 
 export function route(lang: Lang, route: Route): string {
@@ -35,19 +39,27 @@ export function reportUrl(lang: Lang, source: string): string {
 }
 
 export function docsUrl(lang: Lang): string {
-  return lang === 'en' ? `${REPO}/blob/main/docs/usage.md` : `${REPO}/blob/main/docs/usage.zh-TW.md`;
+  return lang === 'en' ? '/docs/' : '/zh-tw/docs/';
+}
+
+export function docsSourceUrl(lang: Lang): string {
+  return `${REPO}/blob/main/docs/usage${lang === 'en' ? '' : '.zh-TW'}.md`;
 }
 
 /** Indexable pages, excluding query states and anchors. */
 export const ALL_ROUTES: { path: string; lang: Lang }[] = [
   { path: '/', lang: 'en' },
   { path: '/start/', lang: 'en' },
+  { path: '/docs/', lang: 'en' },
   { path: '/benchmarks/', lang: 'en' },
   { path: '/benchmarks/paired/', lang: 'en' },
+  { path: '/guides/reduce-claude-code-token-usage/', lang: 'en' },
   { path: '/zh-tw/', lang: 'zh-tw' },
   { path: '/zh-tw/start/', lang: 'zh-tw' },
+  { path: '/zh-tw/docs/', lang: 'zh-tw' },
   { path: '/zh-tw/benchmarks/', lang: 'zh-tw' },
   { path: '/zh-tw/benchmarks/paired/', lang: 'zh-tw' },
+  { path: '/zh-tw/guides/reduce-claude-code-token-usage/', lang: 'zh-tw' },
 ];
 
 /**
