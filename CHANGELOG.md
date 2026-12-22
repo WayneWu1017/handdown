@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.16.1 - 2026-12-22
+
 ### Fixed
 
 - When `handdown init` keeps an existing `.handdown.toml` that has no `verify`, it now says
