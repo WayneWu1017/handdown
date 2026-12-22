@@ -4,13 +4,20 @@ use std::path::Path;
 
 use crate::commands::{Wrapper, wrapper};
 
+/// The verify command for the project: from the root, or chained over the subprojects
+/// one folder down when the root has no build file.
 pub fn detect_verify(root: &Path) -> Option<String> {
-    let has = |name: &str| root.join(name).is_file();
+    detect_in(root).or_else(|| sub_verify(root))
+}
+
+/// The root rules applied to one directory.
+fn detect_in(dir: &Path) -> Option<String> {
+    let has = |name: &str| dir.join(name).is_file();
     if has("Cargo.toml") {
         return Some("cargo check && cargo test --quiet".into());
     }
     if has("package.json") {
-        if npm_has_real_test(&root.join("package.json")) {
+        if npm_has_real_test(&dir.join("package.json")) {
             return Some("npm test".into());
         }
     } else {
@@ -22,18 +29,50 @@ pub fn detect_verify(root: &Path) -> Option<String> {
         }
     }
     // .NET, Maven and Gradle: also after a `package.json` without a real test.
-    if has_dotnet(root) {
+    if has_dotnet(dir) {
         return Some("dotnet build && dotnet test".into());
     }
     if has("pom.xml") {
-        let tool = wrapper(root, ".", Wrapper::Maven).unwrap_or_else(|| "mvn".into());
+        let tool = wrapper(dir, ".", Wrapper::Maven).unwrap_or_else(|| "mvn".into());
         return Some(format!("{tool} test"));
     }
     if has("build.gradle") || has("build.gradle.kts") {
-        let tool = wrapper(root, ".", Wrapper::Gradle).unwrap_or_else(|| "gradle".into());
+        let tool = wrapper(dir, ".", Wrapper::Gradle).unwrap_or_else(|| "gradle".into());
         return Some(format!("{tool} test"));
     }
     None
+}
+
+/// One folder down the root: the same rules per subproject, joined into one command
+/// (`cd backend && ... && cd ../frontend && ...`).
+fn sub_verify(root: &Path) -> Option<String> {
+    let mut parts = Vec::new();
+    let mut first = true;
+    for (dir, path) in crate::commands::dirs(root) {
+        if dir == "." {
+            continue;
+        }
+        if let Some(cmd) = detect_in(&path) {
+            parts.push(cd_to(&dir, first));
+            parts.push(cmd);
+            first = false;
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join(" && "))
+}
+
+/// `cd <dir>` into the first subproject, `cd ../<dir>` into a later one; quoted when the
+/// name holds anything outside [A-Za-z0-9._-].
+fn cd_to(dir: &str, first: bool) -> String {
+    let prefix = if first { "" } else { "../" };
+    if dir
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
+        format!("cd {prefix}{dir}")
+    } else {
+        format!("cd \"{prefix}{dir}\"")
+    }
 }
 
 /// A solution or project file in the root itself: `dotnet` run there finds nothing deeper.
@@ -142,9 +181,12 @@ mod tests {
             detect_verify(d.path()).as_deref(),
             Some("dotnet build && dotnet test")
         );
-        // `dotnet test` in the root would fail for a project file further down.
+        // A project file further down: the fallback finds it one folder below.
         let d = with(&[("src/App.csproj", "<Project/>")]);
-        assert_eq!(detect_verify(d.path()), None);
+        assert_eq!(
+            detect_verify(d.path()).as_deref(),
+            Some("cd src && dotnet build && dotnet test")
+        );
     }
 
     #[test]
@@ -170,6 +212,99 @@ mod tests {
         assert_eq!(
             detect_verify(d.path()).as_deref(),
             Some(format!("{prefix}{name} test").as_str())
+        );
+    }
+
+    #[test]
+    fn detect_subprojects_cargo_and_npm() {
+        let d = with(&[
+            ("backend/Cargo.toml", "[package]\n"),
+            (
+                "frontend/package.json",
+                r#"{"scripts":{"test":"vitest run"}}"#,
+            ),
+        ]);
+        assert_eq!(
+            detect_verify(d.path()).as_deref(),
+            Some("cd backend && cargo check && cargo test --quiet && cd ../frontend && npm test")
+        );
+    }
+
+    #[test]
+    fn detect_single_subproject() {
+        let d = with(&[("api/pyproject.toml", "[project]\n")]);
+        assert_eq!(
+            detect_verify(d.path()).as_deref(),
+            Some("cd api && pytest -q")
+        );
+    }
+
+    #[test]
+    fn root_build_file_still_wins() {
+        let d = with(&[
+            ("Cargo.toml", "[package]\n"),
+            (
+                "frontend/package.json",
+                r#"{"scripts":{"test":"vitest run"}}"#,
+            ),
+        ]);
+        assert_eq!(
+            detect_verify(d.path()).as_deref(),
+            Some("cargo check && cargo test --quiet")
+        );
+    }
+
+    #[test]
+    fn subproject_without_real_test_is_skipped() {
+        let d = with(&[
+            ("backend/Cargo.toml", "[package]\n"),
+            (
+                "frontend/package.json",
+                r#"{"scripts":{"build":"vite build"}}"#,
+            ),
+        ]);
+        assert_eq!(
+            detect_verify(d.path()).as_deref(),
+            Some("cd backend && cargo check && cargo test --quiet")
+        );
+    }
+
+    #[test]
+    fn subprojects_with_nothing_detected_is_none() {
+        let d = with(&[("docs/readme.md", "hi")]);
+        assert_eq!(detect_verify(d.path()), None);
+    }
+
+    #[test]
+    fn hidden_and_ignored_directories_are_skipped() {
+        let d = with(&[
+            (".hidden/Cargo.toml", "[package]\n"),
+            (".gitignore", "vendor/\n"),
+            ("vendor/go.mod", "module x\n"),
+            ("app/go.mod", "module x\n"),
+        ]);
+        assert_eq!(
+            detect_verify(d.path()).as_deref(),
+            Some("cd app && go build ./... && go test ./...")
+        );
+    }
+
+    #[test]
+    fn directory_name_with_a_space_is_quoted() {
+        let d = with(&[("my app/Cargo.toml", "[package]\n")]);
+        assert_eq!(
+            detect_verify(d.path()).as_deref(),
+            Some("cd \"my app\" && cargo check && cargo test --quiet")
+        );
+        // The later segment goes one level up.
+        let d = with(&[
+            ("my app/Cargo.toml", "[package]\n"),
+            ("zeta/go.mod", "module x\n"),
+        ]);
+        let got = detect_verify(d.path()).unwrap();
+        assert!(
+            got.starts_with("cd \"my app\" && cargo check && cargo test --quiet && cd ../zeta && go build ./... && go test ./..."),
+            "{got}"
         );
     }
 
