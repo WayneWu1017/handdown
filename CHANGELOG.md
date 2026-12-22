@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.15.0 - 2026-12-22
+
 ### Added
 
 - A task that did not succeed now says why on a `failure:` line, with what to do next.
