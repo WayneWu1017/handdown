@@ -6,8 +6,7 @@ use grep_searcher::{BinaryDetection, SearcherBuilder, sinks};
 use std::time::{Duration, Instant};
 
 use super::{
-    MAX_DEP_GREP_SECS, MAX_GREP_LINE_CHARS, ToolError, looks_binary, project_walker,
-    truncate_output,
+    MAX_DEP_GREP_SECS, MAX_GREP_LINE_CHARS, ProjectWalk, ToolError, looks_binary, truncate_output,
 };
 use crate::sandbox::{Readable, Sandbox};
 
@@ -48,7 +47,13 @@ pub fn grep_with_limit(
             ));
         }
     };
-    let mut walk = project_walker(sb, &start, dep);
+    let mut walk = ProjectWalk {
+        sb: sb.clone(),
+        start: start.clone(),
+        dep,
+        max_depth: None,
+        overrides: None,
+    };
     let began = Instant::now();
     let mut timed_out = false;
     if let Some(g) = glob {
@@ -147,6 +152,7 @@ mod tests {
     use crate::tools::read::tests::project;
 
     use crate::tools::read::tests::project_with_deps;
+    use crate::tools::read::tests::project_with_hidden_repo;
 
     #[test]
     fn grep_searches_a_dependency_and_prefixes_paths() {
@@ -291,5 +297,48 @@ mod tests {
             grep(&sb, "(", None, None),
             Err(ToolError::Invalid(_))
         ));
+    }
+
+    #[test]
+    fn grep_finds_text_inside_the_ignored_sub_repo() {
+        let (_d, sb) = project_with_hidden_repo();
+        let out = grep(&sb, "hidden", None, None).unwrap();
+        assert!(
+            out.contains("backend/src/lib.rs:1: pub fn hidden() {}"),
+            "{out}"
+        );
+        assert!(!out.lines().any(|l| l.starts_with("target/")), "{out}");
+    }
+
+    #[test]
+    fn grep_glob_filter_works_across_the_sub_repo() {
+        let (_d, sb) = project_with_hidden_repo();
+        let out = grep(&sb, "pub fn", None, Some("*.rs")).unwrap();
+        assert!(out.contains("backend/src/lib.rs"), "{out}");
+        assert!(out.contains("backend/target/x.rs"), "{out}");
+        assert!(!out.contains("README.md"), "{out}");
+        let md = grep(&sb, "root", None, Some("*.md")).unwrap();
+        assert!(md.contains("README.md"), "{md}");
+    }
+
+    #[test]
+    fn grep_with_a_start_inside_the_sub_repo_finds_its_files() {
+        let (_d, sb) = project_with_hidden_repo();
+        let out = grep(&sb, "hidden", Some("backend/src"), None).unwrap();
+        assert_eq!(out, "backend/src/lib.rs:1: pub fn hidden() {}", "{out}");
+    }
+
+    #[test]
+    fn grep_of_a_plain_project_has_no_duplicates() {
+        let (d, sb) = project_with_hidden_repo();
+        std::fs::write(d.path().join(".ignore"), "!/backend/\n").unwrap();
+        let out = grep(&sb, "pub fn", None, None).unwrap();
+        let mut lines: Vec<&str> = out.lines().map(|l| l.split(':').next().unwrap()).collect();
+        let count = lines.len();
+        lines.sort_unstable();
+        lines.dedup();
+        assert_eq!(lines.len(), count, "{out}");
+        assert!(lines.contains(&"backend/src/lib.rs"), "{out}");
+        assert!(lines.contains(&"backend/target/x.rs"), "{out}");
     }
 }

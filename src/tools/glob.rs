@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::{MAX_DEP_GREP_SECS, MAX_GLOB_RESULTS, ToolError, project_walker, truncate_output};
+use super::{MAX_DEP_GREP_SECS, MAX_GLOB_RESULTS, ProjectWalk, ToolError, truncate_output};
 use crate::sandbox::{Readable, Sandbox};
 
 /// Matching FILES under `path` (default: the project root), relative paths sorted
@@ -38,7 +38,13 @@ pub fn glob_with_limit(
     let ov = ob
         .build()
         .map_err(|e| ToolError::Invalid(format!("invalid glob: {e}")))?;
-    let mut walk = project_walker(sb, &start, dep);
+    let mut walk = ProjectWalk {
+        sb: sb.clone(),
+        start,
+        dep,
+        max_depth: None,
+        overrides: None,
+    };
     walk.overrides(ov);
     let began = Instant::now();
     let mut timed_out = false;
@@ -87,7 +93,7 @@ pub fn glob_with_limit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tools::read::tests::{project, project_with_deps};
+    use crate::tools::read::tests::{project, project_with_deps, project_with_hidden_repo};
 
     #[test]
     fn glob_finds_files_at_any_depth() {
@@ -214,5 +220,62 @@ mod tests {
         let (_d, sb, _dir) = project_with_deps();
         let out = glob_with_limit(&sb, "*.rs", Some("dep:foo"), Duration::ZERO).unwrap();
         assert!(out.contains("timed out"), "{out}");
+    }
+
+    #[test]
+    fn glob_finds_files_inside_the_ignored_sub_repo() {
+        let (_d, sb) = project_with_hidden_repo();
+        let out = glob(&sb, "*.rs", None).unwrap();
+        assert!(out.contains("backend/src/lib.rs"), "{out}");
+        assert!(out.contains("backend/target/x.rs"), "{out}");
+        // The outer ignore rules hide `backend/` and `target/`, but the repository's own
+        // rules do not apply inside it, so `backend/target/` still shows up.
+        assert!(!out.lines().any(|l| l.starts_with("target/")), "{out}");
+    }
+
+    #[test]
+    fn glob_inside_the_sub_repo_uses_its_own_rules() {
+        let (d, sb) = project_with_hidden_repo();
+        std::fs::write(d.path().join("backend/.gitignore"), "target/\n").unwrap();
+        let out = glob(&sb, "*.rs", None).unwrap();
+        assert!(out.contains("backend/src/lib.rs"), "{out}");
+        assert!(!out.contains("backend/target"), "{out}");
+    }
+
+    #[test]
+    fn glob_with_a_start_inside_the_sub_repo_finds_its_files() {
+        let (_d, sb) = project_with_hidden_repo();
+        let out = glob(&sb, "*.rs", Some("backend/src")).unwrap();
+        assert_eq!(out, "backend/src/lib.rs", "{out}");
+    }
+
+    #[test]
+    fn glob_never_lists_the_sub_repos_git_dir() {
+        let (d, sb) = project_with_hidden_repo();
+        std::fs::write(d.path().join("backend/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        let out = glob(&sb, "*.rs", None).unwrap();
+        assert!(!out.lines().any(|l| l == ".git"), "{out}");
+        assert!(!out.lines().any(|l| l.ends_with("/.git")), "{out}");
+    }
+
+    #[test]
+    fn glob_of_a_plain_project_has_no_duplicates() {
+        let (d, sb) = project_with_hidden_repo();
+        std::fs::write(d.path().join(".ignore"), "!/backend/\n").unwrap();
+        let out = glob(&sb, "*", None).unwrap();
+        let mut lines: Vec<&str> = out.lines().collect();
+        let count = lines.len();
+        lines.sort_unstable();
+        lines.dedup();
+        assert_eq!(lines.len(), count, "{out}");
+        assert!(lines.contains(&"README.md"), "{out}");
+        // Both walks ran, so each repository file shows up exactly once.
+        assert_eq!(
+            lines.iter().filter(|l| l.starts_with("backend/")).count(),
+            2,
+            "{out}"
+        );
+        assert!(lines.contains(&"backend/src/lib.rs"), "{out}");
+        assert!(lines.contains(&"backend/target/x.rs"), "{out}");
     }
 }
