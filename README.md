@@ -125,6 +125,10 @@ handdown uninit            # remove everything init added
 
 `init` registers the MCP server, adds delegation guidance to `CLAUDE.md` / `AGENTS.md`, and detects a verify command from the project type (override it with `--verify "make test"`). Claude Code and Codex also need to trust the project; see [per-project setup](docs/usage.md#one-command-per-project-setup-recommended).
 
+**Check the verify command.** The verify command is how you and the local model learn whether a task worked, so confirm it before the first task: open `.handdown.toml` and run the `verify` line yourself in the project root. It should pass on the project as it is now. If it fails, or runs nothing useful, fix `verify` in `.handdown.toml` before you delegate. If `init` says "No verify command detected", add one there. A command that only compiles proves less than one that runs your tests, so prefer the tests when you have them.
+
+When the project root has no build file (separate `backend/` and `frontend/` folders, for example), `init` looks one level down and chains one step per subfolder, such as `cd backend && cargo check && cargo test --quiet && cd ../frontend && npm test`. The chain stops at the first step that fails, so a broken backend hides the frontend; write your own command if you want something else. The [detection rules](docs/usage.md#one-command-per-project-setup-recommended) list what `init` looks for.
+
 Then use your cloud agent. To delegate reliably, say "hand this to the local model", or type `/handdown <task>` (`$handdown` in Codex). The guidance also asks the agent to delegate on its own any implementation work bigger than a small edit that tests or another command can check, but it does not always do so.
 
 ## Safety

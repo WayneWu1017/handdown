@@ -125,6 +125,10 @@ handdown uninit            # 移除 init 加過的所有東西
 
 `init` 會註冊 MCP server、在 `CLAUDE.md` / `AGENTS.md` 加上委派說明，並依專案類型偵測驗證指令（可用 `--verify "make test"` 指定）。Claude Code 和 Codex 還需要信任這個專案，細節見[單一專案設定](docs/usage.zh-TW.md#單一專案一鍵設定建議)。
 
+**確認驗證指令。** 驗證指令是你和地端模型用來確認任務有沒有做好的方式，所以在第一項任務之前先確認過：開啟 `.handdown.toml`，在專案根目錄親自跑一次 `verify` 那行。它應該要在目前的專案上通過。如果失敗，或跑不出有用的結果，先在 `.handdown.toml` 修好 `verify` 再委派。如果 `init` 顯示 "No verify command detected"，就在那裡加一個。只會編譯的指令，證明力不如會跑測試的指令，所以有測試就優先用測試。
+
+如果專案根目錄沒有建置檔（例如 `backend/` 和 `frontend/` 分開的資料夾），`init` 會往下看一層，把每個子資料夾各串一個步驟，例如 `cd backend && cargo check && cargo test --quiet && cd ../frontend && npm test`。指令鏈在第一個失敗的步驟停下，所以壞掉的後端會擋住前端；想要不一樣的寫法就自己寫指令。[偵測規則](docs/usage.zh-TW.md#單一專案一鍵設定建議)有列出 `init` 會找什麼。
+
 接著使用你的雲端 agent。要確實委派，就直接說「這個交給地端模型做」，或打 `/handdown <任務>`（Codex 是 `$handdown`）。說明段落也會要求 agent 把超過小修改、又有測試或其他指令能檢查完成與否的實作工作主動委派出去，但它不一定照做。
 
 ## 安全性
