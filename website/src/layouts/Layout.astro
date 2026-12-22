@@ -9,9 +9,10 @@ interface Props {
   zh: boolean;
   title: string;
   description: string;
+  jsonLd?: Record<string, unknown>;
 }
 
-const { zh, title, description } = Astro.props;
+const { zh, title, description, jsonLd } = Astro.props;
 const lang: Lang = zh ? 'zh-tw' : 'en';
 const canonical = new URL(Astro.url.pathname, SITE).toString();
 
@@ -80,6 +81,9 @@ const footer = zh
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={`${SITE}/social-preview.png`} />
+    {jsonLd && (
+      <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    )}
     {
       (Astro.url.pathname === '/' || Astro.url.pathname === '/zh-tw/') && (
         <script
@@ -125,7 +129,7 @@ const footer = zh
           <a href={nav.how}>{nav.howLabel}</a>
           <a href={nav.benchmarks}>{nav.benchmarksLabel}</a>
           <a href={nav.start} aria-current={Astro.url.pathname.startsWith(zh ? '/zh-tw/start' : '/start') ? 'page' : undefined}>{nav.startLabel}</a>
-          <a href={nav.docs} target="_blank" rel="noopener">
+          <a href={nav.docs} aria-current={Astro.url.pathname.startsWith(nav.docs) ? 'page' : undefined}>
             {nav.docsLabel}
             <img src="/docs.svg" alt="" width="14" height="14" />
           </a>
@@ -165,7 +169,7 @@ const footer = zh
           <span class="site-footer__license">{footer.license}</span>
         </div>
         <nav class="site-footer__links" aria-label={zh ? '頁尾' : 'Footer'}>
-          <a href={nav.docs} target="_blank" rel="noopener">
+          <a href={nav.docs}>
             {footer.docs}
             <img src="/docs.svg" alt="" width="14" height="14" />
           </a>
