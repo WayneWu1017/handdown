@@ -992,7 +992,7 @@ the assumption in finish's summary"
         let snapshot = Snapshot::take(&self.sb, MAX_SNAPSHOT_BYTES);
         self.stats.phases.snapshot += timer.elapsed();
         let (result, changes) = self
-            .snapshot_run(cmd, cwd, snapshot, limits, started, cancel, input)
+            .snapshot_run(cmd, cwd, snapshot, limits, started, cancel, input, false)
             .await?;
         self.stats.last_check_passed = Some(result.passed);
         Some(command_result_text(
@@ -1076,8 +1076,20 @@ a command changes; finish without it"
                     .into(),
             );
         };
+        // Only `format` keeps its result for the task's own files; every other file it
+        // changed goes back to what it held before.
+        let only_task_files = cmd.name == "format";
         let (result, changes) = self
-            .snapshot_run(&line, cwd, Some(snapshot), limits, started, cancel, input)
+            .snapshot_run(
+                &line,
+                cwd,
+                Some(snapshot),
+                limits,
+                started,
+                cancel,
+                input,
+                only_task_files,
+            )
             .await?;
         let passed = result.passed;
         self.stats.commands.push(format!(
@@ -1112,6 +1124,7 @@ a command changes; finish without it"
         started: Instant,
         cancel: &CancellationToken,
         input: &TaskInput,
+        only_task_files: bool,
     ) -> Option<(VerifyResult, Option<CommandChanges>)> {
         let remaining = Duration::from_secs(input.timeout_secs)
             .saturating_sub(started.elapsed())
@@ -1122,10 +1135,17 @@ a command changes; finish without it"
         let result = run_verify_cancellable(cmd, &cwd, timeout, cancel, &input.verify_env).await;
         self.stats.phases.check += timer.elapsed();
         let timer = Instant::now();
-        let changes = snapshot.map(|s| s.settle(&self.sb, &self.rec));
+        let changes = snapshot.map(|s| {
+            if only_task_files {
+                s.settle_task_files_only(&self.sb, &self.rec)
+            } else {
+                s.settle(&self.sb, &self.rec)
+            }
+        });
         self.stats.phases.snapshot += timer.elapsed();
         if let Some(c) = &changes {
             self.stats.protected.extend(c.protected.iter().cloned());
+            self.stats.unrelated.extend(c.unrelated.iter().cloned());
         }
         self.rec.mark_seen();
         if changes.as_ref().is_some_and(|c| !c.changed.is_empty()) {
@@ -1280,6 +1300,19 @@ fn command_result_text(
         text.push_str(&format!(
             "\nprotected files restored: {}",
             list(&c.restored)
+        ));
+    }
+    let put_back: Vec<String> = c
+        .unrelated
+        .iter()
+        .filter(|u| u.put_back)
+        .map(|u| u.rel.clone())
+        .collect();
+    if !put_back.is_empty() {
+        text.push_str(&format!(
+            "\nfiles this task did not touch were put back (format keeps only the files you \
+             changed): {}",
+            list(&put_back)
         ));
     }
     if !c.unrecorded.is_empty() {
