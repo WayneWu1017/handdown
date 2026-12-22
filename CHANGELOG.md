@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.16.0 - 2026-12-22
+
 ### Added
 
 - `handdown init` detects a verify command for projects that keep their code in subfolders
