@@ -1,7 +1,7 @@
 //! read_file and list_dir.
 
 use super::{
-    MAX_READ_LINES, MAX_WHOLE_READ_BYTES, ToolError, looks_binary, project_walker, truncate_output,
+    MAX_READ_LINES, MAX_WHOLE_READ_BYTES, ProjectWalk, ToolError, looks_binary, truncate_output,
 };
 use crate::sandbox::{Readable, Sandbox};
 
@@ -77,7 +77,24 @@ pub fn list_dir(sb: &Sandbox, path: &str) -> Result<String, ToolError> {
         return Err(ToolError::Invalid(format!("'{path}' is not a directory")));
     }
     let mut names = Vec::new();
-    let walker = project_walker(sb, &abs, dep).max_depth(Some(1)).build();
+    let hidden = if dep {
+        Vec::new()
+    } else {
+        // The root's own listing also shows the ignored git repositories below it.
+        crate::nested::hidden_repos(sb.root())
+    };
+    if abs == sb.root() {
+        names.extend(hidden.iter().map(|name| format!("{name}/")));
+    }
+    let mut walk = ProjectWalk {
+        sb: sb.clone(),
+        start: abs,
+        dep,
+        max_depth: None,
+        overrides: None,
+    };
+    walk.max_depth(Some(1));
+    let walker = walk.build();
     for entry in walker {
         let entry = entry.map_err(|e| ToolError::Invalid(e.to_string()))?;
         if entry.depth() == 0 {
@@ -108,6 +125,20 @@ pub(crate) mod tests {
         std::fs::create_dir_all(d.path().join("src")).unwrap();
         std::fs::create_dir_all(d.path().join("target")).unwrap();
         let sb = Sandbox::new(d.path()).unwrap();
+        (d, sb)
+    }
+
+    /// A project with `.gitignore` = `target/` plus `backend/` (so the outer rules hide
+    /// it) holding its own git repository and files.
+    pub(crate) fn project_with_hidden_repo() -> (tempfile::TempDir, Sandbox) {
+        let (d, sb) = project();
+        std::fs::write(d.path().join(".gitignore"), "target/\nbackend/\n").unwrap();
+        std::fs::create_dir_all(d.path().join("backend/src")).unwrap();
+        std::fs::create_dir_all(d.path().join("backend/target")).unwrap();
+        std::fs::create_dir(d.path().join("backend/.git")).unwrap();
+        std::fs::write(d.path().join("backend/src/lib.rs"), "pub fn hidden() {}\n").unwrap();
+        std::fs::write(d.path().join("backend/target/x.rs"), "pub fn built() {}\n").unwrap();
+        std::fs::write(d.path().join("README.md"), "root\n").unwrap();
         (d, sb)
     }
 
@@ -170,6 +201,8 @@ src/hidden.rs
         .unwrap();
         std::fs::create_dir_all(dir.join("target")).unwrap();
         std::fs::write(dir.join("src/hidden.rs"), "x").unwrap();
+        // A dependency's own .gitignore says nothing; `target/` shows up even so.
+        std::fs::create_dir(dir.join("target")).ok();
         let top = list_dir(&sb, "dep:foo").unwrap();
         assert!(top.contains("target/"), "{top}");
         assert!(list_dir(&sb, "dep:foo/src").unwrap().contains("hidden.rs"));
@@ -288,5 +321,39 @@ src/hidden.rs
         assert!(out.contains("README.md"));
         assert!(!out.contains("target"));
         assert!(!out.contains(".git/"));
+    }
+
+    #[test]
+    fn list_dir_shows_the_ignored_sub_repo() {
+        let (_d, sb) = project_with_hidden_repo();
+        let out = list_dir(&sb, ".").unwrap();
+        assert!(out.contains("backend/"), "{out}");
+        assert!(out.contains("README.md"), "{out}");
+        assert!(!out.contains("target"), "{out}");
+        assert!(!out.contains(".git/"), "{out}");
+    }
+
+    #[test]
+    fn list_dir_inside_the_ignored_sub_repo_lists_itself() {
+        let (_d, sb) = project_with_hidden_repo();
+        let out = list_dir(&sb, "backend").unwrap();
+        assert!(out.contains("src/"), "{out}");
+        assert!(out.contains("target/"), "{out}");
+        assert!(!out.contains(".git/"), "{out}");
+        let src = list_dir(&sb, "backend/src").unwrap();
+        assert!(src.contains("lib.rs"), "{src}");
+    }
+
+    #[test]
+    fn list_dir_inside_the_sub_repo_without_the_ignore_line_still_works() {
+        let (d, sb) = project();
+        std::fs::create_dir_all(d.path().join("backend/src")).unwrap();
+        std::fs::create_dir(d.path().join("backend/.git")).unwrap();
+        std::fs::write(d.path().join("backend/src/lib.rs"), "x").unwrap();
+        let top = list_dir(&sb, ".").unwrap();
+        assert!(top.contains("backend/"), "{top}");
+        let out = list_dir(&sb, "backend").unwrap();
+        assert!(out.contains("src/"), "{out}");
+        assert!(!out.contains(".git/"), "{out}");
     }
 }

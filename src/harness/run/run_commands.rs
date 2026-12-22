@@ -101,9 +101,10 @@ impl Run {
         } else {
             self.sb.root().join(&cmd.dir)
         };
-        // Without a snapshot its changes could not be undone, so nothing runs.
+        // Without a snapshot its changes could not be undone, so nothing runs. A command
+        // that runs inside a hidden repository has its changes there tracked too.
         let timer = Instant::now();
-        let snapshot = Snapshot::take(&self.sb, MAX_SNAPSHOT_BYTES);
+        let snapshot = Snapshot::take_in(&self.sb, MAX_SNAPSHOT_BYTES, &cwd);
         self.stats.phases.snapshot += timer.elapsed();
         let Some(snapshot) = snapshot else {
             return refused(

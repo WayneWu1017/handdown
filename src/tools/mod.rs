@@ -5,8 +5,9 @@ pub mod grep;
 pub mod read;
 pub mod write;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use crate::nested;
 use crate::sandbox::{Sandbox, SandboxError};
 
 pub const MAX_TOOL_OUTPUT_CHARS: usize = 32_000;
@@ -62,18 +63,114 @@ pub(crate) fn looks_binary(bytes: &[u8]) -> bool {
     bytes[..bytes.len().min(8192)].contains(&0)
 }
 
-/// The walk `grep`, `glob` and `list_dir` share: hidden files stay out except `.gitignore`
-/// itself, `.git` and the state dir are skipped, and inside a dependency the `.gitignore`
-/// rules do not apply. Callers may add their own settings on the result.
-pub(crate) fn project_walker(sb: &Sandbox, start: &Path, dep: bool) -> ignore::WalkBuilder {
+/// The walk `grep`, `glob` and `list_dir` share, as a small builder: hidden files stay out
+/// except `.gitignore` itself, `.git` and the state dir are skipped, and inside a
+/// dependency the `.gitignore` rules do not apply.
+///
+/// Besides the walk from `start`, independent git repositories directly under the root
+/// whose names the root's own ignore rules hide are walked as well, one extra walk per
+/// repository (`.parents(false)`, so the outer rules do not apply inside and the
+/// repository's own `.gitignore` does). They only appear when `dep` is false, when
+/// `max_depth` leaves room below `start` and when `start` is not inside such a repository
+/// (then a single walk from `start` takes their place).
+pub(crate) struct ProjectWalk {
+    sb: Sandbox,
+    start: PathBuf,
+    dep: bool,
+    max_depth: Option<usize>,
+    overrides: Option<ignore::overrides::Override>,
+}
+
+impl ProjectWalk {
+    /// The same glob filter every walk applies.
+    pub(crate) fn overrides(&mut self, ov: ignore::overrides::Override) -> &mut Self {
+        self.overrides = Some(ov);
+        self
+    }
+
+    /// The depth limit every walk applies; the extra walks get one less so the repository
+    /// itself still shows up at the same depth.
+    pub(crate) fn max_depth(&mut self, d: Option<usize>) -> &mut Self {
+        self.max_depth = d;
+        self
+    }
+
+    /// The main walk first, then one walk per hidden repository below `start`, by name.
+    pub(crate) fn build(self) -> impl Iterator<Item = Result<ignore::DirEntry, ignore::Error>> {
+        let ProjectWalk {
+            sb,
+            start,
+            dep,
+            max_depth,
+            overrides,
+        } = self;
+        let hidden = nested::hidden_repos(sb.root());
+        let inside_repo = !dep
+            && hidden
+                .iter()
+                .any(|name| start.starts_with(sb.root().join(name)));
+        let root = sb.root().to_path_buf();
+        let make = move |from: &Path, inside: bool, exclude: &[String], depth: Option<usize>| {
+            walk_from(&sb, from, inside, exclude, depth, overrides.as_ref(), dep)
+        };
+        let walks: Vec<ignore::WalkBuilder> = if dep || inside_repo {
+            // A dependency keeps its usual behavior; a start inside (or at) a hidden
+            // repository gets a single walk whose outer ignore rules do not apply.
+            vec![make(&start, inside_repo, &[], max_depth)]
+        } else if max_depth == Some(1) {
+            // One level: no room below the repository, so no extra walks.
+            vec![make(&start, false, &hidden, max_depth)]
+        } else {
+            let depth = max_depth.map(|d| d.saturating_sub(1));
+            std::iter::once(make(&start, false, &hidden, max_depth))
+                .chain(
+                    hidden
+                        .iter()
+                        .map(|name| root.join(name))
+                        .filter(|repo| repo.starts_with(&start))
+                        .map(|repo| make(&repo, true, &[], depth)),
+                )
+                .collect()
+        };
+        walks.into_iter().flat_map(|walk| walk.build())
+    }
+}
+
+/// One walk with the shared settings: hidden files stay out except `.gitignore` itself,
+/// `.git` and the state dir are skipped. `exclude` names the directories directly under
+/// the root the walk skips; `inside_repo` turns off the outer ignore rules
+/// (`.parents(false)`), so the repository's own `.gitignore` decides.
+fn walk_from(
+    sb: &Sandbox,
+    start: &Path,
+    inside_repo: bool,
+    exclude: &[String],
+    max_depth: Option<usize>,
+    overrides: Option<&ignore::overrides::Override>,
+    dep: bool,
+) -> ignore::WalkBuilder {
     let sb_filter = sb.clone();
+    let root = sb.root().to_path_buf();
+    let exclude: Vec<String> = exclude.to_vec();
     let mut walk = ignore::WalkBuilder::new(start);
-    walk.hidden(false)
-        .filter_entry(move |e| e.file_name() != ".git" && !sb_filter.is_state_dir(e.path()));
+    walk.hidden(false).max_depth(max_depth);
     if dep {
         // A dependency's own .gitignore says nothing about what the model should see.
         walk.standard_filters(false);
     }
+    if inside_repo {
+        walk.parents(false);
+    }
+    if let Some(ov) = overrides {
+        walk.overrides(ov.clone());
+    }
+    walk.filter_entry(move |e| {
+        if e.file_name() == ".git" || sb_filter.is_state_dir(e.path()) {
+            return false;
+        }
+        !(e.file_type().is_some_and(|t| t.is_dir())
+            && exclude.iter().any(|name| e.path() == root.join(name)))
+    });
     walk
 }
 

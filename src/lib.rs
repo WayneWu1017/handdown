@@ -8,6 +8,7 @@ pub mod harness;
 pub mod init;
 pub mod llm;
 pub mod manager;
+pub(crate) mod nested;
 pub mod progress;
 pub mod prompt;
 pub mod report;

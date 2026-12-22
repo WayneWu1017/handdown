@@ -36,6 +36,9 @@ struct Entry {
 pub struct Snapshot {
     /// Every snapshotted file, sorted by path.
     entries: Vec<Entry>,
+    /// The hidden repository the walk also covered (its name below the root), when the
+    /// command runs inside one; the same repo is listed again at settle time.
+    repo: Option<String>,
     /// Every directory the ignore rules let the walk into ("" is the root).
     dirs: BTreeSet<String>,
     /// The bytes of every `.gitignore` in those directories, ignored ones included.
@@ -170,48 +173,74 @@ fn generated(dir: &Path) -> bool {
             .is_ok_and(|bytes| bytes.starts_with(CACHE_SIGNATURE))
 }
 
+/// Whether a working directory `cwd` lies inside the hidden repository `name` (at it or
+/// below it), and so gets its files tracked.
+fn in_hidden_repo(root: &Path, cwd: &Path, name: &str) -> bool {
+    cwd.starts_with(root.join(name))
+}
+
 /// The non-ignored files (git's ignore rules only, symlinks not followed), then what those
 /// rules skip but still matters: protected files and `.gitignore` files in the directories
-/// the walk visited. The inside of an ignored directory is never looked at.
-fn list(sb: &Sandbox) -> Listing {
+/// the walk visited. The inside of an ignored directory is never looked at, except when
+/// `repo` names a hidden repository that is listed too (with its own ignore rules).
+fn list(sb: &Sandbox, repo: Option<&str>) -> Listing {
     let root = sb.root().to_path_buf();
     let mut out = Listing {
         complete: true,
         ..Listing::default()
     };
     out.dirs.insert(String::new());
-    let walk_root = root.clone();
-    let walk = ignore::WalkBuilder::new(&root)
-        .hidden(false)
-        .parents(false)
-        .ignore(false)
-        .git_global(false)
-        .filter_entry(move |e| {
+    let make_filter = |walk_root: PathBuf| {
+        move |e: &ignore::DirEntry| {
             e.depth() == 0
                 || !skipped(
                     &walk_root,
                     e.path(),
                     e.file_type().is_some_and(|t| t.is_dir()),
                 )
-        })
+        }
+    };
+    let walk = ignore::WalkBuilder::new(&root)
+        .hidden(false)
+        .parents(false)
+        .ignore(false)
+        .git_global(false)
+        .filter_entry(make_filter(root.clone()))
         .build();
-    for entry in walk {
-        let Ok(entry) = entry else {
-            out.complete = false;
-            continue;
-        };
-        let Some(kind) = entry.file_type() else {
-            continue;
-        };
-        let Some(rel) = relative_to(&root, entry.path()) else {
-            continue;
-        };
-        if kind.is_dir() {
-            out.dirs.insert(rel);
-        } else if kind.is_file() {
-            // Without metadata the size is unknown: assume it fits and read it.
-            let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
-            out.add(sb, rel, entry.into_path(), len);
+    let mut walks = vec![walk];
+    // The hidden repository the command runs in: one more walk rooted at it, its own
+    // ignore rules applying (the outer ones do not reach into it).
+    if let Some(name) = repo {
+        out.dirs.insert(name.to_string());
+        walks.push(
+            ignore::WalkBuilder::new(root.join(name))
+                .hidden(false)
+                .parents(false)
+                .ignore(false)
+                .git_global(false)
+                .filter_entry(make_filter(root.clone()))
+                .build(),
+        );
+    }
+    for walk in walks {
+        for entry in walk {
+            let Ok(entry) = entry else {
+                out.complete = false;
+                continue;
+            };
+            let Some(kind) = entry.file_type() else {
+                continue;
+            };
+            let Some(rel) = relative_to(&root, entry.path()) else {
+                continue;
+            };
+            if kind.is_dir() {
+                out.dirs.insert(rel);
+            } else if kind.is_file() {
+                // Without metadata the size is unknown: assume it fits and read it.
+                let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                out.add(sb, rel, entry.into_path(), len);
+            }
         }
     }
     for dir in out.dirs.clone() {
@@ -279,7 +308,7 @@ fn key(rel: &str) -> String {
 /// Whether the files the snapshot would hold fit in `max_bytes`; protected files (which
 /// the snapshot also holds) do not count. False when `root` is not a project.
 pub fn within_limit(root: &Path, max_bytes: u64) -> bool {
-    Sandbox::new(root).is_ok_and(|sb| list(&sb).size() <= max_bytes)
+    Sandbox::new(root).is_ok_and(|sb| list(&sb, None).size() <= max_bytes)
 }
 
 impl Snapshot {
@@ -287,7 +316,20 @@ impl Snapshot {
     /// file (not counted towards `max_bytes`); None when the files to read are over
     /// `max_bytes`, in which case nothing is read.
     pub fn take(sb: &Sandbox, max_bytes: u64) -> Option<Snapshot> {
-        let listing = list(sb);
+        let root = sb.root().to_path_buf();
+        Self::take_in(sb, max_bytes, &root)
+    }
+
+    /// Like [`take`], but for a command whose working directory is `cwd`: when `cwd` is
+    /// inside one of the independent git repositories the root's ignore rules hide, that
+    /// repository's files are snapshotted too (with their own ignore rules), so what the
+    /// command changes there is tracked. None when the files to read are over
+    /// `max_bytes`.
+    pub fn take_in(sb: &Sandbox, max_bytes: u64, cwd: &Path) -> Option<Snapshot> {
+        let repo = crate::nested::hidden_repos(sb.root())
+            .into_iter()
+            .find(|name| in_hidden_repo(sb.root(), cwd, name));
+        let listing = list(sb, repo.as_deref());
         if listing.size() > max_bytes {
             return None;
         }
@@ -309,6 +351,7 @@ impl Snapshot {
             .collect();
         Some(Snapshot {
             entries,
+            repo,
             dirs: listing.dirs,
             rules,
             exclude: read_exclude(sb.root()),
@@ -337,7 +380,7 @@ impl Snapshot {
         only_task_files: bool,
     ) -> CommandChanges {
         let mut out = CommandChanges::default();
-        let after = list(sb);
+        let after = list(sb, self.repo.as_deref());
         // Looked at before anything is restored. When a new file may only look new (an
         // ignore rule changed, or a directory could not be listed), none is recorded or
         // deleted: it may have been there all along.
@@ -1110,5 +1153,204 @@ mod tests {
             "{out:?}"
         );
         assert!(!sb.root().join("target/.claude/settings.json").exists());
+    }
+
+    /// Like [`env`], but the project also has an independent git repo `backend` (with
+    /// `.git` and a few files of its own) that the root's `.gitignore` hides.
+    fn hidden_repo_env() -> (
+        tempfile::TempDir,
+        tempfile::TempDir,
+        Sandbox,
+        TaskStore,
+        TaskRecorder,
+    ) {
+        let (d, data, sb, store, rec) = env();
+        put(sb.root(), ".gitignore", "backend/\n");
+        put(sb.root(), "backend/.git/HEAD", "ref: refs/heads/main\n");
+        put(sb.root(), "backend/src/a.txt", "hello\n");
+        put(sb.root(), "backend/src/b.txt", "b\n");
+        (d, data, sb, store, rec)
+    }
+
+    /// Like [`run`], but the snapshot is taken with the command's cwd `cwd` (below the root).
+    fn run_in(
+        sb: &Sandbox,
+        rec: &TaskRecorder,
+        cwd: &Path,
+        changes: impl FnOnce(&Path),
+    ) -> CommandChanges {
+        let snap = Snapshot::take_in(sb, MAX_SNAPSHOT_BYTES, cwd).expect("under the limit");
+        changes(sb.root());
+        snap.settle(sb, rec)
+    }
+
+    /// Like [`run_task_files_only`], but with a cwd for the snapshot (the `format` rule
+    /// of a command that runs inside a hidden repo).
+    fn run_task_files_only_in(
+        sb: &Sandbox,
+        rec: &TaskRecorder,
+        cwd: &Path,
+        changes: impl FnOnce(&Path),
+    ) -> CommandChanges {
+        let snap = Snapshot::take_in(sb, MAX_SNAPSHOT_BYTES, cwd).expect("under the limit");
+        changes(sb.root());
+        snap.settle_task_files_only(sb, rec)
+    }
+
+    /// A command in `backend` changes files there: both are recorded and `revert_task`
+    /// restores / deletes them.
+    #[test]
+    fn a_command_inside_a_hidden_repo_has_its_changes_tracked() {
+        let (_d, _data, sb, store, rec) = hidden_repo_env();
+        let root = sb.root();
+        let out = run_in(&sb, &rec, &root.join("backend"), |root| {
+            std::fs::write(root.join("backend/src/a.txt"), "hi\n").unwrap();
+            std::fs::write(root.join("backend/src/new.txt"), "new\n").unwrap();
+        });
+        assert_eq!(
+            out.changed,
+            vec![
+                "backend/src/a.txt".to_string(),
+                "backend/src/new.txt".into()
+            ],
+            "{out:?}"
+        );
+        assert!(
+            out.restored.is_empty() && out.unrecorded.is_empty() && out.failed.is_empty(),
+            "{out:?}"
+        );
+
+        rec.finalize().unwrap();
+        let r = store.revert("t1", true).unwrap();
+        assert_eq!(r.restored, vec!["backend/src/a.txt".to_string()], "{r:?}");
+        assert_eq!(r.deleted, vec!["backend/src/new.txt".to_string()], "{r:?}");
+        assert_eq!(read(root, "backend/src/a.txt"), "hello\n");
+        assert!(!root.join("backend/src/new.txt").exists());
+    }
+
+    /// A command in the project root keeps today's behavior: the hidden repo is not
+    /// tracked, and the files stay as the command left them.
+    #[test]
+    fn a_command_in_the_root_does_not_track_the_hidden_repo() {
+        let (_d, _data, sb, _store, rec) = hidden_repo_env();
+        let root = sb.root();
+        let out = run(&sb, &rec, |root| {
+            std::fs::write(root.join("backend/src/a.txt"), "hi\n").unwrap();
+            std::fs::write(root.join("backend/src/new.txt"), "new\n").unwrap();
+        });
+        assert!(out.changed.is_empty(), "{out:?}");
+        assert_eq!(read(root, "backend/src/a.txt"), "hi\n");
+        assert_eq!(read(root, "backend/src/new.txt"), "new\n");
+    }
+
+    /// The repo's own `.gitignore` applies to the repo walk, and its `.git` folder is
+    /// never listed.
+    #[test]
+    fn the_hidden_repo_applies_its_own_ignore_rules_and_keeps_its_git_folder_out() {
+        let (_d, _data, sb, _store, rec) = hidden_repo_env();
+        let root = sb.root();
+        put(root, "backend/.gitignore", "target/\n");
+        put(root, "backend/target/x", "built\n");
+
+        let out = run_in(&sb, &rec, &root.join("backend"), |root| {
+            std::fs::write(root.join("backend/target/x"), "built changed\n").unwrap();
+            std::fs::write(root.join("backend/.git/changed"), "git\n").unwrap();
+            std::fs::write(root.join("backend/src/new.txt"), "new\n").unwrap();
+        });
+        assert_eq!(
+            out.changed,
+            vec!["backend/src/new.txt".to_string()],
+            "{out:?}"
+        );
+        assert!(
+            out.restored.is_empty() && out.unrecorded.is_empty() && out.failed.is_empty(),
+            "{out:?}"
+        );
+        assert_eq!(read(root, "backend/target/x"), "built changed\n");
+        assert!(root.join("backend/.git/changed").exists());
+        assert!(
+            rec.touched().is_empty()
+                || !rec.touched().iter().any(|(p, _, _)| {
+                    p.ends_with(std::path::Path::new("backend/.git/changed"))
+                        || p.ends_with(std::path::Path::new("backend/target/x"))
+                })
+        );
+    }
+
+    /// An ignore rule of the repo that the command changes still makes new files
+    /// `unrecorded` (like a changed `.gitignore` at the root): the repo's ignore rules
+    /// end up in `rules` like any other. A new `.gitignore` in a directory that was
+    /// already there is too.
+    #[test]
+    fn an_ignore_rule_changed_inside_the_repo_leaves_new_files_unrecorded() {
+        let (_d, _data, sb, _store, rec) = hidden_repo_env();
+        let root = sb.root();
+        put(root, "backend/.gitignore", "*.keep\n");
+
+        let out = run_in(&sb, &rec, &root.join("backend"), |root| {
+            std::fs::write(root.join("backend/.gitignore"), "*.tmp\n").unwrap();
+            std::fs::write(root.join("backend/src/new.txt"), "new\n").unwrap();
+            // A new ignore rule in a directory that was already there.
+            std::fs::write(root.join("backend/src/.gitignore"), "*.bak\n").unwrap();
+        });
+        assert_eq!(
+            out.changed,
+            vec!["backend/.gitignore".to_string()],
+            "{out:?}"
+        );
+        assert_eq!(
+            out.unrecorded,
+            vec![
+                "backend/src/.gitignore".to_string(),
+                "backend/src/new.txt".into()
+            ],
+            "{out:?}"
+        );
+        assert!(root.join("backend/src/new.txt").exists());
+    }
+
+    /// The `format` rule inside the repo: the task's own file keeps the change, the one
+    /// only the command touched goes back.
+    #[test]
+    fn format_inside_a_hidden_repo_keeps_only_the_tasks_own_files() {
+        let (_d, _data, sb, _store, rec) = hidden_repo_env();
+        let root = sb.root();
+        rec.before_write(&root.join("backend/src/a.txt")).unwrap();
+
+        let out = run_task_files_only_in(&sb, &rec, &root.join("backend"), |root| {
+            std::fs::write(root.join("backend/src/a.txt"), "a formatted\n").unwrap();
+            std::fs::write(root.join("backend/src/b.txt"), "b formatted\n").unwrap();
+        });
+        assert_eq!(
+            out.changed,
+            vec!["backend/src/a.txt".to_string()],
+            "{out:?}"
+        );
+        assert_eq!(out.unrelated.len(), 1, "{out:?}");
+        let b = &out.unrelated[0];
+        assert_eq!(b.rel, "backend/src/b.txt");
+        assert!(b.put_back);
+        assert_eq!(read(root, "backend/src/b.txt"), "b\n");
+        assert_eq!(read(root, "backend/src/a.txt"), "a formatted\n");
+    }
+
+    /// The repo's size counts towards `max_bytes` only when it is included.
+    #[test]
+    fn the_hidden_repo_counts_towards_the_limit_only_when_included() {
+        let (_d, _data, sb, _store, _rec) = hidden_repo_env();
+        let root = sb.root();
+        put(root, "backend/src/big.txt", &"x".repeat(4000));
+        assert!(
+            Snapshot::take_in(&sb, 2000, root).is_some(),
+            "the hidden repo is not included"
+        );
+        assert!(
+            Snapshot::take_in(&sb, 2000, &root.join("backend")).is_none(),
+            "included, and over the limit"
+        );
+        assert!(
+            Snapshot::take_in(&sb, 6000, &root.join("backend")).is_some(),
+            "included, and under the limit"
+        );
     }
 }

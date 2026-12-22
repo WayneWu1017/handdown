@@ -45,7 +45,7 @@ check = "cargo check --message-format short"
 
 `run_check` 不算驗證次數，`finish` 之後仍然照常跑 verify。每個任務最多呼叫 `max_check_calls`（預設 6）次，單次逾時 `check_timeout_secs`（預設 300 秒），兩者都在全域設定的 `[limits]`。每次呼叫算一次工具呼叫。模型用過的話，報告會多一行 `checks: 3 (last: passed)`。
 
-**具名指令。** 除了 `run_check`，地端模型還有一個 `run_command` 工具，按名字執行固定指令，做任務時就能格式化、lint、跑單一測試或建置。不用寫任何設定：任務開始時從專案根目錄和下一層目錄偵測（被忽略和隱藏的目錄不看）。
+**具名指令。** 除了 `run_check`，地端模型還有一個 `run_command` 工具，按名字執行固定指令，做任務時就能格式化、lint、跑單一測試或建置。不用寫任何設定：任務開始時從專案根目錄和下一層目錄偵測（被忽略和隱藏的目錄不看）。不過，直接放在根目錄下、自己帶 `.git` 的資料夾，即使被根目錄的 `.gitignore` 隱藏也一樣算：它照樣被搜尋、指令照樣被偵測，裡面用他自己的 `.gitignore`。
 
 | 標記檔 | `format` | `lint` | `test` （有 `filter` 時） | `build` |
 |---|---|---|---|---|
@@ -74,7 +74,7 @@ lint = ""                                                     # 關掉這個名�
 
 執行方式和 `verify` 相同（同一套 shell、同樣的 `[env]`），在指令自己的目錄執行，時間上限是 `check_timeout_secs`。每個任務最多執行 `max_command_calls` 次（預設 12，在 `[limits]`，和 `run_check` 分開算）。任務改過某個 `package.json` script（或它的 `pre…`／`post…`）之後，該指令拒絕執行。報告會列出跑過哪些，例如 `commands: format (passed), test parser (failed)`。
 
-**指令改到的檔案。** `run_command` 和 `run_check` 會比對執行前後的專案檔案。被改、新增、刪除、而且編輯工具沒寫過的檔案另外列在 `changed while commands ran`：handdown 分不出是指令改的還是別人同時在專案裡改的，所以 `revert_task` 會保留它們，`force` 為 true 才還原。編輯工具也寫過的檔案仍列在 `changed`；還原時只收回編輯工具的修改，`force` 才連同之前的變動一起收回。整份都是 CRLF 換行的文字檔，被指令改寫成 LF 時（Windows 上的 `gofmt -w` 就會），handdown 會換回 CRLF；除此之外沒有變動的檔案不算改動。能執行指令或指揮 agent 的檔案會直接寫回，被忽略的也一樣（被忽略的目錄內部不看）。那個改動可能是別人做的，所以寫回前會先把被蓋掉的內容存成任務資料夾裡的 `.bak` 檔，報告以 `WARNING` 行列出位置；存不下副本時，檔案保持原狀不動。`format` 指令只保留任務改過的檔案的格式化結果；其他被格式化工具動到的檔案會寫回指令執行前的內容，被蓋掉的內容會先存到任務資料夾裡，報告以 `WARNING` 行列出它們。如果有人在 format 執行期間改了其中某個檔案，它也會被寫回，請從存的副本還原。其他被忽略的檔案不追蹤。編譯產物不論有沒有忽略規則都不追蹤：`node_modules`、`__pycache__`，以及帶標準 `CACHEDIR.TAG` 的資料夾（例如 Cargo 的 `target`）。指令如果改變了忽略規則，新檔案不記錄，避免 `revert_task` 刪掉本來就在的檔案。未忽略的檔案超過 100 MB 時，不提供 `run_command`，`run_check` 照常執行但不追蹤。指令執行期間你或另一個 client 改的檔案仍會出現在報告裡（`changed while commands ran` 那行和 diff）；兩個 agent 同時工作時，用各自的 git worktree。任務寫過的檔案若在兩個步驟之間被別人改過，報告會以 `also changed by someone else` 行列出，`revert_task` 不加 `force` 就不動它；指令執行期間的改動分辨不出來。
+**指令改到的檔案。** `run_command` 和 `run_check` 會比對執行前後的專案檔案。被改、新增、刪除、而且編輯工具沒寫過的檔案另外列在 `changed while commands ran`：handdown 分不出是指令改的還是別人同時在專案裡改的，所以 `revert_task` 會保留它們，`force` 為 true 才還原。編輯工具也寫過的檔案仍列在 `changed`；還原時只收回編輯工具的修改，`force` 才連同之前的變動一起收回。整份都是 CRLF 換行的文字檔，被指令改寫成 LF 時（Windows 上的 `gofmt -w` 就會），handdown 會換回 CRLF；除此之外沒有變動的檔案不算改動。能執行指令或指揮 agent 的檔案會直接寫回，被忽略的也一樣（被忽略的目錄內部不看）。那個改動可能是別人做的，所以寫回前會先把被蓋掉的內容存成任務資料夾裡的 `.bak` 檔，報告以 `WARNING` 行列出位置；存不下副本時，檔案保持原狀不動。`format` 指令只保留任務改過的檔案的格式化結果；其他被格式化工具動到的檔案會寫回指令執行前的內容，被蓋掉的內容會先存到任務資料夾裡，報告以 `WARNING` 行列出它們。如果有人在 format 執行期間改了其中某個檔案，它也會被寫回，請從存的副本還原。其他被忽略的檔案不追蹤，只有一個例外：在這種資料夾裡面執行的指令（工作目錄在它或它底下）裡的變動一樣會被追蹤，`revert_task` 也一樣能還原；從專案根目錄執行的指令則不追蹤這些資料夾裡的變動。編譯產物不論有沒有忽略規則都不追蹤：`node_modules`、`__pycache__`，以及帶標準 `CACHEDIR.TAG` 的資料夾（例如 Cargo 的 `target`）。指令如果改變了忽略規則，新檔案不記錄，避免 `revert_task` 刪掉本來就在的檔案。未忽略的檔案超過 100 MB 時，不提供 `run_command`，`run_check` 照常執行但不追蹤。指令執行期間你或另一個 client 改的檔案仍會出現在報告裡（`changed while commands ran` 那行和 diff）；兩個 agent 同時工作時，用各自的 git worktree。任務寫過的檔案若在兩個步驟之間被別人改過，報告會以 `also changed by someone else` 行列出，`revert_task` 不加 `force` 就不動它；指令執行期間的改動分辨不出來。
 
 具名指令不是安全邊界：它用你的權限執行模型可能改過的程式（建置腳本、測試、`package.json` scripts）。
 
@@ -463,7 +463,7 @@ skipped 2 unreadable lines
 
 ## 地端模型能做的事
 
-- 唯讀：`read_file`、`list_dir`、`grep`、`glob`（遵守 `.gitignore`、略過二進位檔），只能存取專案根目錄內的檔案，`.git/` 和 `.handdown/` 不能碰。
+- 唯讀：`read_file`、`list_dir`、`grep`、`glob`（遵守 `.gitignore`、略過二進位檔），只能存取專案根目錄內的檔案，`.git/` 和 `.handdown/` 不能碰。直接放在根目錄下、被根目錄 `.gitignore` 隱藏的獨立 git repo 照樣會被搜尋，裡面用他自己的 `.gitignore`。
 - 不能改會在這台電腦執行指令、或指揮你的 agent 的檔案（可以讀）：專案根目錄的 `.handdown.toml`、`.mcp.json`、`.vscode/`；任何資料夾裡的 `.claude/`、`.codex/`、`.agents/`、`CLAUDE.md`、`CLAUDE.local.md`、`AGENTS.md`、`AGENTS.override.md`、`GEMINI.md`。有沒有開上網都一樣，這類修改交給雲端 agent。
 - 設了 Exa 金鑰後，還可以搜尋和讀信任網站：見[上網搜尋](#上網搜尋選配)。
 - 唯讀查看相依套件原始碼：這幾個工具也接受 `dep:<套件>/<路徑>`（例如 `dep:windows-sys/src/lib.rs`），讓模型確認套件實際的 API，不用猜 module path。`list_dir` 的 `dep:` 會列出可用的套件；同一套件有多個版本時要寫 `dep:套件@版本`。範圍只有專案 `Cargo.lock` 列出、而且本機 `$CARGO_HOME/registry/src`（沒設就是 `~/.cargo`）裡已經有的 Rust registry 套件：git 與 path 依賴不列，沒 build 過的套件找不到，也不會下載。`dep:` 的搜尋不套用 `.gitignore`，`grep` 與 `glob` 超過 10 秒會中止並提示縮小範圍。寫入類工具碰到 `dep:` 一律拒絕。

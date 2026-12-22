@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::config::{CommandEntry, CommandsConfig};
+use crate::nested;
 
 /// One command a task may run by name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,7 +180,8 @@ pub fn resolve(root: &Path, cfg: &CommandsConfig) -> Vec<NamedCommand> {
 }
 
 /// "." first, then the one-level directories by name (hidden ones skipped, the project's
-/// git ignore rules applied).
+/// git ignore rules applied). Independent git repositories the ignore rules hide count
+/// too; they come with the rest, sorted by name.
 pub(crate) fn dirs(root: &Path) -> Vec<(String, PathBuf)> {
     let mut walk = ignore::WalkBuilder::new(root);
     walk.max_depth(Some(1))
@@ -209,6 +211,13 @@ pub(crate) fn dirs(root: &Path) -> Vec<(String, PathBuf)> {
             None => out.push((".".into(), root.to_path_buf())),
             Some(dir) if dir.starts_with('.') => {}
             Some(dir) => out.push((dir, path)),
+        }
+    }
+    // An ignored directory that is a git repository of its own still offers its commands.
+    for name in nested::hidden_repos(root) {
+        if !out.iter().any(|(dir, _)| *dir == name) {
+            let path = root.join(&name);
+            out.push((name, path));
         }
     }
     // "." first, the rest by name; the walk order does not decide.
@@ -666,6 +675,44 @@ mod tests {
         assert!(dirs.contains(&"web"), "{dirs:?}");
         assert!(!dirs.contains(&"vendor"), "{dirs:?}");
         assert!(!dirs.contains(&"a"), "{dirs:?}");
+    }
+
+    #[test]
+    fn ignored_sub_repo_still_offers_its_commands() {
+        let d = project(&[
+            (".gitignore", "target/\nbackend/\n"),
+            (".git/HEAD", "ref: refs/heads/main\n"),
+            ("Cargo.toml", "[package]\n"),
+            ("backend/.git/HEAD", "ref: refs/heads/main\n"),
+            ("backend/Cargo.toml", "[package]\n"),
+        ]);
+        let cmds = resolve(d.path(), &enabled());
+        assert_eq!(cmd(&cmds, "backend", "test").run, "cargo test");
+        assert!(cmds.iter().any(|c| c.dir == "backend" && c.name == "build"));
+        let dirs: Vec<&str> = cmds.iter().map(|c| c.dir.as_str()).collect();
+        assert_eq!(dirs.first().copied(), Some("."));
+        // The rest stays sorted by name even though the walk skipped `backend/`.
+        let mut rest: Vec<&str> = dirs[1..].to_vec();
+        rest.sort_unstable();
+        assert_eq!(dirs[1..], rest[..], "{dirs:?}");
+    }
+
+    #[test]
+    fn a_plain_project_without_the_ignore_line_still_works() {
+        let d = project(&[
+            (".gitignore", "target/\n"),
+            (".git/HEAD", "ref: refs/heads/main\n"),
+            ("Cargo.toml", "[package]\n"),
+            ("backend/.git/HEAD", "ref: refs/heads/main\n"),
+            ("backend/Cargo.toml", "[package]\n"),
+        ]);
+        let cmds = resolve(d.path(), &enabled());
+        // `backend/` is not hidden, so the walk found it once and nothing was added twice.
+        assert_eq!(cmd(&cmds, "backend", "test").run, "cargo test");
+        assert_eq!(
+            listing(&cmds),
+            ".: format, lint, test (filter), build\nbackend: format, lint, test (filter), build"
+        );
     }
 
     #[test]
