@@ -31,6 +31,10 @@ All eight configurations passed all six web runs. The differences in pass rate c
 
 **Prompt placement is one possible explanation.** Moving the reasoning instruction from the beginning to the end of the prompt on Basalt reduced mean output from 2,735 to 1,603 tokens in a replay of four requests, three times each, from one history. A locally patched build then passed four out of four repeats of a single Rust task. See [the replay and follow-up, sections 2.6–2.7](../reports/en/model-comparison/2026-12-08-isolating-version-engine-quant.md). The study did not repeat the full suite with the patch.
 
+## A later trial: tool limits matter
+
+A [December 22 study](../reports/en/model-comparison/2026-12-22-muse-vs-qwen4-tool-limits.md) used six tasks from a different project on an RTX 5090, so its numbers do not belong in the table above. With the default 120 tool calls, Muse-Glimmer 30B passed 6/6 and Qwen4-35B-A3B passed 2/6. The four Qwen4 failures passed when redone with higher limits, using 171 to 317 tool calls. Passing acceptance did not mean the code was right: on six behavior tests added afterwards, the original implementation passed all, Muse 2 and Qwen4 3. Each cell ran once.
+
 ## Why a high cache hit rate can still mean a long wait
 
 On the December 7 Rust tasks, Flash-Next had a 90–95% prompt cache hit rate but generated 34.3k tokens on average. Qwen4 had a 78–96% hit rate and generated 6.7k. Prompt reuse helps with the input side of a turn. The model still has to generate the output.
