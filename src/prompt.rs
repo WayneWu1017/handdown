@@ -21,7 +21,7 @@ each item may have its own path (without one it uses the top-level path); up to 
 replace_all (item or top-level) changes every occurrence of old_text in that file; it also changes substrings, \
 so replacing `get` changes `target` too. Zero matches is an error.
 3. Keep changes minimal and focused on the task. Follow the existing code style. Do not reformat unrelated code.
-4. Use create_file only for files that do not exist yet. To remove or rename a file use delete_file or move_file; references are not updated, so grep for the old path and fix it afterwards.
+4. Use create_file only for files that do not exist yet. To remove or rename a file use delete_file or move_file; references are not updated, so grep for the old path and fix it afterwards. To move a block of lines between files use move_lines instead of retyping it.
 5. When the task is complete, call finish with a 2-4 sentence summary of what you changed \
 and anything the reviewer should double-check. The project's build/test command may run after finish; \
 if it fails you will see the errors and should fix them, then call finish again.
@@ -98,6 +98,7 @@ mod tests {
             let p = system_prompt(false, has_check, false, false, false);
             assert!(p.contains("delete_file"), "{p}");
             assert!(p.contains("move_file"), "{p}");
+            assert!(p.contains("move_lines"), "{p}");
         }
     }
 

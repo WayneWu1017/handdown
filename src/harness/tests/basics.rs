@@ -96,6 +96,7 @@ async fn unknown_tool_is_returned_as_error() {
     assert!(results[0].contains("unknown tool"), "{results:?}");
     assert!(results[0].contains("delete_file"), "{results:?}");
     assert!(results[0].contains("move_file"), "{results:?}");
+    assert!(results[0].contains("move_lines"), "{results:?}");
 }
 
 #[tokio::test]
