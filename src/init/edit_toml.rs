@@ -139,8 +139,22 @@ pub fn project_toml(
                     if doc.get("verify").and_then(|i| i.as_str()) == Some(v) {
                         return Ok(None);
                     }
+                    let comments_only = doc.as_table().is_empty();
                     doc.insert("verify", value(v));
-                    Ok(Some(keep_eol(text, doc.to_string())))
+                    let mut out = doc.to_string();
+                    // toml_edit holds a lone comment as trailing text and would write the
+                    // new key above it: put the key below what the file already says.
+                    if comments_only {
+                        let mut added = DocumentMut::new();
+                        added.insert("verify", value(v));
+                        let gap = if text.is_empty() || text.ends_with('\n') {
+                            ""
+                        } else {
+                            "\n"
+                        };
+                        out = format!("{text}{gap}{added}");
+                    }
+                    Ok(Some(keep_eol(text, out)))
                 }
                 _ => Ok(None),
             }
@@ -321,6 +335,23 @@ mod tests {
         assert!(!project_toml_is_generated(
             "verify = \"x\"\n\n[env]\nA = \"1\"\n"
         ));
+    }
+
+    #[test]
+    fn project_toml_force_adds_verify_below_a_lone_comment() {
+        let out = project_toml(Some(HEADER), Some("b"), true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(out, format!("{HEADER}verify = \"b\"\n"));
+        assert!(project_toml_is_generated(&out));
+    }
+
+    #[test]
+    fn project_toml_force_keeps_crlf_and_ends_the_comment_line() {
+        let out = project_toml(Some("# mine\r\n# more"), Some("b"), true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(out, "# mine\r\n# more\r\nverify = \"b\"\r\n");
     }
 
     #[test]

@@ -464,9 +464,13 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
         );
     }
     if !final_has_verify(&plan) {
-        notes.push(
-            "No verify command detected: set `verify = \"...\"` in .handdown.toml".to_string(),
-        );
+        notes.push(match &verify {
+            // Found one, but the settings file was already there and is only changed by --force.
+            Some(v) => format!(
+                ".handdown.toml has no verify command and was left as it is: run init again with --force to write the detected one ({v})"
+            ),
+            None => "No verify command detected: set `verify = \"...\"` in .handdown.toml".to_string(),
+        });
     }
     if opts.targets.contains(&Target::Antigravity) {
         notes.push(
@@ -813,6 +817,20 @@ mod tests {
             "{toml}"
         );
         let notes = o.notes.join("\n");
+        assert!(!notes.contains("No verify command detected"), "{notes}");
+    }
+
+    #[test]
+    fn init_points_to_force_when_a_kept_settings_file_lacks_the_detected_verify() {
+        let d = repo();
+        std::fs::write(d.path().join("Cargo.toml"), "[package]\n").unwrap();
+        std::fs::write(d.path().join(".handdown.toml"), "# mine\n").unwrap();
+        let notes = run_init(&opts(d.path())).unwrap().notes.join("\n");
+        assert!(notes.contains("--force"), "{notes}");
+        assert!(
+            notes.contains("cargo check && cargo test --quiet"),
+            "{notes}"
+        );
         assert!(!notes.contains("No verify command detected"), "{notes}");
     }
 

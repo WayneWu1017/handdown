@@ -5,6 +5,14 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Fixed
+
+- When `handdown init` keeps an existing `.handdown.toml` that has no `verify`, it now says
+  to run it again with `--force` and shows the command it found, instead of reporting that
+  none was detected.
+- `handdown init --force` writes `verify` below the comments of a settings file that holds
+  only comments, so `uninit` can still remove the file `init` created.
+
 ## v0.16.0 - 2026-12-22
 
 ### Added
