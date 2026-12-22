@@ -344,7 +344,9 @@ impl Snapshot {
         let unsure = !self.complete || !after.complete || self.ignore_rules_changed(sb, &after);
         // Modified and deleted: read every snapshotted path directly; a command may have
         // made one ignored. A file whose content is unknown is left alone.
+        // With `only_task_files`: whether the command may not keep its change to `abs`.
         let own = only_task_files.then(|| rec.task_files());
+        let not_the_tasks = |abs: &Path| own.as_ref().is_some_and(|own| !own.contains(abs));
         for e in &self.entries {
             let Some(original) = e.original.as_deref() else {
                 continue;
@@ -375,17 +377,18 @@ impl Snapshot {
                 continue;
             }
             // A file that is not one of the task's own is put back, never recorded.
-            let (done, list) = if only_task_files && !own.as_ref().expect("set").contains(&e.abs) {
+            if not_the_tasks(&e.abs) {
                 let Ok(saved) = keep_copy(rec, &e.abs) else {
                     out.unrelated_left(&e.rel);
                     continue;
                 };
-                let done = restore(&e.abs, original);
-                if done.is_ok() {
-                    out.unrelated_put_back(&e.rel, saved);
+                match restore(&e.abs, original) {
+                    Ok(()) => out.unrelated_put_back(&e.rel, saved),
+                    Err(_) => out.failed.push(e.rel.clone()),
                 }
-                (done, &mut Vec::new())
-            } else if e.protected {
+                continue;
+            }
+            let (done, list) = if e.protected {
                 let Ok(saved) = keep_copy(rec, &e.abs) else {
                     out.left(&e.rel);
                     continue;
@@ -411,19 +414,20 @@ impl Snapshot {
             if known.contains(&key(&rel)) {
                 continue;
             }
-            let (done, list) = if unsure {
-                (Ok(()), &mut out.unrecorded)
-            } else if only_task_files && !own.as_ref().expect("set").contains(&f.abs) {
-                // Not one of the task's own: a copy is kept, then the file goes.
+            // Not one of the task's own: a copy is kept, then the file goes.
+            if !unsure && not_the_tasks(&f.abs) {
                 let Ok(saved) = keep_copy(rec, &f.abs) else {
                     out.unrelated_left(&rel);
                     continue;
                 };
-                let done = std::fs::remove_file(&f.abs);
-                if done.is_ok() {
-                    out.unrelated_put_back(&rel, saved);
+                match std::fs::remove_file(&f.abs) {
+                    Ok(()) => out.unrelated_put_back(&rel, saved),
+                    Err(_) => out.failed.push(rel),
                 }
-                (done, &mut Vec::new())
+                continue;
+            }
+            let (done, list) = if unsure {
+                (Ok(()), &mut out.unrecorded)
             } else if f.protected {
                 let Ok(saved) = keep_copy(rec, &f.abs) else {
                     out.left(&rel);
