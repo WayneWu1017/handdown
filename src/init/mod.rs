@@ -794,6 +794,29 @@ mod tests {
     }
 
     #[test]
+    fn init_detects_verify_in_subfolders() {
+        let d = repo();
+        std::fs::create_dir_all(d.path().join("backend")).unwrap();
+        std::fs::write(d.path().join("backend/Cargo.toml"), "[package]\n").unwrap();
+        std::fs::create_dir_all(d.path().join("frontend")).unwrap();
+        std::fs::write(
+            d.path().join("frontend/package.json"),
+            r#"{"scripts":{"test":"vitest run"}}"#,
+        )
+        .unwrap();
+        let o = run_init(&opts(d.path())).unwrap();
+        let toml = std::fs::read_to_string(d.path().join(".handdown.toml")).unwrap();
+        assert!(
+            toml.contains(
+                "verify = \"cd backend && cargo check && cargo test --quiet && cd ../frontend && npm test\""
+            ),
+            "{toml}"
+        );
+        let notes = o.notes.join("\n");
+        assert!(!notes.contains("No verify command detected"), "{notes}");
+    }
+
+    #[test]
     fn init_twice_all_unchanged() {
         let d = repo();
         run_init(&opts(d.path())).unwrap();

@@ -180,7 +180,7 @@ pub fn resolve(root: &Path, cfg: &CommandsConfig) -> Vec<NamedCommand> {
 
 /// "." first, then the one-level directories by name (hidden ones skipped, the project's
 /// git ignore rules applied).
-fn dirs(root: &Path) -> Vec<(String, PathBuf)> {
+pub(crate) fn dirs(root: &Path) -> Vec<(String, PathBuf)> {
     let mut walk = ignore::WalkBuilder::new(root);
     walk.max_depth(Some(1))
         .hidden(false)

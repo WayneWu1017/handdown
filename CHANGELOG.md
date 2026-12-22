@@ -5,6 +5,11 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Added
+
+- `handdown init` detects a verify command for projects that keep their code in subfolders
+  (such as `backend` and `frontend`) and have no build file in the root.
+
 ## v0.15.0 - 2026-12-22
 
 ### Added
