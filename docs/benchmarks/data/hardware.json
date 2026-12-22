@@ -128,6 +128,14 @@
       "reference_engine": "basalt",
       "context_tokens": 262144,
       "kv_cache": null
+    },
+    {
+      "id": "muse-glimmer-nvfp4",
+      "model": "Muse-Glimmer-1.5-30B NVFP4",
+      "quantization": "NVFP4",
+      "reference_engine": "basalt",
+      "context_tokens": 262144,
+      "kv_cache": null
     }
   ]
 }

@@ -25,6 +25,7 @@ The machines ran different workloads. There is no matched GPU speed comparison.
 | 5060 Ti | Basalt 0.7.1 | Flash-Next UD-IQ3_XXS and GSQ-RCO IQ3_S | [Weight conversion and replay](../reports/en/model-comparison/2026-12-08-isolating-version-engine-quant.md) |
 | 5090 | Strata | Flash-Next IQ3_S | [Browser tests](../reports/en/field/2026-12-07-v0.2.0-vue-typescript.md) |
 | 5090 | Basalt | Qwen4-35B-A3B NVFP4 on 0.7.3, plus runs with unrecorded quantization | [ASP.NET Core](../reports/en/field/2026-12-14-v0.8.0-vue-aspnetcore.md) and [PrimeVue](../reports/en/field/2026-12-14-v0.8.0-vue-primevue.md) |
+| 5090 | Basalt | Muse-Glimmer-1.5-30B NVFP4 and Qwen4-35B-A3B (quantization not recorded) | [Muse vs Qwen4 and tool limits](../reports/en/model-comparison/2026-12-22-muse-vs-qwen4-tool-limits.md) |
 
 ## Settings that affect comparisons
 

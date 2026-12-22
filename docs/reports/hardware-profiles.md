@@ -39,6 +39,7 @@
 | `flash-next-gsq` | `basalt-0.7.1` | `Qwen3.8-Flash-Next GSQ-RCO IQ3_S`（`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`，87.6 GB，由 Strata 用的 GGUF 轉出，權重與 `flash-next-iq3s` 相同） | `flash-next-gsq` | KV `int8`，`max-context: 262144` | 約 125B（同 `flash-next-iq3s` 的基底模型） |
 | `flash-next-gsq-effortend` | `basalt-0.7.1-effortend` | 同 `flash-next-gsq`（`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`） | `flash-next-gsq` | KV `int8`，`max-context: 262144`，`tail-role-token: 8678`（`system` 的 token id，只幫忙保住 prompt cache 的檢查點） | 約 125B（同 `flash-next-gsq`） |
 | `qwen4-35b-a3b` | `basalt` | `Qwen4-35B-A3B`（量化未確認） | 未記錄 | `n_ctx: 262144` | 35B（A3B） |
+| `muse-glimmer-nvfp4` | `basalt` | `Muse-Glimmer-1.5-30B NVFP4` | `Muse-Glimmer-1.5-30B-NVFP4` | `n_ctx: 262144` | 30B |
 
 > 備註：`Qwen4-35B-A3B-NVFP4.basalt` 作者曾於 2026-12-07 22:08 UTC 以同名檔案重傳更新 MTP 權重；受影響批次會在個別報告標註新舊權重版本。
 

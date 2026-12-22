@@ -37,6 +37,7 @@ Each report identifies the **inference host**, **engine** and **model configurat
 | `flash-next-gsq` | `basalt-0.7.1` | `Qwen3.8-Flash-Next GSQ-RCO IQ3_S` (`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`, 87.6 GB, converted from the GGUF used by Strata, same weights as `flash-next-iq3s`) | `flash-next-gsq` | KV `int8`, `max-context: 262144` | about 125B (same base model as `flash-next-iq3s`) |
 | `flash-next-gsq-effortend` | `basalt-0.7.1-effortend` | Same as `flash-next-gsq` (`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`) | `flash-next-gsq` | KV `int8`, `max-context: 262144`, `tail-role-token: 8678` (`system` token ID, used only to retain prompt cache checkpoints) | about 125B (Same as `flash-next-gsq`) |
 | `qwen4-35b-a3b` | `basalt` | `Qwen4-35B-A3B` (quantization unconfirmed) | Unrecorded | `n_ctx: 262144` | 35B (A3B) |
+| `muse-glimmer-nvfp4` | `basalt` | `Muse-Glimmer-1.5-30B NVFP4` | `Muse-Glimmer-1.5-30B-NVFP4` | `n_ctx: 262144` | 30B |
 
 The author replaced the MTP weights in `Qwen4-35B-A3B-NVFP4.basalt` under the same filename on 2026-12-07 at 22:08 UTC. Affected reports distinguish the two revisions.
 
