@@ -152,6 +152,50 @@ async fn tool_is_offered_only_with_commands() {
     assert!(!required.contains(&json!("filter")));
 }
 
+/// A `format` command that runs inside an independent git repo the root's `.gitignore`
+/// hides (`backend/`) is tracked there: the file the formatter rewrote is one the task never
+/// touched, so it is put back and the report says so. (`cargo fmt` is always there: the
+/// project's own checks need it.)
+#[tokio::test]
+async fn a_format_command_inside_a_hidden_repo_is_tracked() {
+    let e = env();
+    std::fs::write(e.proj.path().join(".gitignore"), "backend/\n").unwrap();
+    let backend = e.proj.path().join("backend");
+    std::fs::create_dir_all(backend.join(".git")).unwrap();
+    std::fs::create_dir_all(backend.join("src")).unwrap();
+    std::fs::write(
+        backend.join("Cargo.toml"),
+        "[package]\nname = \"backend\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    let unformatted = "fn main(){println!(\"x\");}\n";
+    std::fs::write(backend.join("src/main.rs"), unformatted).unwrap();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_command", json!({"name": "format", "dir": "backend"})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let inp = with_commands(&e, CommandsConfig::Enabled(true));
+    let (out, _) = run_input(&e, &b, inp, limits()).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    let results = tool_results(&b.requests()[1]);
+    assert!(
+        results[0].starts_with("backend: format passed"),
+        "{results:?}"
+    );
+    assert!(results[0].contains("`backend/src/main.rs`"), "{results:?}");
+    assert_eq!(
+        std::fs::read_to_string(backend.join("src/main.rs")).unwrap(),
+        unformatted
+    );
+    assert!(
+        out.report
+            .contains("WARNING: format changed files this task did not touch"),
+        "{}",
+        out.report
+    );
+    assert_consistent(&saved(&e));
+}
+
 #[tokio::test]
 async fn command_runs_after_edits_and_its_changes_can_be_reverted() {
     let e = env();

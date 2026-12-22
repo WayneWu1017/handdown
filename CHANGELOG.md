@@ -9,6 +9,9 @@ entries for those versions use the names of that time.
 
 - `handdown init` detects a verify command for projects that keep their code in subfolders
   (such as `backend` and `frontend`) and have no build file in the root.
+- Git repositories that sit directly under the project root but are hidden by its
+  `.gitignore` (a workspace of separate `backend/` and `frontend/` repos) are now
+  searched, offer their commands, and have command changes inside them tracked.
 
 ### Changed
 
