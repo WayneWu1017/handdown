@@ -4,7 +4,7 @@ use std::time::Duration;
 use handdown::codegraph::{CodegraphPool, detect_command};
 use handdown::config::{self, Config};
 use handdown::config_cmd::{self, ConfigArgs};
-use handdown::config_edit::LlmEdits;
+use handdown::config_edit::{HardwareEdits, LlmEdits};
 use handdown::llm::LlmClient;
 use handdown::manager::TaskManager;
 use handdown::progress::state_text;
@@ -71,6 +71,12 @@ enum Command {
         /// Key for the local model's web search (Exa). Use --exa-key "" to clear it.
         #[arg(long)]
         exa_key: Option<String>,
+        /// GPU name for [hardware]. Use --gpu "" to clear it.
+        #[arg(long)]
+        gpu: Option<String>,
+        /// Total VRAM in GiB for [hardware]. Use --vram-gb 0 to clear it.
+        #[arg(long)]
+        vram_gb: Option<u32>,
         /// Print the current settings (the API key only as set / not set).
         #[arg(long)]
         show: bool,
@@ -109,6 +115,48 @@ enum Command {
         /// Print the summary as JSON instead of text.
         #[arg(long)]
         json: bool,
+        /// List the newest tasks instead of printing the summary.
+        #[arg(long)]
+        tasks: bool,
+        /// Write a privacy-safe grouped JSON export, optionally to FILE (default:
+        /// handdown-export.json in the current directory, overwritten).
+        #[arg(
+            long,
+            value_name = "FILE",
+            num_args = 0..=1,
+            default_missing_value = "handdown-export.json",
+            conflicts_with_all = ["json", "tasks"]
+        )]
+        export: Option<PathBuf>,
+        #[command(subcommand)]
+        command: Option<StatsCommand>,
+    },
+}
+
+#[derive(Subcommand)]
+enum StatsCommand {
+    /// Record what a reviewer observed after a delegated task finished.
+    Mark {
+        /// Task id from delegate_task.
+        task_id: String,
+        /// How the final result came about.
+        #[arg(
+            long,
+            required_unless_present_any = ["task_type", "size"]
+        )]
+        delivery: Option<handdown::stats::Delivery>,
+        /// Correct the task type recorded for its runs.
+        #[arg(
+            long = "type",
+            required_unless_present_any = ["delivery", "size"]
+        )]
+        task_type: Option<handdown::stats::TaskType>,
+        /// Correct the estimated task size recorded for its runs.
+        #[arg(
+            long,
+            required_unless_present_any = ["delivery", "task_type"]
+        )]
+        size: Option<handdown::stats::TaskSize>,
     },
 }
 
@@ -178,8 +226,18 @@ fn main() -> anyhow::Result<()> {
             model,
             api_key,
             exa_key,
+            gpu,
+            vram_gb,
             show,
-        }) => run_config(server, base_url, model, api_key, exa_key, show),
+        }) => run_config(
+            server,
+            base_url,
+            model,
+            api_key,
+            exa_key,
+            HardwareEdits { gpu, vram_gb },
+            show,
+        ),
         Some(Command::Guidance) => {
             println!("{}", setup::markdown::guidance());
             Ok(())
@@ -192,9 +250,22 @@ fn main() -> anyhow::Result<()> {
             last,
             project,
             json,
+            tasks,
+            export,
+            command,
         }) => {
-            run_stats(last, project, json);
-            Ok(())
+            if let Some(StatsCommand::Mark {
+                task_id,
+                delivery,
+                task_type,
+                size,
+            }) = command
+            {
+                run_mark(task_id, delivery, task_type, size)
+            } else {
+                run_stats(last, project, json, tasks, export);
+                Ok(())
+            }
         }
     }
 }
@@ -206,6 +277,7 @@ async fn run_config(
     model: Option<String>,
     api_key: Option<String>,
     exa_key: Option<String>,
+    hardware: HardwareEdits,
     show: bool,
 ) -> anyhow::Result<()> {
     // Checked before anything is read or written; the error lists the valid types.
@@ -220,6 +292,7 @@ async fn run_config(
             api_key,
             server,
         },
+        hardware,
         exa_key,
         show,
         interactive: std::io::IsTerminal::is_terminal(&std::io::stdin()),
@@ -283,7 +356,43 @@ fn run_wait(task_ids: Vec<String>, timeout_secs: Option<u64>) -> anyhow::Result<
     }
 }
 
-fn run_stats(last: Option<String>, project: Option<PathBuf>, json: bool) {
+fn run_mark(
+    task_id: String,
+    delivery: Option<handdown::stats::Delivery>,
+    task_type: Option<handdown::stats::TaskType>,
+    size: Option<handdown::stats::TaskSize>,
+) -> anyhow::Result<()> {
+    let data_dir = config::data_dir();
+    let store = handdown::store::TaskStore::new(&data_dir)?;
+    match handdown::stats::mark(&store, &task_id, delivery, task_type, size) {
+        Ok(correction) => {
+            let mut fields = Vec::new();
+            if let Some(value) = correction.delivery {
+                fields.push(format!("delivery={}", value.as_str()));
+            }
+            if let Some(value) = correction.task_type {
+                fields.push(format!("type={}", value.as_str()));
+            }
+            if let Some(value) = correction.size {
+                fields.push(format!("size={}", value.as_str()));
+            }
+            println!("marked {task_id}: {}", fields.join(", "));
+            Ok(())
+        }
+        Err(e) => {
+            eprintln!("handdown stats mark: {e}");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn run_stats(
+    last: Option<String>,
+    project: Option<PathBuf>,
+    json: bool,
+    tasks: bool,
+    export_path: Option<PathBuf>,
+) {
     // Checked before anything is read; the error says which forms are accepted.
     let since = match last.as_deref().map(handdown::stats::parse_last) {
         Some(Err(e)) => {
@@ -304,6 +413,43 @@ fn run_stats(last: Option<String>, project: Option<PathBuf>, json: bool) {
     };
     // A project that no longer exists still matches its records by the text given.
     let project = project.map(|p| dunce::canonicalize(&p).unwrap_or(p));
+    if tasks || export_path.is_some() {
+        let corrections = match handdown::stats::load_corrections(
+            &handdown::stats::corrections_path(&data_dir),
+        ) {
+            Ok((corrections, _)) => corrections,
+            Err(e) => {
+                eprintln!("handdown stats: {e}");
+                std::process::exit(1);
+            }
+        };
+        if export_path.is_some() {
+            let exported =
+                handdown::stats::export(&records, &corrections, since, project.as_deref());
+            if exported.groups.is_empty() {
+                if records.is_empty() {
+                    println!("Nothing to export: no runs recorded ({}).", path.display());
+                } else {
+                    println!(
+                        "Nothing to export: no tasks match the selected records ({} skipped).",
+                        exported.skipped
+                    );
+                }
+                return;
+            }
+            let output_path = export_path.unwrap_or_else(|| PathBuf::from("handdown-export.json"));
+            let json = serde_json::to_string_pretty(&exported).unwrap_or_default();
+            if let Err(e) = std::fs::write(&output_path, json + "\n") {
+                eprintln!("handdown stats --export: {e}");
+                std::process::exit(1);
+            }
+            print!("{}", handdown::stats::render_export(&exported));
+            println!("{}", output_path.display());
+            return;
+        }
+        print_tasks(&records, &corrections, since, project.as_deref());
+        return;
+    }
     let summary = handdown::stats::summarize(&records, since, project.as_deref(), skipped);
     if json {
         println!(
@@ -323,6 +469,95 @@ fn run_stats(last: Option<String>, project: Option<PathBuf>, json: bool) {
         let window = last.as_deref();
         print!("{}", handdown::stats::render_text(&summary, window));
     }
+}
+
+fn print_tasks(
+    records: &[handdown::stats::RunRecord],
+    corrections: &[handdown::stats::Correction],
+    since: Option<u64>,
+    project: Option<&std::path::Path>,
+) {
+    let judgements = handdown::stats::apply(records, corrections);
+    let mut latest: std::collections::HashMap<String, handdown::stats::RunRecord> =
+        std::collections::HashMap::new();
+    for record in records {
+        let replace = latest.get(&record.id).is_none_or(|last| {
+            record.run > last.run || (record.run == last.run && record.ended_at >= last.ended_at)
+        });
+        if replace {
+            latest.insert(record.id.clone(), record.clone());
+        }
+    }
+    let mut tasks: Vec<handdown::stats::RunRecord> = latest
+        .into_values()
+        .filter(|record| since.is_none_or(|since| record.ended_at >= since))
+        .filter(|record| project.is_none_or(|project| record.project.starts_with(project)))
+        .collect();
+    tasks.sort_by(|a, b| b.ended_at.cmp(&a.ended_at).then_with(|| a.id.cmp(&b.id)));
+    let rows: Vec<(String, String, String, String, String)> = tasks
+        .into_iter()
+        .take(20)
+        .map(|record| {
+            let delivery = judgements
+                .get(&record.id)
+                .and_then(|judgement| judgement.delivery)
+                .map_or_else(
+                    || "unconfirmed".to_string(),
+                    |delivery| delivery.as_str().to_string(),
+                );
+            (
+                record.id,
+                format_datetime(record.ended_at),
+                record.status.as_str().to_string(),
+                delivery,
+                record.project.display().to_string(),
+            )
+        })
+        .collect();
+    if rows.is_empty() {
+        println!("No tasks to show.");
+        return;
+    }
+    let id_width = rows.iter().map(|row| row.0.len()).max().unwrap_or(2).max(2);
+    let date_width = rows
+        .iter()
+        .map(|row| row.1.len())
+        .max()
+        .unwrap_or(16)
+        .max(16);
+    let status_width = rows.iter().map(|row| row.2.len()).max().unwrap_or(6).max(6);
+    let delivery_width = rows.iter().map(|row| row.3.len()).max().unwrap_or(8).max(8);
+    println!("id  date  status  delivery  project");
+    for (id, date, status, delivery, project) in rows {
+        println!(
+            "{id:<id_width$}  {date:<date_width$}  {status:<status_width$}  {delivery:<delivery_width$}  {project}",
+            id_width = id_width,
+            date_width = date_width,
+            status_width = status_width,
+            delivery_width = delivery_width,
+        );
+    }
+}
+
+/// Format Unix seconds as a UTC calendar date and time without adding a date dependency.
+fn format_datetime(seconds: u64) -> String {
+    let days = (seconds / 86_400) as i64;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let mut year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = mp + if mp < 10 { 3 } else { -9 };
+    if month <= 2 {
+        year += 1;
+    }
+    let within_day = seconds % 86_400;
+    let hour = within_day / 3_600;
+    let minute = (within_day % 3_600) / 60;
+    format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}")
 }
 
 fn run_setup_from_main(path: Option<PathBuf>) -> anyhow::Result<()> {
@@ -403,12 +638,18 @@ async fn serve() -> anyhow::Result<()> {
         codegraph = ?codegraph,
         "handdown starting"
     );
-    let manager = TaskManager::new(
+    let hardware = handdown::hardware::resolve(
+        &config.hardware,
+        &config.llm.base_url,
+        handdown::hardware::detect,
+    );
+    let manager = TaskManager::new_with_hardware(
         Arc::new(llm.clone()),
         config,
         store,
         CodegraphPool::new(codegraph),
         log_dir,
+        hardware,
     );
     let service = HanddownServer::new(manager, llm)
         .serve(rmcp::transport::stdio())

@@ -90,6 +90,19 @@ pub async fn run_task(
     } else {
         Vec::new()
     };
+    let mut command_lines: Vec<String> = input
+        .verify
+        .iter()
+        .chain(input.check.iter())
+        .cloned()
+        .collect();
+    for command in &commands {
+        command_lines.push(command.run.clone());
+        command_lines.extend(command.filter.clone());
+    }
+    command_lines.extend(input.screenshot.iter().map(|shot| shot.command.clone()));
+    let command_lines: Vec<&str> = command_lines.iter().map(String::as_str).collect();
+    let sb = sb.guard_commands(&command_lines, &input.verify_env);
     let mut run = Run {
         commands,
         sb,
@@ -224,6 +237,11 @@ pub async fn run_task(
     for c in &mut changes {
         c.by_command = command_only.contains(&c.rel);
     }
+    let task_changes: Vec<_> = changes.iter().filter(|c| !c.by_command).collect();
+    run.stats.files = task_changes.len() as u32;
+    run.stats.lines_added = task_changes.iter().map(|c| c.added as u64).sum();
+    run.stats.lines_removed = task_changes.iter().map(|c| c.removed as u64).sum();
+    run.stats.language = crate::report::dominant_language(&task_changes);
     let mut note = if run.account.is_empty() {
         run.note.clone()
     } else {

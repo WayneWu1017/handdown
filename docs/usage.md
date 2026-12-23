@@ -15,9 +15,13 @@ handdown config --base-url http://100.64.0.5:47831/v1 --model iq3_s --api-key KE
                                         # with flags it asks nothing and writes only the values given (for scripts); --api-key "" clears the key
                                         # note: an API key on the command line stays in shell history; interactive mode does not echo it
 handdown config --show                # show the effective values, the config file location (not the API key, only whether one is set) and which reasoning fields are sent
+handdown config --gpu "NVIDIA GeForce RTX 5060 Ti" --vram-gb 16
+                                      # record the GPU and its total VRAM in GiB under [hardware]; use --gpu "" or --vram-gb 0 to clear one
 ```
 
-It changes only those four keys under `[llm]` in the global config file, plus `[web] exa_api_key` if you give an Exa key (see [Web search](#web-search-optional)), and keeps comments and other settings. In interactive mode it first fetches the server's model list as a hint before asking for the model. After writing, it tries `<base_url>/models` once; if the server is unreachable you get a warning and the values are still saved. Other settings such as `limits` and `reasoning_effort` are edited by hand (see the example file below). **After switching servers, restart any open Claude Code / Codex session so it picks up the new settings.**
+It changes only those four keys under `[llm]` in the global config file, plus `[web] exa_api_key` if you give an Exa key (see [Web search](#web-search-optional)), and `[hardware]` if you give a GPU or VRAM (asked before the Exa key, only when the server is remote or detection finds nothing), and keeps comments and other settings. In interactive mode it first fetches the server's model list as a hint before asking for the model. After writing, it tries `<base_url>/models` once; if the server is unreachable you get a warning and the values are still saved. Other settings such as `limits` and `reasoning_effort` are edited by hand (see the example file below). **After switching servers, restart any open Claude Code / Codex session so it picks up the new settings.**
+
+`[hardware]` in the global config records the GPU name and total VRAM in GiB used by the server. Set them with `handdown config --gpu/--vram-gb` rather than editing TOML; an empty GPU name or `vram_gb = 0` means unknown. These values are attached to each new run record and are used to group the `stats --export` output. For a local server handdown can also detect them with `nvidia-smi`; configured values win, and a remote server never triggers detection of the computer running the CLI.
 
 | | Windows | Linux |
 |---|---|---|
@@ -42,6 +46,8 @@ The verify command is chosen in this order: the `verify` parameter of `delegate_
 verify = "cargo check && cargo test --quiet"
 check = "cargo check --message-format short"
 ```
+
+When `init` creates a new file for a Rust project and detects its verify command, it also writes `check = "cargo check --all-targets"` (including all-Rust chained subprojects); an existing file is not changed.
 
 `run_check` does not count as a verify attempt, and verify still runs after `finish`. A task can call it at most `max_check_calls` times (default 6), each limited to `check_timeout_secs` (default 300 seconds); both are under `[limits]` in the global config. Each call counts as one tool call. If the model used it, the report gains a line such as `checks: 3 (last: passed)`.
 
@@ -298,7 +304,7 @@ Running it from a subdirectory works too; it walks up to the git repository root
 | Antigravity CLI | `.agents/plugins/handdown/` | workspace plugin (`plugin.json` + `mcp_config.json`) |
 | Claude Code | `.claude/skills/handdown/` | the `handdown` skill (see below) |
 | Codex / Antigravity | `.agents/skills/handdown/` | the same skill; for Codex also `agents/openai.yaml`, which stops it from using the skill on its own |
-| Shared | `.handdown.toml` | the `verify` command |
+| Shared | `.handdown.toml` | the `verify` command; a new file for a Rust project also gets `check` |
 
 - **Delegate on request (the `handdown` skill):** type `/handdown <task>` in Claude Code or Antigravity, or `$handdown <task>` in Codex, and the agent hands that task to the local model. Claude Code and Codex are set not to use the skill on their own; Antigravity has no such setting, so its description only asks the agent to wait to be named. `init` rewrites the files it wrote; a `handdown` skill of your own is left alone, and `uninit` does not remove it. Tried in Claude Code only so far.
 - **`--local` (completely clean):** for personal use, when you do not want any of these files in a PR. Everything init writes is listed in `.git/info/exclude` (valid only in your clone; the shared `.gitignore` is not touched), and `git status` shows nothing. The guidance is not written to `CLAUDE.md` / `AGENTS.md` but to each client's machine-local location:
@@ -357,12 +363,13 @@ tool_timeout_sec = 120
 
 | Tool | Purpose |
 |---|---|
-| `delegate_task` | Hand over a task. Parameters: `project_root`, `task`; optional `files`, `verify`, `wait_secs`, `reasoning` (`none`/`low`/`medium`/`high`), `max_tool_calls`, `timeout_secs` (the last two cannot exceed the global limits). When the server runs in a project that has a `.handdown.toml`, a call without `project_root` uses that directory and the report says so. If it finishes within 45 seconds the report is returned directly; otherwise you get `status: running`, the task id and the current progress |
+| `delegate_task` | Hand over a task. Parameters: `project_root`, `task`; optional `files`, `verify`, `wait_secs`, `reasoning` (`none`/`low`/`medium`/`high`), `max_tool_calls`, `timeout_secs`, `task_type` (`single_file`/`cross_file`/`ui`/`tests`/`refactor_fix`/`data_script`) and `size` (`small`/`medium`/`large`). `task_type` and `size` describe the work and are recorded for the export; `size` is the estimate before the work. `max_tool_calls` and `timeout_secs` cannot exceed the global limits. When the server runs in a project that has a `.handdown.toml`, a call without `project_root` uses that directory and the report says so. If it finishes within 45 seconds the report is returned directly; otherwise you get `status: running`, the task id and the current progress |
 | `continue_task` | Resume a finished task: same task id, keeping the files already changed and what the local model has read. Parameters: `task_id`; optional `instruction`, `extra_tool_calls`, `wait_secs`. Use it on `gave_up` or `verify_failed` when the direction is right, instead of starting over; it also works for a small addition after `success`, and for answering a task that ended `needs_input` (then `instruction` carries your answer and is required). `revert_task` reverts the whole task, including every continuation |
 | `await_task` | Keep waiting for a task, by long polling (up to 50 seconds) |
 | `cancel_task` | Stop a task, waiting up to 10 seconds for it to wrap up; changes already made are kept. If the task has already ended, its actual status is returned |
 | `revert_task` | Restore the files a task changed. Files modified by someone else after the task ended are skipped, and files that only changed while the task's commands ran are left; add `force=true` to undo those too |
 | `handdown_status` | Check that the model server is reachable, list running tasks with their progress, and list this session's tasks that wait for an answer (`needs_input`) |
+| `report_outcome` | After reviewing a delegated task, record how it turned out. Parameters: `task_id`; at least one of `delivery` (`independent`/`assisted`/`partial`/`failed`), `task_type` and `size`. Delivery describes how the final result came about; type and size can correct the earlier classification. The correction is kept separately in `corrections.jsonl` and is used by `stats --tasks` and `stats --export` |
 
 While a task is running, the returned text includes its progress:
 
@@ -433,7 +440,7 @@ When a delegated task did not end in `success`, its report carries a `failure:` 
 | `cancelled` | the task was cancelled | call continue_task to resume, or revert_task to undo |
 | `other` | none of the above (for example interrupted) | read the note below |
 
-**Every run is kept.** When a run ends, handdown appends one line of numbers to `<data>/stats.jsonl` and saves the report of that run as `report-<run>.txt` in the task's folder (`<project>/.handdown/tasks/<task_id>/`). A record holds only numbers and identifiers: handdown's build id, the task id and project path, which run of the task, when it started and ended, the final status and failure kind, the model name, turns, tool calls, verify attempts, the time each phase took, and prompt / cached token counts. **It holds no task text, no code, no commands and no command output.** A run whose process was killed leaves nothing behind, old tasks are not back-filled, and a record that cannot be written (for example a read-only data directory) never changes the task's result. Half-written last lines left by a killed process are skipped, never mixed into the next record.
+**Every run is kept.** When a run ends, handdown appends one line of numbers to `<data>/stats.jsonl` and saves the report of that run as `report-<run>.txt` in the task's folder (`<project>/.handdown/tasks/<task_id>/`). A record holds only numbers and identifiers: handdown's build id, the task id and project path, which run of the task, when it started and ended, the final status and failure kind, the model name, turns, tool calls, verify attempts, the time each phase took, and prompt / cached token counts. Newer records also hold the server, reasoning level, context window, peak context, completion tokens, maximum tool calls, task type and size, files changed, added and removed lines, language, and the GPU and VRAM from `[hardware]`. **It holds no task text, no code, no commands and no command output.** A run whose process was killed leaves nothing behind, old tasks are not back-filled, and a record that cannot be written (for example a read-only data directory) never changes the task's result. Half-written last lines left by a killed process are skipped, never mixed into the next record.
 
 `handdown stats` adds the records up:
 
@@ -442,6 +449,12 @@ handdown stats                   # everything recorded on this computer
 handdown stats --last 30d        # only tasks whose last run ended within the window (30d or 12h)
 handdown stats --project D:\repo # only tasks of that project (or its subfolders); a deleted project still matches its records
 handdown stats --json            # the same numbers as JSON
+handdown stats --tasks           # newest tasks first, with status, delivery and project
+handdown stats mark TASK_ID --delivery independent --type cross_file --size medium
+                                 # record the same reviewer judgements from the command line
+handdown stats --export          # write handdown-export.json in the current directory
+handdown stats --export results.json
+                                 # choose the file; an existing file is overwritten
 ```
 
 ```
@@ -461,7 +474,15 @@ skipped 2 unreadable lines
 - Failures are counted per task, from its last run, most first. `time per task` is the total time of each task's runs (median and P90 by nearest rank). `time:` lists the phases whose rounded share is at least 1%, most first, as in a run's report; `prompt cache hit` covers the runs whose server reported cache information.
 - `skipped` counts lines that could not be read.
 
-The data directory is `%LOCALAPPDATA%\handdown\data` on Windows and `~/.local/share/handdown/` on Linux (`HANDDOWN_DATA_DIR` overrides it). Exit codes: 0, also when no record matches; 1 when the record file cannot be read; 2 when `--last` is not a `30d` / `12h` window.
+`stats --tasks` lists the newest tasks with their status, delivery and project. `stats mark` records the same delivery, task type and size corrections as the `report_outcome` tool, in `<data>/corrections.jsonl`; the latest correction is used without changing the immutable run records.
+
+`stats --export [FILE]` writes grouped JSON and prints the same groups as a terminal table with counts only (no percentages), followed by the number of skipped tasks and the file path. Without `FILE` it overwrites `handdown-export.json` in the current directory. `--last` and `--project` select the same tasks as for the summary; `--export` cannot be combined with `--json` or `--tasks`.
+
+Each group is identified by `server`, `gpu`, `vram_gb`, `model`, `reasoning`, `context_window`, `task_type`, `size` and `language`. It contains sorted, unique `handdown_versions` without build hashes, `tasks`, `continued`, verify counts (`success`, `unverified`, and only non-zero failure kinds), all five delivery counts (`independent`, `assisted`, `partial`, `failed`, `unconfirmed`), and nearest-rank medians of `secs`, `turns`, `tool_calls`, `max_tool_calls`, `peak_context`, `completion_tokens`, `files` and `lines` (added + removed). Missing values are `null`; unknown task type and size are `unspecified`. Runs are merged by task id: seconds, turns, tool calls and completion tokens add up, files and lines come from the last run, `max_tool_calls` comes from the last run, and `peak_context` is the largest over runs. The file's `note` explains that verify is the result at the time of the task and delivery was reported afterwards.
+
+The export leaves out project names and paths, task text, task ids and times. A model name that looks like a path is reduced to its last component (`D:\m\x.gguf`, `/home/a/x.gguf`, `~/m/x`, `x.gguf`), while ids such as `Qwen/Qwen3-32B` are kept. Tasks with no run containing a `server` (older records) and tasks whose last status is `needs_input` are omitted and counted as skipped; the skipped count is printed but not serialized. If nothing can be exported, no file is written and the command says why. Group order is deterministic.
+
+The data directory is `%LOCALAPPDATA%\handdown\data` on Windows and `~/.local/share/handdown/` on Linux (`HANDDOWN_DATA_DIR` overrides it). Exit codes: 0, also when no record matches; 1 when the record file cannot be read; 2 when `--last` is not a `30d` / `12h` window or when output flags conflict.
 
 ## Tips for saving quota
 

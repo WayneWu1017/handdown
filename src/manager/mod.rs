@@ -45,6 +45,8 @@ struct Inner {
     heartbeat: Duration,
     /// How long a waiter watches a stale heartbeat before declaring the task dead.
     stale_confirm: Duration,
+    /// GPU information resolved for this manager's configured server.
+    hardware: crate::hardware::Hardware,
 }
 
 struct Handle {
@@ -87,6 +89,28 @@ impl TaskManager {
         pool: CodegraphPool,
         log_dir: PathBuf,
     ) -> Self {
+        // Do not probe here: production startup resolves detection and uses
+        // `new_with_hardware`. This constructor is also used by tests and embedders,
+        // which must not depend on the machine's nvidia-smi.
+        let hardware = crate::hardware::Hardware {
+            gpu: (!config.hardware.gpu.trim().is_empty())
+                .then(|| config.hardware.gpu.trim().to_string()),
+            vram_gb: (config.hardware.vram_gb != 0).then_some(config.hardware.vram_gb),
+        };
+        Self::new_with_hardware(backend, config, store, pool, log_dir, hardware)
+    }
+
+    /// Construct a manager with hardware already resolved for its server.
+    /// Production callers use this after `hardware::resolve`; tests can inject it
+    /// without running a system GPU probe.
+    pub fn new_with_hardware(
+        backend: Arc<dyn ChatBackend>,
+        config: Config,
+        store: TaskStore,
+        pool: CodegraphPool,
+        log_dir: PathBuf,
+        hardware: crate::hardware::Hardware,
+    ) -> Self {
         TaskManager {
             inner: Arc::new(Inner {
                 backend,
@@ -99,6 +123,7 @@ impl TaskManager {
                 continuing: Mutex::new(Default::default()),
                 heartbeat: Duration::from_secs(HEARTBEAT_SECS),
                 stale_confirm: Duration::from_secs(STALE_CONFIRM_SECS),
+                hardware,
             }),
         }
     }
@@ -137,7 +162,14 @@ impl Inner {
     /// Write one line to `<data>/stats.jsonl` and save the run's report in the task folder.
     /// A failure is only logged: the task's result stands.
     fn record_run(&self, state: &TaskState, model: &str, started_at: u64, stats: &RunStats) {
-        let record = RunRecord::new(state, model, started_at, now_secs(), stats);
+        let record = RunRecord::new_with_hardware(
+            state,
+            model,
+            started_at,
+            now_secs(),
+            stats,
+            &self.hardware,
+        );
         if let Err(e) = append(&self.store.stats_path(), &record) {
             tracing::warn!("cannot record the run of task {}: {e}", state.id);
         }

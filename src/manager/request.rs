@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use crate::config::{Limits, LlmConfig};
+use crate::stats::{TaskSize, TaskType};
 
 #[derive(Debug, Clone, Default)]
 pub struct DelegateRequest {
@@ -16,6 +17,8 @@ pub struct DelegateRequest {
     pub model: Option<String>,
     pub max_tool_calls: Option<u32>,
     pub timeout_secs: Option<u64>,
+    pub task_type: Option<TaskType>,
+    pub size: Option<TaskSize>,
 }
 
 /// The task's tool-call and time limits: requested values clamped to the global ones.

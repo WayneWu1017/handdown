@@ -14,6 +14,8 @@ fn foreign(store: &TaskStore, id: &str, root: &std::path::Path, heartbeat_at: u6
             heartbeat_at,
             progress: None,
             runs: 1,
+            task_type: None,
+            size: None,
         })
         .unwrap();
 }
@@ -160,6 +162,8 @@ async fn heartbeat_retries_unsaved_final_state() {
         heartbeat_at: now_secs(),
         progress: None,
         runs: 1,
+        task_type: None,
+        size: None,
     };
     let slot: Slot = Arc::new(Mutex::new(Persisted {
         state,
@@ -192,6 +196,8 @@ async fn superseded_heartbeat_does_not_overwrite_the_new_run() {
         heartbeat_at: now_secs(),
         progress: None,
         runs: 1,
+        task_type: None,
+        size: None,
     };
     let slot: Slot = Arc::new(Mutex::new(Persisted {
         state: base.clone(),

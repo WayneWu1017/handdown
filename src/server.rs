@@ -13,6 +13,7 @@ use serde::Deserialize;
 use crate::llm::LlmClient;
 use crate::manager::{CancelOutcome, ContinueRequest, DelegateRequest, TaskManager};
 use crate::progress::{state_text, status_line};
+use crate::stats::{Delivery, TaskSize, TaskType};
 use crate::store::now_secs;
 
 pub const DEFAULT_WAIT_SECS: u64 = 45;
@@ -56,6 +57,16 @@ pub struct DelegateParams {
     /// Time limit for this task in seconds (60 up to the server's limit, default 3600).
     #[serde(default)]
     pub timeout_secs: Option<u64>,
+    /// What kind of work this is: single_file = one module or script with a clear interface;
+    /// cross_file = wiring several files or layers together; ui = front-end components, styles,
+    /// layout; tests = writing tests; refactor_fix = rewriting existing logic, fixing failures
+    /// or bugs; data_script = one-off data scripts, docs or config files.
+    #[serde(default)]
+    pub task_type: Option<TaskType>,
+    /// size is the estimate before the work, lines = added + removed; large = 7 or more files or
+    /// over 400 lines; small = at most 2 files and at most 100 lines; otherwise medium.
+    #[serde(default)]
+    pub size: Option<TaskSize>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
@@ -121,6 +132,21 @@ pub struct RevertParams {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct ReportOutcomeParams {
+    /// Task id from delegate_task.
+    pub task_id: String,
+    /// How the final result came about: independent, assisted, partial or failed.
+    #[serde(default)]
+    pub delivery: Option<Delivery>,
+    /// Correct the task type recorded for its runs.
+    #[serde(default)]
+    pub task_type: Option<TaskType>,
+    /// Correct the estimated task size recorded for its runs.
+    #[serde(default)]
+    pub size: Option<TaskSize>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct EmptyParams {}
 
 #[derive(Clone)]
@@ -170,6 +196,8 @@ impl HanddownServer {
             model: p.model,
             max_tool_calls: p.max_tool_calls,
             timeout_secs: p.timeout_secs,
+            task_type: p.task_type,
+            size: p.size,
         };
         let id = match self.manager.delegate(req).await {
             Ok(id) => id,
@@ -258,6 +286,38 @@ impl HanddownServer {
                     ));
                 }
                 ok(text)
+            }
+            Err(e) => fail(e),
+        }
+    }
+
+    #[tool(
+        description = "After reviewing a delegated task, record how it turned out. independent = passed the needed verification and neither the cloud agent nor the user changed the code; assisted = the local work survived into the final result but was fixed, completed or integrated by someone else; partial = usable code, but still unfinished or not passing; failed = reverted, abandoned or rewritten. At least one of delivery, task_type or size is required."
+    )]
+    async fn report_outcome(
+        &self,
+        Parameters(p): Parameters<ReportOutcomeParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        match self
+            .manager
+            .report_outcome(&p.task_id, p.delivery, p.task_type, p.size)
+        {
+            Ok(correction) => {
+                let mut fields = Vec::new();
+                if let Some(value) = correction.delivery {
+                    fields.push(format!("delivery={}", value.as_str()));
+                }
+                if let Some(value) = correction.task_type {
+                    fields.push(format!("type={}", value.as_str()));
+                }
+                if let Some(value) = correction.size {
+                    fields.push(format!("size={}", value.as_str()));
+                }
+                ok(format!(
+                    "task: {}\nrecorded: {}",
+                    p.task_id,
+                    fields.join(", ")
+                ))
             }
             Err(e) => fail(e),
         }

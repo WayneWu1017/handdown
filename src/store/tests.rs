@@ -22,6 +22,8 @@ fn state(id: &str, root: &Path) -> TaskState {
         heartbeat_at: 0,
         progress: None,
         runs: 1,
+        task_type: None,
+        size: None,
     }
 }
 
