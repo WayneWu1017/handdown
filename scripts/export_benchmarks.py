@@ -26,6 +26,13 @@ AB_REPORTS = [
     ("2026-12-18-rerun-adjacent-ab.md", "paired", "0.12.1+e549065", None),
     ("2026-12-18-pilot-private-projects.md", "pilot", "0.12.1+e549065", None),
 ]
+# Experiments with one cloud-only group and two delegated groups. They are exported to their own file, so
+# readers of ab-experiments.json keep seeing only delegated-versus-cloud pairs.
+# Report file, experiment ID, version.
+THREE_WAY_REPORTS = [
+    ("2026-12-23-cloud-vs-muse-vs-qwen4.md", "two-models", "0.16.1"),
+]
+THREE_WAY_ARMS = {"A-M": "muse-glimmer-nvfp4", "A-Q": "qwen4-35b-a3b"}
 INITIAL_NOTE = (
     "The appendix omits four T8 rows. Both totals use the published group figures."
 )
@@ -269,7 +276,7 @@ def parse_field_readme(text: str, root: Path | None = None) -> dict:
     return {"source": FIELD_README, "batches": batches}
 
 
-def parse_ab_appendix(text: str, source: str) -> list[dict]:
+def parse_ab_appendix(text: str, source: str, arms: tuple = ("A", "B")) -> list[dict]:
     """Appendix rows (task, arm, [attempt,] weighted tokens, seconds) in source
     order. The appendix is the table whose header has a 組 column."""
     lines = text.split("\n")
@@ -282,7 +289,7 @@ def parse_ab_appendix(text: str, source: str) -> list[dict]:
         if len(cells) != len(header):
             raise ValueError(f"{source}: appendix row needs {len(header)} cells, got {len(cells)}: '{cells}'")
         task, arm = cells[0], cells[1]
-        if not re.fullmatch(r"[TW]\d+", task) or arm not in ("A", "B"):
+        if not re.fullmatch(r"[TW]\d+", task) or arm not in arms:
             raise ValueError(f"{source}: unknown task/arm '{task}/{arm}' in appendix row")
         attempt = _num(cells[header.index("次")], source) if "次" in header else 1
         if attempt < 1:
@@ -377,6 +384,32 @@ def build_ab_experiments() -> dict:
     return {"experiments": experiments}
 
 
+def build_three_way_experiments() -> dict:
+    experiments = []
+    for name, exp_id, version in THREE_WAY_REPORTS:
+        source = f"{AB_DIR}/{name}"
+        rows = parse_ab_appendix((REPO_ROOT / source).read_text(encoding="utf-8"), source,
+                                 arms=("B", *THREE_WAY_ARMS))
+        attempts = {arm: {(r["task"], r["attempt"]) for r in rows if r["arm"] == arm} for arm in ("B", *THREE_WAY_ARMS)}
+        for arm in THREE_WAY_ARMS:
+            if attempts[arm] != attempts["B"]:
+                raise ValueError(f"{source}: unmatched attempts for {arm}: {sorted(attempts[arm] ^ attempts['B'])}")
+        cloud, cloud_s = _arm_sum(rows, "B"), _arm_seconds(rows, "B")
+        delegated = [
+            {
+                "arm": arm,
+                "model": model,
+                "delegated_tokens": _arm_sum(rows, arm),
+                "savings_pct": round((cloud - _arm_sum(rows, arm)) / cloud * 100, 1),
+                "delegated_seconds": _arm_seconds(rows, arm),
+            }
+            for arm, model in THREE_WAY_ARMS.items()
+        ]
+        experiments.append({"source": source, "id": exp_id, "version": version, "cloud_tokens": cloud,
+                            "cloud_seconds": cloud_s, "delegated": delegated, "runs": rows})
+    return {"experiments": experiments}
+
+
 def dump(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
@@ -391,6 +424,7 @@ def main(argv: list[str]) -> int:
         rendered = {
             "field-tests.json": dump(parse_field_readme((REPO_ROOT / FIELD_README).read_text(encoding="utf-8"))),
             "ab-experiments.json": dump(build_ab_experiments()),
+            "three-way-experiments.json": dump(build_three_way_experiments()),
         }
     except (OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)

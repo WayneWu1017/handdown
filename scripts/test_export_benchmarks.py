@@ -169,7 +169,14 @@ class ExportTests(unittest.TestCase):
             for report in reports:
                 self.assertIn(f"](../reports/en/{folder}/{report.name})", page)
                 if folder == "ab-experiment":
-                    self.assertIn(report.name, {Path(e["source"]).name for e in self.ab.values()})
+                    exported = {Path(e["source"]).name for e in self.ab.values()}
+                    exported |= {name for name, _, _ in eb.THREE_WAY_REPORTS}
+                    self.assertIn(report.name, exported)
+
+    def test_three_way_totals(self):
+        (exp,) = load(self.tmp, "three-way-experiments.json")["experiments"]
+        self.assertEqual(len(exp["runs"]), 60)
+        self.assertEqual({d["arm"]: d["savings_pct"] for d in exp["delegated"]}, {"A-M": 65.0, "A-Q": 66.5})
 
     def test_initial_uses_published_totals(self):
         exp = self.ab["initial"]
