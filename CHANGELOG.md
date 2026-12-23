@@ -5,6 +5,11 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- A task may now make 160 tool calls by default (was 120), so large multi-file tasks stop at
+  the limit less often. A `max_tool_calls` set in your config still applies.
+
 ## v0.16.1 - 2026-12-22
 
 ### Fixed

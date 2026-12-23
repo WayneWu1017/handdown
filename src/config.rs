@@ -179,7 +179,7 @@ impl Default for LlmConfig {
 impl Default for Limits {
     fn default() -> Self {
         Limits {
-            max_tool_calls: 120,
+            max_tool_calls: 160,
             max_verify_attempts: 3,
             max_check_calls: 6,
             max_command_calls: 12,
@@ -350,7 +350,7 @@ mod tests {
         assert_eq!(c.llm.base_url, "http://127.0.0.1:47831/v1");
         assert_eq!(c.llm.model, "iq3_s");
         assert_eq!(c.llm.api_key, "");
-        assert_eq!(c.limits.max_tool_calls, 120);
+        assert_eq!(c.limits.max_tool_calls, 160);
         assert_eq!(c.limits.max_verify_attempts, 3);
         assert_eq!(c.limits.task_timeout_secs, 3600);
         assert_eq!(c.limits.request_timeout_secs, 600);
@@ -509,7 +509,7 @@ thinking_budget = 0\n",
         let c = Config::load_from(&p).unwrap();
         assert_eq!(c.llm.model, "x");
         assert_eq!(c.llm.base_url, "http://127.0.0.1:47831/v1");
-        assert_eq!(c.limits.max_tool_calls, 120);
+        assert_eq!(c.limits.max_tool_calls, 160);
     }
 
     #[test]
