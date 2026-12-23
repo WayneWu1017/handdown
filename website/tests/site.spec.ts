@@ -6,6 +6,7 @@ const EN_ROUTES = [
   '/docs/',
   '/benchmarks/',
   '/benchmarks/paired/',
+  '/benchmarks/models/',
   '/guides/reduce-claude-code-token-usage/',
 ];
 const ZH_ROUTES = [
@@ -14,6 +15,7 @@ const ZH_ROUTES = [
   '/zh-tw/docs/',
   '/zh-tw/benchmarks/',
   '/zh-tw/benchmarks/paired/',
+  '/zh-tw/benchmarks/models/',
   '/zh-tw/guides/reduce-claude-code-token-usage/',
 ];
 const ALL_ROUTES = [...EN_ROUTES, ...ZH_ROUTES];
@@ -69,6 +71,16 @@ test.describe('metadata', () => {
       lang: 'zh-TW',
       title: /handdown/,
       description: /Windows/,
+    },
+    '/benchmarks/models/': {
+      lang: 'en',
+      title: /local model comparisons/i,
+      description: /no cloud agent/i,
+    },
+    '/zh-tw/benchmarks/models/': {
+      lang: 'zh-TW',
+      title: /地端模型比較/,
+      description: /沒有雲端 agent/,
     },
   };
 
@@ -134,7 +146,7 @@ test.describe('metadata', () => {
     expect(text).toContain('Sitemap: https://handdown.dev/sitemap.xml');
   });
 
-  test('sitemap lists exactly the 12 public routes', async ({ page }) => {
+  test('sitemap lists exactly the 14 public routes', async ({ page }) => {
     const response = await page.goto('/sitemap.xml');
     expect(response?.status()).toBe(200);
     const xml = await response?.text();
@@ -146,12 +158,14 @@ test.describe('metadata', () => {
         'https://handdown.dev/docs/',
         'https://handdown.dev/benchmarks/',
         'https://handdown.dev/benchmarks/paired/',
+        'https://handdown.dev/benchmarks/models/',
         'https://handdown.dev/guides/reduce-claude-code-token-usage/',
         'https://handdown.dev/zh-tw/',
         'https://handdown.dev/zh-tw/start/',
         'https://handdown.dev/zh-tw/docs/',
         'https://handdown.dev/zh-tw/benchmarks/',
         'https://handdown.dev/zh-tw/benchmarks/paired/',
+        'https://handdown.dev/zh-tw/benchmarks/models/',
         'https://handdown.dev/zh-tw/guides/reduce-claude-code-token-usage/',
       ].sort(),
     );
@@ -236,13 +250,15 @@ test.describe('navigation', () => {
 
   test('benchmark summary counts derive from public data', async ({ page }) => {
     await page.goto('/');
-    // field-tests.json: 33 batches, 182 tasks; ab-experiments.json: 4 experiments
+    // field-tests.json: 33 batches, 182 tasks; both experiment JSON files: 5 comparisons
     await expect(page.locator('main')).toContainText('182');
+    await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('5');
     await expect(page.locator('main')).toContainText('180 of 182');
     await expect(page.locator('main')).toContainText('the cloud agent helped with 72 of the 86 delivered tasks');
     await page.goto('/zh-tw/');
     await expect(page.locator('main')).toContainText('182 項任務');
     await expect(page.locator('main')).toContainText('180 項');
+    await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('5');
     await expect(page.locator('main')).toContainText('86 項交付中，有 72 項經過雲端助理');
   });
 
@@ -476,10 +492,12 @@ test.describe('token savings guide', () => {
       h1: 'How to Reduce Claude Code Token Usage with a Local LLM',
       title: /reduce Claude Code token usage/i,
       description: /reduce Claude Code token usage/i,
-      time: '2.7×',
       start: '/start/',
       docs: '/docs/',
       paired: '/benchmarks/paired/',
+      models: '/benchmarks/models/',
+      scaleTitle: 'Size changes the payoff',
+      latestTableTitle: 'Latest experiment: per-task breakdown',
     },
     {
       path: '/zh-tw/guides/reduce-claude-code-token-usage/',
@@ -487,14 +505,16 @@ test.describe('token savings guide', () => {
       h1: '如何用本地端 LLM 減少 Claude Code Token 用量（實測數據分析）',
       title: /減少 Claude Code Token 用量/,
       description: /減少 Claude Code Token 用量/,
-      time: '2.7 倍',
       start: '/zh-tw/start/',
       docs: '/zh-tw/docs/',
       paired: '/zh-tw/benchmarks/paired/',
+      models: '/zh-tw/benchmarks/models/',
+      scaleTitle: '任務規模決定省幅',
+      latestTableTitle: '最新實驗：逐題拆解',
     },
   ];
 
-  for (const { path, benchmarkPath, h1, title, description, time, start, docs, paired } of cases) {
+  for (const { path, benchmarkPath, h1, title, description, start, docs, paired, models, scaleTitle, latestTableTitle } of cases) {
     test(`${path} renders measured guidance and structured data`, async ({ page }) => {
       const response = await page.goto(path);
       expect(response?.status()).toBe(200);
@@ -514,11 +534,57 @@ test.describe('token savings guide', () => {
       expect(data.about['@id']).toBe('https://handdown.dev/#software');
 
       const main = page.locator('main');
-      for (const figure of ['27.2%', time, '67.4%', '12.0%', '50.1%', '38.0%', '1,013,058', '1,391,532', '1,658 s', '617 s', '1,889 s', '827 s']) {
+      for (const figure of ['27.2%', '50.1%', '38.0%', '65.0%', '66.5%', '81.0%', '80.4%', '27%–42%', '4,675', '5,689', '2,070']) {
         await expect(main).toContainText(figure);
       }
-      for (const href of [start, docs, paired]) {
-        await expect(main.locator(`a[href="${href}"]`)).toHaveCount(1);
+      await expect(main.getByRole('heading', { name: scaleTitle, exact: true })).toBeVisible();
+      await expect(main.getByRole('heading', { name: latestTableTitle, exact: true })).toBeVisible();
+      await expect(main.locator('[data-guide-section="latest"]')).toContainText('2026-12-23');
+      await expect(main.locator('[data-guide-section="latest"]')).not.toContainText('Dec 18 paired batch');
+      const experimentRows = main.locator('[data-guide-section="experiments"] tbody tr');
+      await expect(experimentRows).toHaveCount(6);
+      expect(await experimentRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-experiment')))).toEqual([
+        'two-models', 'two-models', 'paired', 'pilot', 'rerun', 'initial',
+      ]);
+      for (const id of ['initial', 'rerun', 'pilot', 'paired', 'two-models']) {
+        await expect(main.locator(`[data-guide-section="experiments"] [data-experiment="${id}"]`)).toHaveCount(id === 'two-models' ? 2 : 1);
+      }
+      await expect(main.locator('[data-guide-section="experiments"] [data-experiment="two-models"][data-arm="Muse"]')).toContainText('65.0%');
+      await expect(main.locator('[data-guide-section="experiments"] [data-experiment="two-models"][data-arm="Qwen4"]')).toContainText('66.5%');
+      const latestRows = main.locator('[data-guide-section="latest"] tbody tr');
+      await expect(latestRows).toHaveCount(13);
+      expect(await latestRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-task')))).toEqual([
+        'T1', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6',
+      ]);
+      await expect(latestRows.first().locator('th')).toContainText('T1');
+      await expect(latestRows.first()).toContainText('178,917');
+      await expect(latestRows.first()).toContainText('113,875');
+      await expect(latestRows.first()).toContainText('−36.4%');
+      await expect(latestRows.first()).toContainText('138,673');
+      await expect(main.locator('[data-guide-section="latest"] [data-task="T4"]')).toContainText('+7.4%');
+      await expect(main.locator('[data-guide-section="latest"] [data-task="T4"]')).toContainText('+13.9%');
+      await expect(main.locator('[data-guide-section="latest"] [data-task="W2"]')).toContainText('−90.8%');
+      await expect(main.locator('[data-guide-section="latest"] [data-task="W5"]')).toContainText('−90.1%');
+      await expect(main.locator('[data-guide-section="latest"] tfoot')).toContainText('4,158,458');
+      await expect(main.locator('[data-guide-section="latest"] tfoot')).toContainText('1,456,061');
+      await expect(main.locator('[data-guide-section="latest"] tfoot')).toContainText('1,393,635');
+      await expect(main.locator('[data-guide-section="latest"] tfoot')).toContainText('−65.0%');
+      await expect(main.locator('[data-guide-section="latest"] tfoot')).toContainText('−66.5%');
+      const width = page.viewportSize()?.width ?? 1440;
+      if (width >= 900) {
+        const desktopBox = await main.locator('[data-guide-section="latest"] [data-scroll-wrap]').evaluate((el) => ({
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+        }));
+        expect(desktopBox.scrollWidth).toBeLessThanOrEqual(desktopBox.clientWidth);
+        const qwenHeader = main.locator('[data-guide-section="latest"] thead th[data-arm="A-Q"]');
+        await qwenHeader.scrollIntoViewIfNeeded();
+        await expect(qwenHeader).toBeInViewport();
+      } else {
+        await expect(main.locator('[data-guide-section="latest"] [data-scroll-hint]')).toBeVisible();
+      }
+      for (const href of [start, docs, paired, models]) {
+        await expect(main.locator(`.guide__links a[href="${href}"]`)).toHaveCount(1);
       }
 
       await page.goto(benchmarkPath);

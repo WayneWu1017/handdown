@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { sharedRoute, REPO, reportUrl, type Lang } from '../data/i18n';
-import { fieldBenchmarks, cloudExperiments, type ExperimentId } from '../data/stats';
+import { fieldBenchmarks, cloudExperiments } from '../data/stats';
 
 interface Props {
   lang: Lang;
@@ -13,13 +13,14 @@ const zh = lang === 'zh-tw';
 const field = fieldBenchmarks();
 const experiments = cloudExperiments();
 
-function experimentDate(source: string) {
-  const m = source.match(/(\d{4})-(\d{2})-(\d{2})/);
+function experimentDate(date: string) {
+  const m = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return { en: '—', zh: '未分列' };
   const month = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][
     Number(m[2]) - 1
   ];
-  return { en: `${month} ${Number(m[3])}`, zh: `${Number(m[2])} 月 ${Number(m[3])} 日` };
+  const monthName = month[0] + month.slice(1).toLowerCase();
+  return { en: `${monthName} ${Number(m[3])}, ${m[1]}`, zh: date };
 }
 
 /** "−29.0%" with a typographic minus; "未分列" when the value is unknown. */
@@ -35,9 +36,12 @@ function ratio(value: number | null, total: number): string {
   return `${value} / ${total}`;
 }
 
-const slower = experiments.every((e) => e.timeRatio > 1);
-const ratios = experiments.map((e) => e.timeRatio);
-const range = [Math.min(...ratios), Math.max(...ratios)].map((r) => r.toFixed(1));
+const pairs = experiments.filter((e) => e.kind === 'pair');
+const slower = pairs.length > 0 && pairs.every((e) => e.timeRatio > 1);
+const ratios = pairs.map((e) => e.timeRatio);
+const range = ratios.length
+  ? [Math.min(...ratios), Math.max(...ratios)].map((r) => r.toFixed(1))
+  : ['—', '—'];
 
 /** "4.5×" / "4.5 倍": delegated wall time over cloud-only wall time. */
 function times(value: number): string {
@@ -69,14 +73,25 @@ const COPY = {
   cloudEyebrow: experiments.length + (zh ? ' 份雲端對照實驗' : ' CLOUD COMPARISONS'),
   cloudTitle: zh ? '委派後雲端用量與耗時怎麼變？' : 'How did cloud usage and time change?',
   cloudLede: zh
-    ? `每列比較委派與純雲端的加權總用量和總耗時。${slower ? `${experiments.length} 組的委派耗時都比純雲端長，是 ${range[0]} 到 ${range[1]} 倍。` : ''}部分實驗沿用題目或對照組，結果分開列示。`
-    : `Each row compares total price-weighted cloud tokens and wall time with and without delegation. ${slower ? `Delegation took longer in all ${experiments.length}: ${range[0]} to ${range[1]} times as long as cloud only. ` : ''}Some trials share tasks or a control group.`,
+    ? `每列比較委派與純雲端的加權總用量和總耗時。${slower ? `${pairs.length} 組雙組對照的委派耗時都比純雲端長，是 ${range[0]} 到 ${range[1]} 倍。` : ''}多組實驗則分列每個地端模型的雲端用量變化與耗時。部分實驗沿用題目或對照組，結果分開列示。`
+    : `Each pair row compares total price-weighted cloud tokens and wall time with and without delegation. ${slower ? `Delegation took longer in all ${pairs.length} pair comparisons: ${range[0]} to ${range[1]} times as long as cloud only. ` : ''}Multi-arm rows list each local model's cloud usage change and wall-time ratio separately. Some trials share tasks or a control group.`,
   labelUsage: zh ? '雲端用量' : 'cloud usage',
   labelTime: zh ? '耗時' : 'wall time',
   cloudLink: zh ? '閱讀全部對照報告' : 'Read the comparison reports',
+  stripTitle: zh ? '延伸閱讀與專題' : 'Further reading',
+  stripModelsEyebrow: zh ? '獨立專頁' : 'DEDICATED PAGE',
+  stripModelsTitle: zh ? '地端模型比較' : 'Local model comparisons',
+  stripModelsSummary: zh
+    ? '在獨立專頁查看六題八組受控測試與額外工具上限試驗，不混入雲端對照總覽。'
+    : 'Six-task controlled suite across eight model configurations plus separate tool-limit trials, kept apart from cloud comparisons.',
+  stripGuideEyebrow: zh ? '實證指南' : 'EMPIRICAL GUIDE',
+  stripGuideTitle: zh ? '何時委派能省雲端 Token？' : 'When does delegating save Claude Code tokens?',
+  stripGuideSummary: zh
+    ? '對比小中題（27%–42%）與大型全端任務（80%+）的雲端省幅，並整理時間代價與適用邊界。'
+    : 'From 27%–42% savings on small/medium tasks to 80%+ on large full-stack features, plus wall-time trade-offs and boundaries.',
+  stripDocsTitle: zh ? '研究文件與原始資料' : 'Research documentation & data',
   stripFailure: zh ? '失敗案例分析' : 'Failure analysis',
   stripMethod: zh ? '測量方法與原始資料' : 'Methodology & data',
-  stripGuide: zh ? '什麼時候委派給地端模型真的能省 Claude Code 用量？' : 'When does delegating save Claude Code tokens?',
 };
 const bigNote = !known
   ? (zh ? '部分批次未分列交付結果，無法彙總。' : 'Some reports did not record delivery outcomes, so the total is unknown.')
@@ -84,25 +99,13 @@ const bigNote = !known
     ? `其中 ${field.assisted} 項有雲端協助的紀錄；另 ${field.retrospective} 項出自早期批次，是事後補判，無法確認雲端是否幫過忙。現場實測沒有純雲端對照組，無法估算節省率。`
     : `${field.assisted} of them are recorded as needing cloud help. The other ${field.retrospective} come from earlier reports reviewed afterwards, which could not tell whether the cloud helped. These reports have no cloud-only control, so they cannot measure cloud savings.`;
 
-// Experiment row copy. Savings come from savings_pct in ab-experiments.json.
-const ROW_COPY: Record<ExperimentId, { name: [string, string]; summary: [string, string] }> = {
-  initial: {
-    name: ['Initial comparison', '首次對照'],
-    summary: ['8 tasks, twice per workflow. One run stopped early.', '8 題，每組各跑兩次，包含一次人為中止。'],
-  },
-  rerun: {
-    name: ['Delegation rerun', '只重跑委派組'],
-    summary: ['Same 8 tasks. The original cloud-only runs served as controls.', '同樣 8 題，沿用首次的純雲端對照組。'],
-  },
-  paired: {
-    name: ['Paired rerun', '兩組相鄰重跑'],
-    summary: ['Both workflows ran again in closely timed pairs.', '兩種做法都重跑，配對安排在相近時段。'],
-  },
-  pilot: {
-    name: ['Two-project pilot', '另兩個專案試跑'],
-    summary: ['11 hand-picked tasks. One run per workflow.', '人工挑選 11 題，每種做法只跑一次。'],
-  },
-};
+function armLabel(model: string): string {
+  if (model.includes('muse')) return 'Muse';
+  if (model.includes('qwen4')) return 'Qwen4';
+  if (model.includes('mistral')) return 'Mistral 5 Nano';
+  if (model.includes('flash-next') || model.includes('qwen3.8-fn')) return 'Flash-Next';
+  return model;
+}
 
 const DOC = {
   field: reportUrl(lang, 'docs/reports/field/README.md'),
@@ -193,31 +196,50 @@ const deliveredPct =
       <p class="bm-cloud__lede">{COPY.cloudLede}</p>
       <ul class="bm-rows">
         {experiments.map((exp) => {
-          const id = exp.id as ExperimentId;
-          const link = id === 'paired'
+          const link = exp.id === 'paired'
             ? { href: sharedRoute('benchmarksPaired', lang), external: false }
             : { href: reportUrl(lang, exp.source), external: true };
-          const date = experimentDate(exp.source);
-          const name = ROW_COPY[id].name[zh ? 1 : 0];
-          const summary = ROW_COPY[id].summary[zh ? 1 : 0];
+          const date = experimentDate(exp.date);
           return (
-            <li class="bm-row">
+            <li class:list={['bm-row', { 'bm-row--multi': exp.kind === 'multi' }]} data-experiment={exp.id}>
               <a
                 class="bm-row__link"
                 href={link.href}
                 {...(link.external ? { target: '_blank', rel: 'noopener' } : {})}
               >
-                <time class="bm-row__date mono">{zh ? date.zh : date.en}</time>
-                <span class="bm-row__name">{name}</span>
-                <span class="bm-row__summary">{summary}</span>
-                <span class="bm-row__metric bm-row__metric--usage">
-                  <span class="bm-row__pct mono">{pct(exp.savingsPct == null ? null : -exp.savingsPct)}</span>
-                  <span class="bm-row__label">{COPY.labelUsage}</span>
-                </span>
-                <span class="bm-row__metric bm-row__metric--time">
-                  <span class="bm-row__time mono">{times(exp.timeRatio)}</span>
-                  <span class="bm-row__label">{COPY.labelTime}</span>
-                </span>
+                <time class="bm-row__date mono" datetime={exp.date}>{zh ? date.zh : date.en}</time>
+                <span class="bm-row__name">{exp.title[lang]}</span>
+                <span class="bm-row__summary">{exp.summary[lang]}</span>
+                {exp.kind === 'pair' ? (
+                  <>
+                    <span class="bm-row__metric bm-row__metric--usage">
+                      <span class="bm-row__pct mono">{pct(exp.savingsPct == null ? null : -exp.savingsPct)}</span>
+                      <span class="bm-row__label">{COPY.labelUsage}</span>
+                    </span>
+                    <span class="bm-row__metric bm-row__metric--time">
+                      <span class="bm-row__time mono">{times(exp.timeRatio)}</span>
+                      <span class="bm-row__label">{COPY.labelTime}</span>
+                    </span>
+                  </>
+                ) : (
+                  <span class="bm-row__arms">
+                    {exp.arms.map((arm) => (
+                      <span class="bm-arm" data-arm={arm.arm} data-model={arm.model}>
+                        <span class="bm-arm__model">{armLabel(arm.model)}</span>
+                        <span class="bm-arm__metrics">
+                          <span class="bm-row__metric">
+                            <span class="bm-row__pct mono">{pct(-arm.savingsPct)}</span>
+                            <span class="bm-row__label">{COPY.labelUsage}</span>
+                          </span>
+                          <span class="bm-row__metric bm-row__metric--time">
+                            <span class="bm-row__time mono">{times(arm.timeRatio)}</span>
+                            <span class="bm-row__label">{COPY.labelTime}</span>
+                          </span>
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                )}
                 <img
                   class="bm-row__icon"
                   src={link.external ? '/row-link.svg' : '/row-next.svg'}
@@ -237,21 +259,43 @@ const deliveredPct =
     </div>
   </section>
 
-  <!-- Sources strip -->
+  <!-- Further reading -->
   <div class="bm-strip">
     <div class="wrap bm-strip__inner">
-      <a class="bm-strip__link" href={DOC.failure} target="_blank" rel="noopener">
-        {COPY.stripFailure}
-        <img src="/info-link.svg" alt="" width="18" height="18" />
-      </a>
-      <a class="bm-strip__link" href={DOC.methodology} target="_blank" rel="noopener">
-        {COPY.stripMethod}
-        <img src="/info-link.svg" alt="" width="18" height="18" />
-      </a>
-      <a class="bm-strip__link" href={sharedRoute('guideTokenSavings', lang)}>
-        {COPY.stripGuide}
-        <img src="/info-link.svg" alt="" width="18" height="18" />
-      </a>
+      <section class="bm-strip__featured" aria-labelledby="bm-strip-title">
+        <h2 class="eyebrow bm-strip__heading" id="bm-strip-title">{COPY.stripTitle}</h2>
+        <div class="bm-strip__cards">
+          <a class="bm-strip__card" href={sharedRoute('benchmarksModels', lang)}>
+            <span class="bm-strip__card-top">
+              <span class="bm-strip__eyebrow">{COPY.stripModelsEyebrow}</span>
+              <img src="/next.svg" alt="" width="18" height="18" />
+            </span>
+            <span class="bm-strip__card-title">{COPY.stripModelsTitle}</span>
+            <span class="bm-strip__card-summary">{COPY.stripModelsSummary}</span>
+          </a>
+          <a class="bm-strip__card" href={sharedRoute('guideTokenSavings', lang)}>
+            <span class="bm-strip__card-top">
+              <span class="bm-strip__eyebrow">{COPY.stripGuideEyebrow}</span>
+              <img src="/next.svg" alt="" width="18" height="18" />
+            </span>
+            <span class="bm-strip__card-title">{COPY.stripGuideTitle}</span>
+            <span class="bm-strip__card-summary">{COPY.stripGuideSummary}</span>
+          </a>
+        </div>
+      </section>
+      <section class="bm-strip__docs" aria-labelledby="bm-strip-docs-title">
+        <h3 class="bm-strip__docs-title" id="bm-strip-docs-title">{COPY.stripDocsTitle}</h3>
+        <div class="bm-strip__docs-links">
+          <a class="bm-strip__link" href={DOC.failure} target="_blank" rel="noopener">
+            {COPY.stripFailure}
+            <img src="/info-link.svg" alt="" width="18" height="18" />
+          </a>
+          <a class="bm-strip__link" href={DOC.methodology} target="_blank" rel="noopener">
+            {COPY.stripMethod}
+            <img src="/info-link.svg" alt="" width="18" height="18" />
+          </a>
+        </div>
+      </section>
     </div>
   </div>
 </Layout>
@@ -472,17 +516,126 @@ const deliveredPct =
     justify-self: end;
   }
 
+  .bm-row__arms {
+    grid-column: 3 / 6;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .bm-arm {
+    min-width: 0;
+    padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .bm-arm__model {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--blue);
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .bm-arm__metrics {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
   .bm-strip {
     background: var(--panel);
     border-top: 1px solid var(--border);
   }
 
   .bm-strip__inner {
+    padding-block: 40px;
+  }
+
+  .bm-strip__heading {
+    margin-bottom: 20px;
+  }
+
+  .bm-strip__cards {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .bm-strip__card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 22px 24px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .bm-strip__card:hover {
+    border-color: #4a5666;
+  }
+
+  .bm-strip__card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
+  }
+
+  .bm-strip__card-top img {
+    flex: 0 0 auto;
+  }
+
+  .bm-strip__eyebrow {
+    color: var(--orange);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.045em;
+  }
+
+  .bm-strip__card-title {
+    margin-bottom: 10px;
+    font-family: var(--font-heading);
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+
+  .bm-strip__card-summary {
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+
+  .bm-strip__docs {
+    margin-top: 30px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+  }
+
+  .bm-strip__docs-title {
+    margin-bottom: 14px;
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  .bm-strip__docs-links {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 18px 40px;
-    padding-block: 26px;
+    gap: 14px 32px;
   }
 
   .bm-strip__link {
@@ -497,8 +650,6 @@ const deliveredPct =
   .bm-strip__link:hover {
     color: var(--text);
   }
-
-
 
   @media (min-width: 901px) {
     .bm-intro {
@@ -516,6 +667,11 @@ const deliveredPct =
 
     .bm-cloud {
       padding: 76px 0 64px;
+    }
+
+    .bm-strip__cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
     }
   }
 
@@ -570,10 +726,47 @@ const deliveredPct =
     .bm-row__metric--time { grid-area: time; min-width: 3.4em; }
     .bm-row__icon { grid-area: icon; }
 
+    .bm-row--multi .bm-row__link {
+      grid-template-areas:
+        'date date icon'
+        'name name name'
+        'summary summary summary'
+        'arms arms arms';
+    }
+
+    .bm-row__arms {
+      grid-area: arms;
+      grid-column: auto;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      width: 100%;
+    }
+
+    .bm-arm__metrics { align-items: flex-start; }
+
+    .bm-arm {
+      padding: 10px;
+    }
+
+    .bm-arm__metrics {
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bm-row__metric {
+      align-items: flex-start;
+    }
+
     .bm-strip__inner {
+      padding-block: 30px;
+    }
+
+    .bm-strip__card {
+      padding: 20px;
+    }
+
+    .bm-strip__docs-links {
       flex-direction: column;
       align-items: flex-start;
-      gap: 16px;
     }
 
   }
