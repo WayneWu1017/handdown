@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.16.2 - 2026-12-23
+
 ### Changed
 
 - A task may now make 160 tool calls by default (was 120), so large multi-file tasks stop at
