@@ -81,7 +81,7 @@ irm https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-in
 handdown config
 ```
 
-It asks for the server type, `base_url`, API key and model in turn. Press Enter to keep the current value.
+It asks for the server type, `base_url`, API key and model in turn. Press Enter to keep the current value. The last question is an optional [Exa](https://exa.ai) key for [web search](docs/usage.md#web-search-optional); press Enter to skip it.
 
 **`handdown` not found?** Windows that were already open do not pick up the new PATH. A new tab in Windows Terminal or VS Code is not enough; close the whole application and open it again. To keep the current window instead, run:
 
