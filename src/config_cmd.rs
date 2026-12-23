@@ -1,4 +1,5 @@
-//! `handdown config`: set the server type, address, model and API key for this computer.
+//! `handdown config`: set the server type, address, model, API key and Exa key for this
+//! computer.
 
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -152,14 +153,15 @@ fn capped_names(models: &[String]) -> String {
 
 /// Ask for the model. `models` is what the server's `/models` listed (None: could not be
 /// asked). `type_changed` turns on the warning for a current model the server does not
-/// list. Enter and the end of input keep the current model (`None`).
+/// list. Enter and the end of input keep the current model (`None`); the flag says the
+/// input ended.
 pub fn prompt_model(
     current_model: &str,
     models: Option<&[String]>,
     type_changed: bool,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
-) -> std::io::Result<Option<String>> {
+) -> std::io::Result<(Option<String>, bool)> {
     if let Some(models) = models.filter(|m| !m.is_empty()) {
         writeln!(out, "server 上的模型: {}", capped_names(models))?;
         if type_changed && !models.iter().any(|m| m == current_model) {
@@ -171,10 +173,33 @@ pub fn prompt_model(
     }
     Ok(
         match ask(input, out, &format!("模型名稱 model [{current_model}]: "))? {
-            Answer::Eof | Answer::Empty => None,
-            Answer::Text(model) => Some(model),
+            Answer::Eof => (None, true),
+            Answer::Empty => (None, false),
+            Answer::Text(model) => (Some(model), false),
         },
     )
+}
+
+/// Ask for the key of the local model's web search. Blank keeps the current one (`None`).
+fn prompt_exa_key(
+    current_key: &str,
+    out: &mut dyn Write,
+    read_secret: &mut dyn FnMut(&str) -> std::io::Result<String>,
+) -> std::io::Result<Option<String>> {
+    let key_state = if current_key.is_empty() {
+        "未設定"
+    } else {
+        "已設定"
+    };
+    writeln!(
+        out,
+        "地端模型可以用 Exa 上網搜尋（選填）。啟用後，搜尋字串和要讀取的網址會送到 Exa。"
+    )?;
+    let typed = read_secret(&format!(
+        "Exa 金鑰（輸入時不會顯示，Enter 跳過）[{key_state}]: "
+    ))?;
+    let typed = typed.trim();
+    Ok((!typed.is_empty()).then(|| typed.to_string()))
 }
 
 /// `current` with the edits applied, for asking the server before anything is saved.
@@ -196,21 +221,29 @@ fn merged_config(current: &LlmConfig, edits: &LlmEdits) -> LlmConfig {
 }
 
 /// The interactive questions: type, address, key, then (after asking the server which
-/// models it has) the model.
+/// models it has) the model, and last the Exa key. Returns the model server's edits and
+/// the Exa key, if one was typed.
 async fn interactive_edits(
-    current: &LlmConfig,
+    config: &Config,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
-) -> std::io::Result<LlmEdits> {
-    let (mut edits, ended) = prompt_connection(current, input, out, &mut hidden_prompt)?;
+    read_secret: &mut dyn FnMut(&str) -> std::io::Result<String>,
+) -> std::io::Result<(LlmEdits, Option<String>)> {
+    let current = &config.llm;
+    let (mut edits, ended) = prompt_connection(current, input, out, read_secret)?;
     if ended {
-        return Ok(edits);
+        return Ok((edits, None));
     }
     writeln!(out, "向 server 查詢模型清單…")?;
     let models = check_connection(&merged_config(current, &edits)).await.ok();
     let type_changed = edits.server.is_some_and(|kind| kind != current.server);
-    edits.model = prompt_model(&current.model, models.as_deref(), type_changed, input, out)?;
-    Ok(edits)
+    let (model, ended) = prompt_model(&current.model, models.as_deref(), type_changed, input, out)?;
+    edits.model = model;
+    if ended {
+        return Ok((edits, None));
+    }
+    let exa_key = prompt_exa_key(&config.web.exa_api_key, out, read_secret)?;
+    Ok((edits, exa_key))
 }
 
 enum Answer {
@@ -365,7 +398,7 @@ fn hidden_prompt(question: &str) -> std::io::Result<String> {
 
 const USAGE: &str = "handdown config: 沒有給任何值，而且這裡不是終端機，沒辦法問問題。
 用法：
-  handdown config                      在終端機裡依序問 server 類型、base_url、api key、model
+  handdown config                      在終端機裡依序問 server 類型、base_url、api key、model、Exa 金鑰
   handdown config --server <strata|basalt|ollama|llamacpp|lmstudio|vllm|other> --base-url <URL> --model <NAME> --api-key <KEY>
                                          直接寫入給的值（可以只給其中幾個）
   handdown config --exa-key <KEY>      設定地端上網搜尋用的 Exa 金鑰（\"\" 清除）
@@ -389,8 +422,18 @@ pub async fn run(
     input: &mut dyn BufRead,
     out: &mut dyn Write,
 ) -> anyhow::Result<i32> {
-    let path = config_path();
-    let current = match Config::load_from(&path) {
+    run_at(&config_path(), args, input, out, &mut hidden_prompt).await
+}
+
+/// [`run`] on the config file at `path`, with hidden answers coming from `read_secret`.
+async fn run_at(
+    path: &Path,
+    args: ConfigArgs,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    read_secret: &mut dyn FnMut(&str) -> std::io::Result<String>,
+) -> anyhow::Result<i32> {
+    let current = match Config::load_from(path) {
         Ok(c) => c,
         Err(e) => {
             // `--server <type>` is the one edit that fixes a bad `server` value.
@@ -398,7 +441,7 @@ pub async fn run(
                 .edits
                 .server
                 .filter(|_| !args.show)
-                .and_then(|kind| config_without_server(&path, kind));
+                .and_then(|kind| config_without_server(path, kind));
             match repaired {
                 Some(c) => {
                     eprintln!("handdown config: {e}\n（會用 --server 給的值取代）");
@@ -412,7 +455,7 @@ pub async fn run(
         }
     };
     if args.show {
-        writeln!(out, "{}", show_text(&current.llm, &path))?;
+        writeln!(out, "{}", show_text(&current.llm, path))?;
         let key = if current.web.exa_api_key.is_empty() {
             "not set"
         } else {
@@ -421,19 +464,19 @@ pub async fn run(
         writeln!(out, "exa_api_key: {key}")?;
         return Ok(0);
     }
-    let web_only = args.edits.is_empty() && args.exa_key.is_some();
-    let mut edits = if !args.edits.is_empty() || web_only {
-        args.edits
+    let (mut edits, exa_key) = if !args.edits.is_empty() || args.exa_key.is_some() {
+        (args.edits, args.exa_key)
     } else if args.interactive {
-        interactive_edits(&current.llm, input, out).await?
+        interactive_edits(&current, input, out, read_secret).await?
     } else {
         eprintln!("{USAGE}");
         return Ok(1);
     };
-    if edits.is_empty() && !web_only {
+    if edits.is_empty() && exa_key.is_none() {
         writeln!(out, "沒有變更")?;
         return Ok(0);
     }
+    let web_only = edits.is_empty();
     match resolve_server_edit(&current.llm, &mut edits) {
         Ok(Some(note)) => writeln!(out, "{note}")?,
         Ok(None) => {}
@@ -442,7 +485,7 @@ pub async fn run(
             return Ok(1);
         }
     }
-    let existing = match std::fs::read_to_string(&path) {
+    let existing = match std::fs::read_to_string(path) {
         Ok(text) => Some(text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => {
@@ -455,7 +498,7 @@ pub async fn run(
     } else {
         apply_llm_edits(existing.as_deref(), &edits)
     };
-    let edited = edited.and_then(|text| match &args.exa_key {
+    let edited = edited.and_then(|text| match &exa_key {
         Some(key) => apply_web_key(Some(&text), key),
         None => Ok(text),
     });
@@ -469,7 +512,7 @@ pub async fn run(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    write_config_file(&path, &updated)?;
+    write_config_file(path, &updated)?;
     writeln!(out, "saved: {}", path.display())?;
     writeln!(out, "已經開著的 Claude Code / Codex 要重開，才會用新設定。")?;
     // The model server's settings did not change: nothing to check.
@@ -478,7 +521,7 @@ pub async fn run(
     }
 
     // Check with the values as they are now in the file.
-    let saved = Config::load_from(&path)?;
+    let saved = Config::load_from(path)?;
     match check_connection(&saved.llm).await {
         Ok(models) => writeln!(out, "reachable: yes\nmodels: {}", capped_names(&models))?,
         Err(why) => {
@@ -683,7 +726,7 @@ mod tests {
         typed: &str,
     ) -> (Option<String>, String) {
         let mut out = Vec::new();
-        let answer = prompt_model(
+        let (answer, _) = prompt_model(
             current,
             models,
             type_changed,
@@ -741,6 +784,99 @@ mod tests {
         let has = vec!["iq3_s".to_string()];
         let (_, out) = model_prompt("iq3_s", Some(&has), true, "\n");
         assert!(!out.contains("警告"), "{out}");
+    }
+
+    /// The whole interactive run on a temp config. `typed` answers the visible questions
+    /// (type, address, model); `exa` answers the Exa key prompt, the API key prompt is skipped.
+    /// Returns the output, the file afterwards and how often the Exa key was asked for.
+    async fn interactive_run(start: &str, typed: &str, exa: &str) -> (String, String, usize) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, start).unwrap();
+        let mut asked = 0;
+        let mut read_secret = |question: &str| {
+            Ok(if question.starts_with("Exa") {
+                asked += 1;
+                exa.to_string()
+            } else {
+                String::new()
+            })
+        };
+        let args = ConfigArgs {
+            edits: LlmEdits::default(),
+            exa_key: None,
+            show: false,
+            interactive: true,
+        };
+        let mut out = Vec::new();
+        let code = run_at(
+            &path,
+            args,
+            &mut typed.as_bytes(),
+            &mut out,
+            &mut read_secret,
+        )
+        .await
+        .unwrap();
+        assert_eq!(code, 0);
+        let after = std::fs::read_to_string(&path).unwrap();
+        (String::from_utf8(out).unwrap(), after, asked)
+    }
+
+    const DEAD_SERVER: &str = "[llm]\nbase_url = \"http://127.0.0.1:9/v1\"\n";
+
+    #[tokio::test]
+    async fn only_the_exa_key_typed_is_saved_without_checking_the_server() {
+        let (out, after, _) = interactive_run(DEAD_SERVER, "\n\n\n", " EXASECRET ").await;
+        assert!(after.contains("exa_api_key = \"EXASECRET\""), "{after}");
+        assert!(out.contains("saved:"), "{out}");
+        assert!(out.contains("會送到 Exa"), "{out}");
+        assert!(!out.contains("沒有變更"), "{out}");
+        assert!(!out.contains("reachable"), "{out}");
+        assert!(!out.contains("EXASECRET"), "{out}");
+    }
+
+    #[tokio::test]
+    async fn enter_everywhere_keeps_the_exa_key_and_reports_no_change() {
+        let start = format!("{DEAD_SERVER}[web]\nexa_api_key = \"OLDKEY\"\n");
+        for typed_key in ["", "   "] {
+            let (out, after, asked) = interactive_run(&start, "\n\n\n", typed_key).await;
+            assert_eq!(after, start);
+            assert_eq!(asked, 1);
+            assert!(out.contains("沒有變更"), "{out}");
+            assert!(!out.contains("OLDKEY"), "{out}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_new_model_and_an_exa_key_are_both_saved() {
+        let (out, after, _) = interactive_run(DEAD_SERVER, "\n\nm2\n", "k").await;
+        assert!(after.contains("model = \"m2\""), "{after}");
+        assert!(after.contains("exa_api_key = \"k\""), "{after}");
+        assert!(out.contains("reachable: no"), "{out}");
+    }
+
+    #[tokio::test]
+    async fn the_exa_key_is_not_asked_for_after_the_input_ends() {
+        for typed in ["", "\n", "\n\n"] {
+            let (_, after, asked) = interactive_run(DEAD_SERVER, typed, "k").await;
+            assert_eq!(asked, 0, "{typed:?}");
+            assert_eq!(after, DEAD_SERVER);
+        }
+    }
+
+    #[test]
+    fn the_exa_question_says_whether_a_key_is_set() {
+        for (current, state) in [("", "[未設定]"), ("OLDKEY", "[已設定]")] {
+            let mut asked = String::new();
+            let mut read_secret = |q: &str| {
+                asked = q.to_string();
+                Ok(String::new())
+            };
+            prompt_exa_key(current, &mut Vec::new(), &mut read_secret).unwrap();
+            assert!(asked.ends_with(&format!("{state}: ")), "{asked}");
+            assert!(!asked.contains("OLDKEY"), "{asked}");
+        }
     }
 
     #[test]

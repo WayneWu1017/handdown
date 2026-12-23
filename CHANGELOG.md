@@ -5,6 +5,11 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Added
+
+- `handdown config` now also asks for the optional Exa key for the local model's web search;
+  press Enter to skip it.
+
 ## v0.17.0 - 2026-12-23
 
 ### Added

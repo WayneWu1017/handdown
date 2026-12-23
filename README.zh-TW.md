@@ -81,7 +81,7 @@ irm https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-in
 handdown config
 ```
 
-它會依序詢問 server 類型、`base_url`、API key 和 model，直接按 Enter 就保留目前的值。
+它會依序詢問 server 類型、`base_url`、API key 和 model，直接按 Enter 就保留目前的值。最後一題是[上網搜尋](docs/usage.zh-TW.md#上網搜尋選配)用的 [Exa](https://exa.ai) 金鑰（選填），按 Enter 跳過。
 
 **找不到 `handdown`？** 已經開著的視窗不會更新 PATH。Windows Terminal 或 VS Code 開「新分頁」也不夠，要把整個程式關掉再開。不想重開的話，在目前的視窗執行：
 
