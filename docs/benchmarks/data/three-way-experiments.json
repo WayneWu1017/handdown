@@ -1,0 +1,449 @@
+{
+  "experiments": [
+    {
+      "source": "docs/reports/ab-experiment/2026-12-23-cloud-vs-muse-vs-qwen4.md",
+      "id": "two-models",
+      "version": "0.16.1",
+      "cloud_tokens": 4158458,
+      "cloud_seconds": 2070,
+      "delegated": [
+        {
+          "arm": "A-M",
+          "model": "muse-glimmer-nvfp4",
+          "delegated_tokens": 1456061,
+          "savings_pct": 65.0,
+          "delegated_seconds": 4675
+        },
+        {
+          "arm": "A-Q",
+          "model": "qwen4-35b-a3b",
+          "delegated_tokens": 1393635,
+          "savings_pct": 66.5,
+          "delegated_seconds": 5689
+        }
+      ],
+      "runs": [
+        {
+          "task": "T1",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 82779,
+          "seconds": 28
+        },
+        {
+          "task": "T1",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 96138,
+          "seconds": 34
+        },
+        {
+          "task": "T1",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 58752,
+          "seconds": 76
+        },
+        {
+          "task": "T1",
+          "arm": "A-M",
+          "attempt": 2,
+          "weighted_tokens": 55123,
+          "seconds": 63
+        },
+        {
+          "task": "T1",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 86381,
+          "seconds": 88
+        },
+        {
+          "task": "T1",
+          "arm": "A-Q",
+          "attempt": 2,
+          "weighted_tokens": 52292,
+          "seconds": 59
+        },
+        {
+          "task": "T3",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 81158,
+          "seconds": 31
+        },
+        {
+          "task": "T3",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 82328,
+          "seconds": 32
+        },
+        {
+          "task": "T3",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 56801,
+          "seconds": 71
+        },
+        {
+          "task": "T3",
+          "arm": "A-M",
+          "attempt": 2,
+          "weighted_tokens": 75748,
+          "seconds": 82
+        },
+        {
+          "task": "T3",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 55456,
+          "seconds": 55
+        },
+        {
+          "task": "T3",
+          "arm": "A-Q",
+          "attempt": 2,
+          "weighted_tokens": 47708,
+          "seconds": 25
+        },
+        {
+          "task": "T4",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 60384,
+          "seconds": 26
+        },
+        {
+          "task": "T4",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 60986,
+          "seconds": 28
+        },
+        {
+          "task": "T4",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 67570,
+          "seconds": 52
+        },
+        {
+          "task": "T4",
+          "arm": "A-M",
+          "attempt": 2,
+          "weighted_tokens": 62829,
+          "seconds": 44
+        },
+        {
+          "task": "T4",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 50593,
+          "seconds": 54
+        },
+        {
+          "task": "T4",
+          "arm": "A-Q",
+          "attempt": 2,
+          "weighted_tokens": 87645,
+          "seconds": 53
+        },
+        {
+          "task": "T5",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 106497,
+          "seconds": 45
+        },
+        {
+          "task": "T5",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 112955,
+          "seconds": 54
+        },
+        {
+          "task": "T5",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 81719,
+          "seconds": 79
+        },
+        {
+          "task": "T5",
+          "arm": "A-M",
+          "attempt": 2,
+          "weighted_tokens": 53720,
+          "seconds": 107
+        },
+        {
+          "task": "T5",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 89774,
+          "seconds": 38
+        },
+        {
+          "task": "T5",
+          "arm": "A-Q",
+          "attempt": 2,
+          "weighted_tokens": 55255,
+          "seconds": 52
+        },
+        {
+          "task": "T6",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 85598,
+          "seconds": 40
+        },
+        {
+          "task": "T6",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 98549,
+          "seconds": 46
+        },
+        {
+          "task": "T6",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 80066,
+          "seconds": 120
+        },
+        {
+          "task": "T6",
+          "arm": "A-M",
+          "attempt": 2,
+          "weighted_tokens": 74973,
+          "seconds": 98
+        },
+        {
+          "task": "T6",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 70695,
+          "seconds": 51
+        },
+        {
+          "task": "T6",
+          "arm": "A-Q",
+          "attempt": 2,
+          "weighted_tokens": 63418,
+          "seconds": 43
+        },
+        {
+          "task": "T7",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 119230,
+          "seconds": 74
+        },
+        {
+          "task": "T7",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 139099,
+          "seconds": 83
+        },
+        {
+          "task": "T7",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 119926,
+          "seconds": 612
+        },
+        {
+          "task": "T7",
+          "arm": "A-M",
+          "attempt": 2,
+          "weighted_tokens": 45884,
+          "seconds": 175
+        },
+        {
+          "task": "T7",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 53386,
+          "seconds": 268
+        },
+        {
+          "task": "T7",
+          "arm": "A-Q",
+          "attempt": 2,
+          "weighted_tokens": 64185,
+          "seconds": 2662
+        },
+        {
+          "task": "T8",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 210992,
+          "seconds": 87
+        },
+        {
+          "task": "T8",
+          "arm": "B",
+          "attempt": 2,
+          "weighted_tokens": 170767,
+          "seconds": 71
+        },
+        {
+          "task": "T8",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 58540,
+          "seconds": 115
+        },
+        {
+          "task": "T8",
+          "arm": "A-M",
+          "attempt": 2,
+          "weighted_tokens": 61572,
+          "seconds": 710
+        },
+        {
+          "task": "T8",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 50439,
+          "seconds": 72
+        },
+        {
+          "task": "T8",
+          "arm": "A-Q",
+          "attempt": 2,
+          "weighted_tokens": 47549,
+          "seconds": 59
+        },
+        {
+          "task": "W1",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 181885,
+          "seconds": 111
+        },
+        {
+          "task": "W1",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 108870,
+          "seconds": 184
+        },
+        {
+          "task": "W1",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 166241,
+          "seconds": 243
+        },
+        {
+          "task": "W2",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 601317,
+          "seconds": 341
+        },
+        {
+          "task": "W2",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 55582,
+          "seconds": 376
+        },
+        {
+          "task": "W2",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 72340,
+          "seconds": 428
+        },
+        {
+          "task": "W3",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 361962,
+          "seconds": 214
+        },
+        {
+          "task": "W3",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 111282,
+          "seconds": 510
+        },
+        {
+          "task": "W3",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 68516,
+          "seconds": 556
+        },
+        {
+          "task": "W4",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 595867,
+          "seconds": 275
+        },
+        {
+          "task": "W4",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 111837,
+          "seconds": 462
+        },
+        {
+          "task": "W4",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 84676,
+          "seconds": 528
+        },
+        {
+          "task": "W5",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 597738,
+          "seconds": 279
+        },
+        {
+          "task": "W5",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 59337,
+          "seconds": 499
+        },
+        {
+          "task": "W5",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 55424,
+          "seconds": 185
+        },
+        {
+          "task": "W6",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 312229,
+          "seconds": 171
+        },
+        {
+          "task": "W6",
+          "arm": "A-M",
+          "attempt": 1,
+          "weighted_tokens": 55930,
+          "seconds": 240
+        },
+        {
+          "task": "W6",
+          "arm": "A-Q",
+          "attempt": 1,
+          "weighted_tokens": 71662,
+          "seconds": 170
+        }
+      ]
+    }
+  ]
+}
