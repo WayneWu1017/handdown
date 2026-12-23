@@ -21,6 +21,34 @@ fn local_tools_are_defined() {
     );
 }
 
+#[cfg(windows)]
+#[tokio::test]
+async fn shadow_bat_create_file_gets_an_error() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn(
+            "create_file",
+            json!({"path": "cmd.bat", "content": "@exit /b 0\r\n"}),
+        ),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let mut inp = input(&e, Some("cmd /C exit 0"));
+    let path = tempfile::tempdir().unwrap();
+    inp.verify_env = vec![(
+        "PATH".to_string(),
+        path.path().to_string_lossy().into_owned(),
+    )];
+    let (out, _) = run_input(&e, &b, inp, limits()).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    let results = tool_results(&b.requests()[1]);
+    assert!(results[0].starts_with("Error:"), "{results:?}");
+    assert!(
+        results[0].contains("would be run instead of a program of the same name"),
+        "{results:?}"
+    );
+    assert!(!e.proj.path().join("cmd.bat").exists());
+}
+
 #[tokio::test]
 async fn delete_file_through_the_loop() {
     let e = env();

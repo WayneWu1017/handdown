@@ -56,6 +56,10 @@ pub enum SandboxError {
         "'{0}' can run commands or instruct the agents on this computer, so the local model may not change it; leave it and say what it needs in your finish summary"
     )]
     Protected(String),
+    #[error(
+        "'{0}' would be run instead of a program of the same name by verify or check commands, so choose another file name"
+    )]
+    Shadow(String),
     #[error("dependency sources are read-only")]
     DepReadOnly,
     #[error("{0}")]
@@ -79,6 +83,15 @@ const DEP_PREFIX: &str = "dep:";
 pub struct Sandbox {
     root: PathBuf,
     deps: Arc<DepRoots>,
+    /// Command names and the extra PATH used to refuse new files that would shadow them.
+    shadow: Option<ShadowGuard>,
+}
+
+#[derive(Debug, Clone)]
+struct ShadowGuard {
+    names: Vec<String>,
+    path: Vec<PathBuf>,
+    pathext: Vec<String>,
 }
 
 impl Sandbox {
@@ -90,12 +103,85 @@ impl Sandbox {
         Ok(Sandbox {
             root,
             deps: Arc::default(),
+            shadow: None,
         })
     }
 
     pub fn with_deps(mut self, deps: Arc<DepRoots>) -> Sandbox {
         self.deps = deps;
         self
+    }
+
+    /// Refuse new files that a `cmd /C` command could run instead of its real program.
+    /// `env` contains the project's extra environment, including a possible PATH override.
+    pub fn guard_commands(mut self, lines: &[&str], env: &[(String, String)]) -> Sandbox {
+        let pathext =
+            std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_string());
+        let pathext = split_list(&pathext, ';')
+            .into_iter()
+            .map(|ext| ext.trim_start_matches('.').to_string())
+            .collect::<Vec<_>>();
+        let path = env
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case("path"))
+            .map(|(_, value)| value.clone())
+            .or_else(|| std::env::var("PATH").ok())
+            .unwrap_or_default();
+        self.shadow = Some(ShadowGuard {
+            names: command_names(lines, &pathext),
+            path: std::env::split_paths(&path)
+                .filter(|p| p.is_absolute())
+                .collect(),
+            pathext,
+        });
+        self
+    }
+
+    /// Check a file that is about to be created. Existing files are not covered here.
+    pub fn check_creatable(&self, rel: &str, abs: &Path) -> Result<(), SandboxError> {
+        if !cfg!(windows) {
+            return Ok(());
+        }
+        let Some(guard) = &self.shadow else {
+            return Ok(());
+        };
+        let file_name = abs.file_name().map(|name| name.to_string_lossy());
+        let Some(file_name) = file_name else {
+            return Ok(());
+        };
+        let name = windows_name(&file_name);
+        let (stem, extension) = name
+            .rsplit_once('.')
+            .map(|(stem, ext)| (stem, Some(ext.to_string())))
+            .unwrap_or((name.as_str(), None));
+        let core = extension.as_deref().is_some_and(|ext| {
+            ["com", "exe", "bat", "cmd"]
+                .iter()
+                .any(|core| ext.eq_ignore_ascii_case(core))
+        });
+        let other_pathext = !core
+            && extension.as_deref().is_some_and(|ext| {
+                guard
+                    .pathext
+                    .iter()
+                    .any(|pathext| pathext.eq_ignore_ascii_case(ext))
+            });
+        let matches_command = guard
+            .names
+            .iter()
+            .any(|command| command.eq_ignore_ascii_case(stem));
+        if !core && !other_pathext {
+            return Ok(());
+        }
+        let shadowed = matches_command
+            || (core
+                && (path_has_program(&guard.path, stem, &guard.pathext)
+                    || node_bin_has_program(abs, stem, &guard.pathext, &self.root)
+                    || same_folder_has_program(abs, stem)));
+        if shadowed {
+            return Err(SandboxError::Shadow(rel.to_string()));
+        }
+        Ok(())
     }
 
     pub fn deps(&self) -> &DepRoots {
@@ -183,12 +269,7 @@ impl Sandbox {
             let names: Vec<String> = p
                 .components()
                 .skip(skip)
-                .map(|c| {
-                    // Windows also opens `name::$DATA`, `name.` and `name ` as `name`.
-                    let name = c.as_os_str().to_string_lossy();
-                    let name = name.split(':').next().unwrap_or_default();
-                    name.trim_end_matches(['.', ' ']).to_string()
-                })
+                .map(|c| windows_name(&c.as_os_str().to_string_lossy()))
                 .collect();
             let listed =
                 |list: &[&str], name: &String| list.iter().any(|p| name.eq_ignore_ascii_case(p));
@@ -278,6 +359,139 @@ impl Sandbox {
     }
 }
 
+/// Split a semicolon-separated Windows list, keeping an empty entry out of the result.
+fn split_list(value: &str, separator: char) -> Vec<String> {
+    value
+        .split(separator)
+        .filter(|item| !item.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// The name Windows opens: `name::$DATA`, `name.` and `name ` are all `name`.
+fn windows_name(name: &str) -> String {
+    name.split(':')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(['.', ' '])
+        .to_string()
+}
+
+/// Remove a PATHEXT extension from a command word, when it has one.
+fn without_pathext(word: &str, pathext: &[String]) -> Option<String> {
+    let name = windows_name(word);
+    let (stem, extension) = name.rsplit_once('.')?;
+    pathext
+        .iter()
+        .any(|ext| ext.eq_ignore_ascii_case(extension))
+        .then(|| stem.to_string())
+}
+
+/// Strip an optional command prefix and surrounding quotes from one word.
+fn command_word(word: &str) -> String {
+    word.strip_prefix('@')
+        .unwrap_or(word)
+        .trim_matches(['\"', '\''])
+        .trim_start_matches('@')
+        .to_string()
+}
+
+/// Command names in shell lines, with one word after `call` or `npx` included.
+fn command_names(lines: &[&str], pathext: &[String]) -> Vec<String> {
+    let mut names = Vec::new();
+    for line in lines {
+        for part in line.split(['&', '|', '(', ')', '\n', '\r']) {
+            let words: Vec<String> = part
+                .split_whitespace()
+                .map(|word| word.trim_matches(['\"', '\'']).to_string())
+                .collect();
+            let Some(first) = words.first() else {
+                continue;
+            };
+            let first = command_word(first);
+            let mut selected = vec![first];
+            if (selected[0].eq_ignore_ascii_case("call") || selected[0].eq_ignore_ascii_case("npx"))
+                && let Some(next) = words.get(1)
+            {
+                selected.push(command_word(next));
+            }
+            for word in selected {
+                if word.contains(['/', '\\']) {
+                    continue;
+                }
+                if let Some(name) = without_pathext(&word, pathext) {
+                    names.push(name);
+                } else {
+                    names.push(windows_name(&word));
+                }
+            }
+        }
+    }
+    names
+}
+
+/// Whether `dir` holds `<stem>.<ext>` for an extension in PATHEXT. Directory entries are
+/// compared case-insensitively so a temporary test PATH also works on a case-sensitive FS.
+fn file_with_extension(dir: &Path, stem: &str, pathext: &[String]) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let name = windows_name(&entry.file_name().to_string_lossy());
+        let Some((candidate, extension)) = name.rsplit_once('.') else {
+            return false;
+        };
+        candidate.eq_ignore_ascii_case(stem)
+            && pathext
+                .iter()
+                .any(|ext| ext.eq_ignore_ascii_case(extension))
+            && entry.path().is_file()
+    })
+}
+
+fn path_has_program(path: &[PathBuf], stem: &str, pathext: &[String]) -> bool {
+    path.iter()
+        .any(|dir| file_with_extension(dir, stem, pathext))
+}
+
+/// Look in `node_modules\.bin` in the new file's folder and each folder up to the root.
+fn node_bin_has_program(abs: &Path, stem: &str, pathext: &[String], root: &Path) -> bool {
+    let mut dir = abs.parent();
+    while let Some(folder) = dir {
+        if file_with_extension(&folder.join("node_modules").join(".bin"), stem, pathext) {
+            return true;
+        }
+        if !starts_with_root(folder, root)
+            || folder.components().count() <= root.components().count()
+        {
+            break;
+        }
+        dir = folder.parent();
+    }
+    false
+}
+
+/// Whether the destination folder already holds the wrapper or executable with this stem.
+fn same_folder_has_program(abs: &Path, stem: &str) -> bool {
+    let Some(dir) = abs.parent() else {
+        return false;
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        if !entry.path().is_file() {
+            return false;
+        }
+        let name = windows_name(&entry.file_name().to_string_lossy()).to_lowercase();
+        let stem = stem.to_lowercase();
+        name == stem
+            || [".com", ".exe", ".bat", ".cmd"]
+                .iter()
+                .any(|ext| name.strip_suffix(ext) == Some(stem.as_str()))
+    })
+}
+
 /// `p` is `base` or inside it (Windows ignores case).
 pub(crate) fn starts_with_root(p: &Path, base: &Path) -> bool {
     if cfg!(windows) {
@@ -300,6 +514,20 @@ mod tests {
         std::fs::write(dir.path().join("src/a.rs"), "fn a() {}").unwrap();
         let sb = Sandbox::new(dir.path()).unwrap();
         (dir, sb)
+    }
+
+    #[cfg(windows)]
+    fn guarded(sb: &Sandbox, lines: &[&str], path: &Path) -> Sandbox {
+        sb.clone().guard_commands(
+            lines,
+            &[("pAtH".to_string(), path.to_string_lossy().into_owned())],
+        )
+    }
+
+    #[cfg(windows)]
+    fn is_shadow(sb: &Sandbox, rel: &str) -> bool {
+        let abs = sb.root().join(rel);
+        matches!(sb.check_creatable(rel, &abs), Err(SandboxError::Shadow(_)))
     }
 
     #[test]
@@ -552,6 +780,93 @@ mod tests {
         let sb = Sandbox::new(Path::new(&upper)).unwrap();
         assert!(sb.resolve("src/a.rs").is_ok());
         assert!(sb.resolve("SRC/A.RS").is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shadow_guard_refuses_command_names_and_path_programs() {
+        let (_d, sb) = project();
+        let path = tempfile::tempdir().unwrap();
+        std::fs::write(path.path().join("from-path.exe"), "x").unwrap();
+        let sb = guarded(&sb, &["cargo test", "echo ok"], path.path());
+        assert!(is_shadow(&sb, "cargo.bat"));
+        assert!(is_shadow(&sb, "CARGO.CMD"));
+        assert!(is_shadow(&sb, "from-path.bat"));
+        assert!(!is_shadow(&sb, "ordinary.bat"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shadow_guard_refuses_node_bin_and_same_folder_programs() {
+        let (d, sb) = project();
+        let path = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("node_modules/.bin")).unwrap();
+        std::fs::write(d.path().join("node_modules/.bin/local-tool.cmd"), "x").unwrap();
+        std::fs::write(d.path().join("gradlew"), "wrapper").unwrap();
+        std::fs::write(d.path().join("mvnw.cmd"), "wrapper").unwrap();
+        let sb = guarded(&sb, &["echo ok"], path.path());
+        assert!(is_shadow(&sb, "scripts/local-tool.bat"));
+        assert!(is_shadow(&sb, "gradlew.bat"));
+        assert!(is_shadow(&sb, "mvnw.bat"));
+        assert!(
+            sb.check_writable("gradlew", &d.path().join("gradlew"))
+                .is_ok()
+        );
+        assert!(
+            sb.check_writable("mvnw.cmd", &d.path().join("mvnw.cmd"))
+                .is_ok()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shadow_guard_allows_ordinary_scripts() {
+        let (_d, sb) = project();
+        let path = tempfile::tempdir().unwrap();
+        let sb = guarded(&sb, &["node x.js", "python tree.py"], path.path());
+        for rel in [
+            "scripts/build.bat",
+            "format.js",
+            "tree.py",
+            "README",
+            "notes.txt",
+        ] {
+            assert!(!is_shadow(&sb, rel), "{rel} was refused");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shadow_guard_parses_command_lines() {
+        let (_d, sb) = project();
+        let path = tempfile::tempdir().unwrap();
+        let sb = guarded(
+            &sb,
+            &[
+                "cd a && call gradlew test",
+                "npx eslint x.js",
+                "@\"quoted-tool\" arg",
+            ],
+            path.path(),
+        );
+        assert!(is_shadow(&sb, "gradlew.bat"));
+        assert!(is_shadow(&sb, "eslint.cmd"));
+        assert!(is_shadow(&sb, "quoted-tool.bat"));
+        assert!(!is_shadow(&sb, "test.bat"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shadow_guard_applies_rule_a_to_other_pathext_extensions() {
+        let (_d, sb) = project();
+        let path = tempfile::tempdir().unwrap();
+        let mut sb = guarded(&sb, &["node x.js"], path.path());
+        if let Some(guard) = &mut sb.shadow {
+            guard.pathext = vec!["js".to_string()];
+            guard.names = command_names(&["node x.js"], &guard.pathext);
+        }
+        assert!(is_shadow(&sb, "node.js"));
+        assert!(!is_shadow(&sb, "format.js"));
     }
 
     #[test]

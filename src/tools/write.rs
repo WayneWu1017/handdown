@@ -236,6 +236,7 @@ pub fn create_file(
     if std::fs::symlink_metadata(&abs).is_ok() {
         return Err(ToolError::Exists(path.to_string()));
     }
+    sb.check_creatable(path, &abs)?;
     rec.before_write(&abs)?;
     if let Some(parent) = abs.parent() {
         std::fs::create_dir_all(parent)?;
@@ -314,6 +315,7 @@ pub fn move_file(
     if std::fs::symlink_metadata(&to_abs).is_ok() {
         return Err(ToolError::Exists(to.to_string()));
     }
+    sb.check_creatable(to, &to_abs)?;
     rec.before_write(&from_abs)?;
     rec.before_write(&to_abs)?;
     if let Some(parent) = to_abs.parent() {
@@ -356,6 +358,9 @@ fn check_writable_target(sb: &Sandbox, path: &str) -> Result<std::path::PathBuf,
     }
     let abs = sb.resolve_new(path)?;
     sb.check_writable(path, &abs)?;
+    if std::fs::symlink_metadata(&abs).is_err() {
+        sb.check_creatable(path, &abs)?;
+    }
     if abs.is_dir() {
         return Err(ToolError::Invalid(format!(
             "'{path}' is a directory; use these tools on files: list_dir it and handle each file"
@@ -1998,5 +2003,53 @@ mod tests {
         let msg = err.to_string();
         assert!(!msg.contains("edit 1 of 1"), "{msg}");
         assert!(msg.contains("old_text was not found"), "{msg}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shadow_bat_cannot_fake_verify() {
+        use crate::sandbox::SandboxError;
+
+        let (d, sb) = project();
+        let path = tempfile::tempdir().unwrap();
+        let sb = sb.guard_commands(
+            &["cargo --handdown-no-such-flag"],
+            &[(
+                "PATH".to_string(),
+                path.path().to_string_lossy().into_owned(),
+            )],
+        );
+        let (_x, _s, rec) = recorder(&sb);
+        let err = create_file(&sb, &rec, "cargo.bat", "@exit /b 0\r\n").unwrap_err();
+        assert!(
+            matches!(err, ToolError::Sandbox(SandboxError::Shadow(_))),
+            "{err}"
+        );
+        assert!(!d.path().join("cargo.bat").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn existing_wrappers_remain_editable() {
+        let (d, sb) = project();
+        put(d.path(), "gradlew", b"old\n");
+        put(d.path(), "mvnw.cmd", b"old\n");
+        let path = tempfile::tempdir().unwrap();
+        let sb = sb.guard_commands(
+            &["gradlew test", "mvnw test"],
+            &[(
+                "PATH".to_string(),
+                path.path().to_string_lossy().into_owned(),
+            )],
+        );
+        let (_x, _s, rec) = recorder(&sb);
+        for (path, old, new) in [("gradlew", "old", "new"), ("mvnw.cmd", "old", "new")] {
+            let err = create_file(&sb, &rec, path, "replacement").unwrap_err();
+            assert!(matches!(err, ToolError::Exists(_)), "{path}: {err}");
+            assert_eq!(
+                edit_file(&sb, &rec, path, old, new).unwrap(),
+                format!("edited {path}: -1 +1 lines")
+            );
+        }
     }
 }
