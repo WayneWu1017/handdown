@@ -15,16 +15,16 @@ Compared with each other, the [2026-12-07 Basalt report](2026-12-07-basalt-model
 - **Test dates**: `2026-12-07` to `2026-12-08`
 - **llm-bridge version**: `0.3.0` (the version with Basalt support; release build)
 - **Inference machine**: `win-5060ti` (single GPU, handles one request at a time)
-- **Engines**: `strata` (both models were reloaded manually by the user in the desktop app), `basalt-0.7.1`; the §2.7 task-A-only retest used `basalt-0.7.1-effortend` (`basalt-0.7.1` plus a local patch, see the [hardware profile table](../hardware-profiles.md)), model configuration ID `flash-next-gsq-effortend`
+- **Engines**: `strata` (both models were reloaded manually by the user in the desktop app), `basalt` (v0.7.1; the §2.7 task-A-only retest applied a local `effort_end` patch, see the [hardware profile table](../hardware-profiles.md), keeping `flash-next-gsq` with `tail-role-token: 8678`)
 - **Cloud environment**: none. Delegation calls `delegate_task` directly via MCP (stdio) from a script, with no cloud agent involved, so cloud consumption cannot be measured here; only local performance is measured.
 - **The four new sets tested in this report (`12` runs each)**:
 
-| Short name | Model ID | Engine | Name on the engine | Name | Parameters |
-| --- | --- | --- | --- | --- | --- |
-| qwen4 (Strata) | `qwen4-q4kxl` | `strata` | `qwen4-35b-a3b-ud-q4_k_xl` | `Qwen4-35B-A3B UD-Q4_K_XL` | 35B (A3B, ~3B active per token) |
-| flash-next (Strata) | `flash-next-iq3s` | `strata` | `iq3_s` | `Qwen3.8-Flash-Next IQ3_S` (`GSQ-RCO-IQ3_S`, ~83.6 GB) | ~125B |
-| flash-next (Basalt) | `flash-next-iq3xxs` | `basalt-0.7.1` | `flash-next-xxs` | `Qwen3.8-Flash-Next UD-IQ3_XXS` (`Qwen3.8-FN-UD-IQ3_XXS.basalt`, 87.6 GB) | ~125B |
-| flash-next (Basalt, Strata's weights) | `flash-next-gsq` | `basalt-0.7.1` | `flash-next-gsq` | `Qwen3.8-Flash-Next GSQ-RCO IQ3_S` (`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`, 87.6 GB, converted from the GGUF used on Strata) | ~125B |
+| Short name | Model ID | Engine | Name | Parameters |
+| --- | --- | --- | --- | --- |
+| qwen4 (Strata) | `qwen4-q4kxl` | `strata` | `Qwen4-35B-A3B UD-Q4_K_XL` | 35B (A3B, ~3B active per token) |
+| flash-next (Strata) | `flash-next-iq3s` | `strata` | `Qwen3.8-Flash-Next IQ3_S` (`GSQ-RCO-IQ3_S`, ~83.6 GB) | ~125B |
+| flash-next (Basalt) | `flash-next-iq3xxs` | `basalt` | `Qwen3.8-Flash-Next UD-IQ3_XXS` (`Qwen3.8-FN-UD-IQ3_XXS.basalt`, 87.6 GB) | ~125B |
+| flash-next (Basalt, Strata's weights) | `flash-next-gsq` | `basalt` | `Qwen3.8-Flash-Next GSQ-RCO IQ3_S` (`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`, 87.6 GB, converted from the GGUF used on Strata) | ~125B |
 
 - **Existing data used for side-by-side comparison (not newly measured here; numbers taken from the original reports)**: `qwen4-nvfp4`, `flash-next-iq2xs` ([12-07](2026-12-07-basalt-model-switching.md), Basalt), and the 12-05 `qwen4-q4kxl`, `flash-next-iq3s` on Strata with the old llm-bridge version ([12-05](2026-12-05-model-comparison-real-tasks.md)).
 

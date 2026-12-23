@@ -11,14 +11,14 @@
 - **測試日期**：`2026-12-07`
 - **llm-bridge 版本**：`0.3.0`（含 Basalt 與依任務換模型功能的版本，release 建置）
 - **推論機**：`win-5060ti`（單 GPU，一次處理一個請求）
-- **引擎**：`basalt-0.7.1`（兩個模型都在上面跑）
+- **引擎**：`basalt`（v0.7.1，兩個模型都在上面跑）
 - **雲端環境**：無。委派由腳本直接透過 MCP（stdio）呼叫 `delegate_task`，沒有雲端 agent 參與，所以這裡量不到雲端消耗，只量地端表現。
 - **比較的兩個模型**：
 
-| 簡稱 | 模型代號 | 引擎上的名稱 | 名稱 | 參數量 |
-| --- | --- | --- | --- | --- |
-| qwen4 | `qwen4-nvfp4` | `qwen4` | `Qwen4-35B-A3B NVFP4` | 35B（A3B，每個 token 啟用約 3B） |
-| flash-next | `flash-next-iq2xs` | `flash-next` | `Qwen3.8-Flash-Next IQ2_XS`（79.9 GB） | 約 125B |
+| 簡稱 | 模型代號 | 名稱 | 參數量 |
+| --- | --- | --- | --- |
+| qwen4 | `qwen4-nvfp4` | `Qwen4-35B-A3B NVFP4` | 35B（A3B，每個 token 啟用約 3B） |
+| flash-next | `flash-next-iq2xs` | `Qwen3.8-Flash-Next IQ2_XS`（79.9 GB） | 約 125B |
 
 兩者的模型大小與量化都不同（約 125B 的模型配 `IQ2_XS`，對上 35B（A3B）的模型配 `NVFP4`），所以結果混合了兩個因素，無法分開歸因。`IQ2_XS` 這個名稱聽起來位元數很低，但 Unsloth 的動態量化（`UD-`）會把部分層留在較高位元：這個 pack 是 79.9 GB，和 12-05 報告在 Strata 上用的 `IQ3_S`（`Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S`，兩個分片合計約 83.6 GB）只差約 4%。所以不能只看名稱，就說這次的 flash-next 是「位元數低很多」的版本；兩個檔的量化配方也不同（`UD-` 對 `GSQ-RCO`），位元分配的差異沒有量過。
 

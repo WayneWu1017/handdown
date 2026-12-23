@@ -31,13 +31,13 @@
 
 多檔案的 Python API 省了 67.4% 的雲端用量，TypeScript API 用戶端則多用了 12.0%。詳見[中文實驗報告](docs/reports/ab-experiment/README.md)與[英文實測專區](docs/benchmarks.md)。
 
-29 批真實專案的實測，做到 v0.12.1 為止（[完整報告](docs/reports/field/README.md)）：
+33 批真實專案的實測，做到 v0.16.1 為止（[完整報告](docs/reports/field/README.md)）：
 
 | 指標 | 結果 |
 | --- | --- |
-| 委派任務通過率 | 115/164（約 70%） |
-| 協作通過率（地端程式碼有進入交付，含雲端補修過的） | 162/164（約 99%） |
-| 地端累計寫出的程式碼與測試 | 約 59,700 行 |
+| 委派任務通過率 | 127/182（約 70%） |
+| 協作通過率（地端程式碼有進入交付，含雲端補修過的） | 180/182（約 99%） |
+| 地端累計寫出的程式碼與測試 | 約 71,400 行 |
 | 地端 prompt cache 命中率 | 50%–100%（只有少數任務低於 79%） |
 
 另外用同一批任務比較不同地端模型（[模型比較](docs/reports/model-comparison/README.md)）：在 RTX 5060 Ti 16 GB 的 Strata 上，Qwen4-35B 與 Qwen3.8-Flash-Next 最近一次都是 12/12 通過，35B 明顯比較快。

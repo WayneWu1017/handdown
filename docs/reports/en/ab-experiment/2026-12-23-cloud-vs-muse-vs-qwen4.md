@@ -19,7 +19,7 @@ The same tasks, starting points and cloud model, done three ways: the cloud agen
 - **handdown version**: `0.16.1`
 - **Inference machine**: `win-5090` (single GPU)
 - **Engine**: `basalt` (version not recorded)
-- **Local models**: `muse-glimmer-nvfp4` (`Muse-Glimmer-1.5-30B NVFP4`), `qwen4-35b-a3b` (`Qwen4-35B-A3B`, weight quantization not confirmed)
+- **Local models**: `muse-glimmer-nvfp4` (`Muse-Glimmer-1.5-30B NVFP4`), `qwen4-nvfp4` (`Qwen4-35B-A3B NVFP4`)
 - **Cloud**: Claude Code `2.1.355` (`2.1.356` for the last 8 runs), model `claude-sonnet-5-5`, non-interactive `claude -p`, a new session for every run
 
 ## 1. Method

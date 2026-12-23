@@ -33,7 +33,7 @@ All eight configurations passed all six web runs. The differences in pass rate c
 
 ## A later trial: tool limits matter
 
-A [December 22 study](../reports/en/model-comparison/2026-12-22-muse-vs-qwen4-tool-limits.md) used six tasks from a different project on an RTX 5090, so its numbers do not belong in the table above. With the default 120 tool calls, Muse-Glimmer 30B passed 6/6 and Qwen4-35B-A3B passed 2/6. The four Qwen4 failures passed when redone with higher limits, using 171 to 317 tool calls. Passing acceptance did not mean the code was right: on six behavior tests added afterwards, the original implementation passed all, Muse 2 and Qwen4 3. Each cell ran once.
+A [December 22 study](../reports/en/model-comparison/2026-12-22-muse-vs-qwen4-tool-limits.md) used six tasks from a different project on an RTX 5090, so its numbers do not belong in the table above. With the default 120 tool calls, Muse-Glimmer 30B passed 6/6 and Qwen4-35B-A3B NVFP4 passed 2/6. The four Qwen4 failures passed when redone with higher limits, using 171 to 317 tool calls. Passing acceptance did not mean the code was right: on six behavior tests added afterwards, the original implementation passed all, Muse 2 and Qwen4 3. Each cell ran once.
 
 ## Why a high cache hit rate can still mean a long wait
 

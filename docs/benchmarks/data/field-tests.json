@@ -169,7 +169,7 @@
       "cloud": "Gemini 4 Hydrogen (High)",
       "machine": "win-5060ti",
       "engines": [
-        "basalt-0.7.2-effortend"
+        "basalt"
       ],
       "models": [
         "qwen4-nvfp4"
@@ -189,8 +189,7 @@
       "cloud": "Claude Code / Sonnet 5.5",
       "machine": "win-5060ti",
       "engines": [
-        "basalt-0.7.1-effortend",
-        "basalt-0.7.2-effortend"
+        "basalt"
       ],
       "models": [
         "qwen4-nvfp4"
@@ -250,7 +249,7 @@
       "cloud": "Claude Code / Sonnet 5.5",
       "machine": "win-5060ti",
       "engines": [
-        "basalt-0.7.3"
+        "basalt"
       ],
       "models": [
         "qwen4-nvfp4"
@@ -270,7 +269,7 @@
       "cloud": "Claude Code / Claude Sonnet 5.5",
       "machine": "win-5060ti",
       "engines": [
-        "basalt-0.7.3"
+        "basalt"
       ],
       "models": [
         "qwen4-nvfp4"
@@ -290,7 +289,7 @@
       "cloud": "Codex TUI / gpt-6.3-astra",
       "machine": "win-5090",
       "engines": [
-        "basalt-0.7.3"
+        "basalt"
       ],
       "models": [
         "qwen4-nvfp4"
@@ -313,7 +312,7 @@
         "basalt"
       ],
       "models": [
-        "qwen4-35b-a3b"
+        "qwen4-nvfp4"
       ],
       "passed": 4,
       "tasks": 5,
@@ -333,7 +332,7 @@
         "basalt"
       ],
       "models": [
-        "qwen4-35b-a3b"
+        "qwen4-nvfp4"
       ],
       "passed": 1,
       "tasks": 1,
@@ -353,7 +352,7 @@
         "basalt"
       ],
       "models": [
-        "qwen4-35b-a3b"
+        "qwen4-nvfp4"
       ],
       "passed": 1,
       "tasks": 6,
@@ -370,7 +369,7 @@
       "cloud": "Antigravity / Gemini 4 Hydrogen (High)",
       "machine": "win-5060ti",
       "engines": [
-        "basalt-0.7.3"
+        "basalt"
       ],
       "models": [
         "qwen4-nvfp4"
@@ -390,7 +389,7 @@
       "cloud": "Claude Code / Sonnet 5.5",
       "machine": "win-5060ti",
       "engines": [
-        "basalt-0.7.3"
+        "basalt"
       ],
       "models": [
         "qwen4-nvfp4"
@@ -413,7 +412,7 @@
         "basalt"
       ],
       "models": [
-        "qwen4-35b-a3b"
+        "qwen4-nvfp4"
       ],
       "passed": 0,
       "tasks": 4,
@@ -453,7 +452,7 @@
         "basalt"
       ],
       "models": [
-        "qwen4-35b-a3b"
+        "qwen4-nvfp4"
       ],
       "passed": 2,
       "tasks": 3,
@@ -473,7 +472,7 @@
         "basalt"
       ],
       "models": [
-        "qwen4-35b-a3b"
+        "qwen4-nvfp4"
       ],
       "passed": 1,
       "tasks": 1,
@@ -493,7 +492,7 @@
         "basalt"
       ],
       "models": [
-        "qwen4-35b-a3b"
+        "qwen4-nvfp4"
       ],
       "passed": 5,
       "tasks": 5,
@@ -553,7 +552,7 @@
         "basalt"
       ],
       "models": [
-        "qwen4-35b-a3b"
+        "qwen4-nvfp4"
       ],
       "passed": 3,
       "tasks": 3,
@@ -580,6 +579,86 @@
       "delivered": 5,
       "assisted": 5,
       "delivered_without_native_pass": 1,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-22-v0.14.0-rust-tokio-mcp.md",
+      "date": "2026-12-21–22",
+      "version": "v0.14.0",
+      "stack": "Rust / Tokio / Astro MCP",
+      "cloud": "Claude Code / Claude Sonnet 5.5",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 4,
+      "tasks": 8,
+      "delivered": 8,
+      "assisted": 6,
+      "delivered_without_native_pass": 4,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-22-v0.16.1-vue-aspnetcore.md",
+      "date": "2026-12-22",
+      "version": "v0.16.1",
+      "stack": "Vue 3 / TypeScript / ASP.NET Core",
+      "cloud": "Codex / GPT-6.3 Astra",
+      "machine": "win-5090",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "muse-glimmer-nvfp4"
+      ],
+      "passed": 6,
+      "tasks": 7,
+      "delivered": 7,
+      "assisted": 7,
+      "delivered_without_native_pass": 1,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-22-v0.16.1-rust-tauri-vanilla.md",
+      "date": "2026-12-22",
+      "version": "v0.16.1",
+      "stack": "Rust / Tauri / vanilla JS",
+      "cloud": "Claude Code / Sonnet 5.6",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "qwen4-nvfp4"
+      ],
+      "passed": 0,
+      "tasks": 1,
+      "delivered": 1,
+      "assisted": 1,
+      "delivered_without_native_pass": 1,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-22-v0.16.1-astro-typescript.md",
+      "date": "2026-12-22",
+      "version": "v0.16.1",
+      "stack": "Astro / TypeScript",
+      "cloud": "Antigravity / Gemini Hydrogen (High)",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "mistral-5-nano-preview-mxfp4"
+      ],
+      "passed": 2,
+      "tasks": 2,
+      "delivered": 2,
+      "assisted": 1,
+      "delivered_without_native_pass": 0,
       "evidence": "classified"
     }
   ]

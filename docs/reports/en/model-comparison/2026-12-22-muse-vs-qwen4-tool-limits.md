@@ -8,7 +8,7 @@ This is a controlled A/B comparison, separate from the [field reports](../field/
 
 ## Summary
 
-- Default limits (120 tool calls): `muse-glimmer-nvfp4` passed `6/6`, `qwen4-35b-a3b` passed `2/6`.
+- Default limits (120 tool calls): `muse-glimmer-nvfp4` passed `6/6`, `qwen4-nvfp4` passed `2/6`.
 - The 4 tasks Qwen4 failed were redone from the start with higher limits and passed `4/4`. They took `171`–`317` tool calls.
 - Local time summed over the passing run of each of the six tasks: Muse `57.2` minutes, Qwen4 `45.6` minutes. The limits differed, and the Qwen4 figure leaves out its earlier failed attempts.
 - **Passing acceptance does not mean the feature works.** Six behavior tests added afterwards against the T3 and T4 output passed on the original implementation, while Muse failed 4 and Qwen4 failed 3 ([section 4](#4-quality-check-after-the-runs)).
@@ -21,10 +21,10 @@ This is a controlled A/B comparison, separate from the [field reports](../field/
 - **Cloud agent**: none (a script called `delegate_task` over MCP), so only local behavior was measured.
 - **Models compared**:
 
-| Short name | Model code | Name on the engine | Name | Parameters |
-| --- | --- | --- | --- | --- |
-| Muse | `muse-glimmer-nvfp4` | `Muse-Glimmer-1.5-30B-NVFP4` | `Muse-Glimmer-1.5-30B NVFP4` | 30B |
-| Qwen4 | `qwen4-35b-a3b` | `Qwen4-35B-A3B` | `Qwen4-35B-A3B` (weight quantization not confirmed, KV `int8`) | 35B (A3B) |
+| Short name | Model code | Name | Parameters |
+| --- | --- | --- | --- |
+| Muse | `muse-glimmer-nvfp4` | `Muse-Glimmer-1.5-30B NVFP4` | 30B |
+| Qwen4 | `qwen4-nvfp4` | `Qwen4-35B-A3B NVFP4` (KV `int8`) | 35B (A3B) |
 
 The models differ in size, architecture and quantization, so a difference cannot be attributed to any one of them.
 
