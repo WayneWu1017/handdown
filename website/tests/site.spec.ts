@@ -250,16 +250,16 @@ test.describe('navigation', () => {
 
   test('benchmark summary counts derive from public data', async ({ page }) => {
     await page.goto('/');
-    // field-tests.json: 33 batches, 182 tasks; both experiment JSON files: 5 comparisons
-    await expect(page.locator('main')).toContainText('182');
+    // field-tests.json: 35 batches, 188 tasks; both experiment JSON files: 5 comparisons
+    await expect(page.locator('main')).toContainText('188');
     await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('5');
-    await expect(page.locator('main')).toContainText('180 of 182');
-    await expect(page.locator('main')).toContainText('the cloud agent helped with 72 of the 86 delivered tasks');
+    await expect(page.locator('main')).toContainText('186 of 188');
+    await expect(page.locator('main')).toContainText('the cloud agent helped with 78 of the 92 delivered tasks');
     await page.goto('/zh-tw/');
-    await expect(page.locator('main')).toContainText('182 項任務');
-    await expect(page.locator('main')).toContainText('180 項');
+    await expect(page.locator('main')).toContainText('188 項任務');
+    await expect(page.locator('main')).toContainText('186 項');
     await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('5');
-    await expect(page.locator('main')).toContainText('86 項交付中，有 72 項經過雲端助理');
+    await expect(page.locator('main')).toContainText('92 項交付中，有 78 項經過雲端助理');
   });
 
   test('slogan stays English in both locales and h1 describes the product', async ({ page }) => {

@@ -10,24 +10,24 @@ The **standalone pass rate** (native `success`) counts tasks where the local mod
 
 | Measure | Observed results |
 | --- | --- |
-| Coverage | 33 batches through `v0.16.1`. Strata ran 8 batches and Basalt ran 25. |
-| Standalone pass rate (native `success`) | **127/182 (69.8%)** overall. Strata 39/49 (79.6%), Basalt 88/133 (66.2%). |
-| Verified deliveries with local code | **180/182 (98.9%)** overall. Strata 49/49, Basalt 131/133. |
-| Local output | About 71,400+ lines of code and tests across 10,723+ local tool calls. |
-| Gross output equivalent | About 1,071.4k output tokens at 15 per line (Strata 202.0k, Basalt 869.4k). This excludes cloud instructions, review and fixes. In the `v0.2.0` batch, accounting for overhead brought the net estimate to −18.3k. |
+| Coverage | 35 batches through `v0.16.1`. Strata ran 8 batches and Basalt ran 27. |
+| Standalone pass rate (native `success`) | **131/188 (69.7%)** overall. Strata 39/49 (79.6%), Basalt 92/139 (66.2%). |
+| Verified deliveries with local code | **186/188 (98.9%)** overall. Strata 49/49, Basalt 137/139. |
+| Local output | About 73,900+ lines of code and tests across 11,330+ local tool calls. |
+| Gross output equivalent | About 1,108.6k output tokens at 15 per line (Strata 202.0k, Basalt 906.6k). This excludes cloud instructions, review and fixes. In the `v0.2.0` batch, accounting for overhead brought the net estimate to −18.3k. |
 | Prompt cache hit rate | 50%–100% where measured. Few tasks fell below 79%. The range excludes one single-turn connectivity check at 0%. |
 
 ### What counted as delivery?
 
-Independent and assisted successes both count, regardless of how much code the cloud agent added. **53 of the 55 tasks without a native pass still contributed code.** Of the remaining two tasks, one was partially completed and one failed to reach the local model server. The lowest measurable retention was about one fifth of the local work.
+Independent and assisted successes both count, regardless of how much code the cloud agent added. **55 of the 57 tasks without a native pass still contributed code.** Of the remaining two tasks, one was partially completed and one failed to reach the local model server. The lowest measurable retention was about one fifth of the local work.
 
-In the 21 batches with delivery classifications (88 tasks), **14/88** succeeded independently with zero cloud code edits, while 47 native passes still received cloud edits or follow-up checks. Twelve batches lacked delivery classifications. The review reconstructed them from reports, task records and Git history. Some outcomes could only be inferred from the narrative or the committed changes. The [batch breakdown](../../../benchmarks/real-world.md) marks these retrospective counts.
+In the 23 batches with delivery classifications (94 tasks), **14/94** succeeded independently with zero cloud code edits, while 51 native passes still received cloud edits or follow-up checks. Twelve batches lacked delivery classifications. The review reconstructed them from reports, task records and Git history. Some outcomes could only be inferred from the narrative or the committed changes. The [batch breakdown](../../../benchmarks/real-world.md) marks these retrospective counts.
 
 Line counts changed over time. Most early batches counted passing tasks. The two `Old` batches included all output, and `v0.3.0` included about 2,000 lines of UI code checked only by lint. The first task in `v0.6.0` added no lines and lacked an engine record. From `v0.8.0` onward, and for backfilled batches, the reports estimate how many local additions survived into verified delivery regardless of native status. Tool counts include failed attempts and early trials.
 
 ## What worked
 
-- **Scale.** The reports record more than 71,400 lines across 33 batches and over 10,723 tool calls.
+- **Scale.** The reports record more than 73,900 lines across 35 batches and over 11,330 tool calls.
 - **Work split by layer.** One batch delivered more than 10,000 lines across 8 tasks.
 - **Turnaround.** Most tasks in the 35B and 30B runs took minutes. These were uncontrolled observations.
 - **Follow-up work.** Local models often addressed review feedback on a subsequent attempt or continuation.
@@ -78,3 +78,5 @@ The delivery rate column below counts tasks whose local code reached a verified 
 | 2026-12-22 | `v0.16.1` | [Vue 3 / TypeScript / ASP.NET Core full-stack web app](2026-12-22-v0.16.1-vue-aspnetcore.md) | `Codex / GPT-6.3 Astra` | `win-5090` / `basalt` / `muse-glimmer-nvfp4` | `7/7` | About +6,452+ retained lines (96.8k equivalent tokens). Three backend tasks hit limits; frontend tasks retained over 90%. |
 | 2026-12-22 | `v0.16.1` | [Rust / Tauri / vanilla JS desktop app](2026-12-22-v0.16.1-rust-tauri-vanilla.md) | `Claude Code / Sonnet 5.6` | `win-5060ti` / `basalt` / `qwen4-nvfp4` | `1/1` | +642 retained lines (9.6k equivalent tokens). Rate-limit logic and UI tests shipped after cloud edits. |
 | 2026-12-22 | `v0.16.1` | [Astro / TypeScript web app](2026-12-22-v0.16.1-astro-typescript.md) | `Antigravity / Gemini Hydrogen (High)` | `win-5060ti` / `basalt` / `mistral-5-nano-preview-mxfp4` | `2/2` | +991 retained lines (14.9k equivalent tokens). Both passed in one round with 99.6% retention. |
+| 2026-12-23 | `v0.16.1` | [Python / Astro / TypeScript bilingual web app and pipeline](2026-12-23-v0.16.1-python-astro-typescript.md) | `Antigravity` | `win-5060ti` / `basalt` / `mistral-5-nano-preview-mxfp4` | `4/4` | +1,973 retained lines (29.6k equivalent tokens), 6.0% handoff ratio; two tasks hit the 120-call cap. |
+| 2026-12-23 | `v0.16.1` | [Vue 3 / TypeScript / ASP.NET Core full-stack web app](2026-12-23-v0.16.1-vue-aspnetcore.md) | `Codex / GPT-6` | `win-5090` / `basalt` / `muse-glimmer-nvfp4` | `2/2` | +507 retained lines (7.6k equivalent tokens), 42.6% handoff ratio; mockup layout was uncovered and rewritten in the UI. |

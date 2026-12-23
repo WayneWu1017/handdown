@@ -660,6 +660,46 @@
       "assisted": 1,
       "delivered_without_native_pass": 0,
       "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-23-v0.16.1-python-astro-typescript.md",
+      "date": "2026-12-23",
+      "version": "v0.16.1",
+      "stack": "Python / Astro / TypeScript 雙語網站與資料管線",
+      "cloud": "Antigravity",
+      "machine": "win-5060ti",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "mistral-5-nano-preview-mxfp4"
+      ],
+      "passed": 2,
+      "tasks": 4,
+      "delivered": 4,
+      "assisted": 4,
+      "delivered_without_native_pass": 2,
+      "evidence": "classified"
+    },
+    {
+      "source": "docs/reports/field/2026-12-23-v0.16.1-vue-aspnetcore.md",
+      "date": "2026-12-23",
+      "version": "v0.16.1",
+      "stack": "Vue 3 / TypeScript / ASP.NET Core",
+      "cloud": "Codex / GPT-6",
+      "machine": "win-5090",
+      "engines": [
+        "basalt"
+      ],
+      "models": [
+        "muse-glimmer-nvfp4"
+      ],
+      "passed": 2,
+      "tasks": 2,
+      "delivered": 2,
+      "assisted": 2,
+      "delivered_without_native_pass": 0,
+      "evidence": "classified"
     }
   ]
 }

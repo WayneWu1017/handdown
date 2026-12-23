@@ -9,7 +9,7 @@ How much cloud work can you hand to a local model? The answer depends on what yo
 | Question | What we measured |
 | --- | --- |
 | [When does delegation save cloud tokens?](benchmarks/cloud-savings.md) | Four comparisons of Claude Code with and without explicit delegation. See the per-task costs, wait times and cases where Claude Code had to take over. |
-| [Can I use it on my stack?](benchmarks/real-world.md) | 33 field reports covering 182 tasks, from Rust services to Vue interfaces and Flutter apps. 180 deliveries retained some local code, sometimes after substantial fixes. |
+| [Can I use it on my stack?](benchmarks/real-world.md) | 35 field reports covering 188 tasks, from Rust services to Vue interfaces and Flutter apps. 186 deliveries retained some local code, sometimes after substantial fixes. |
 | [Which model should I try?](benchmarks/model-comparison.md) | Three scripted studies. On Strata with handdown 0.3.0, both models passed 12/12 runs. Qwen4-35B averaged 78 seconds on Rust tasks versus 267 seconds for Flash-Next. |
 | [What ran on a 16 GB or 32 GB GPU?](benchmarks/hardware.md) | Two Windows machines, their host RAM, exact model configurations and engine settings. |
 | [What can go wrong?](benchmarks/failure-analysis.md) | Examples of hangs, exhausted tool budgets and passing tests that missed defects. Each case includes a practical check. |
