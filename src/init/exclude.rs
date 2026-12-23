@@ -10,24 +10,7 @@ pub const END: &str = "# handdown:end";
 /// relative to `root`) and, if that git dir has a `commondir` file (a linked worktree),
 /// the common dir it names: `info/exclude` lives there.
 pub fn exclude_path(root: &Path) -> Result<PathBuf, String> {
-    let dot_git = root.join(".git");
-    let git_dir = if dot_git.is_dir() {
-        dot_git
-    } else if dot_git.is_file() {
-        let text = std::fs::read_to_string(&dot_git).map_err(|e| format!(".git: {e}"))?;
-        let target = text
-            .lines()
-            .find_map(|l| l.strip_prefix("gitdir:"))
-            .map(str::trim)
-            .ok_or_else(|| ".git is a file without a `gitdir:` line".to_string())?;
-        root.join(target) // an absolute `target` replaces `root`
-    } else {
-        return Err(format!("{}: no .git here", root.display()));
-    };
-    let common = match std::fs::read_to_string(git_dir.join("commondir")) {
-        Ok(text) => git_dir.join(text.trim()),
-        Err(_) => git_dir,
-    };
+    let (_, common) = super::worktree::git_dirs(root)?;
     Ok(common.join("info").join("exclude"))
 }
 

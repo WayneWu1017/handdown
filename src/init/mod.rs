@@ -6,6 +6,7 @@ pub mod edit_toml;
 pub mod exclude;
 pub mod markdown;
 pub mod skill;
+pub mod worktree;
 
 use std::path::{Path, PathBuf};
 
@@ -323,6 +324,272 @@ fn apply_exclude(plan: ExcludePlan) -> Result<Action, String> {
     }
 }
 
+const WORKTREE_INCLUDE_REL: &str = worktree::WORKTREE_INCLUDE_REL;
+
+struct IncludePlan {
+    path: PathBuf,
+    old: Option<String>,
+    new: Option<String>,
+    created: bool,
+}
+
+/// Plan the `.worktreeinclude` block used by Claude Code's own worktree support.
+/// A tracked file is never edited: Claude would otherwise copy a changed tracked file too.
+fn plan_worktree_include(
+    root: &Path,
+    local: bool,
+    add: &[&str],
+    remove: &[&str],
+    notes: &mut Vec<String>,
+) -> Result<Option<IncludePlan>, String> {
+    let path = root.join(WORKTREE_INCLUDE_REL);
+    if exclude::is_tracked(root, WORKTREE_INCLUDE_REL) {
+        if local {
+            notes.push(format!(
+                "{WORKTREE_INCLUDE_REL} is tracked by git and was left unchanged: claude --worktree will not copy the setup unless the listed paths are added to it, or `handdown init --from-main` is run in the worktree"
+            ));
+        }
+        return Ok(None);
+    }
+    let old = read_existing(&path, WORKTREE_INCLUDE_REL)?;
+    if old.is_none() && !local {
+        return Ok(None);
+    }
+    let created = old.is_none();
+    let new = if local {
+        exclude::update(old.as_deref(), add, &[])
+    } else {
+        exclude::update(old.as_deref(), &[], remove)
+    };
+    Ok(Some(IncludePlan {
+        path,
+        old,
+        new,
+        created,
+    }))
+}
+
+fn apply_worktree_include(plan: IncludePlan) -> Result<Action, String> {
+    let err = |e: std::io::Error| format!("{WORKTREE_INCLUDE_REL}: {e}");
+    if plan.new == plan.old {
+        return Ok(Action::Unchanged);
+    }
+    match plan.new {
+        Some(text) => {
+            write_atomic(&plan.path, &text).map_err(err)?;
+            Ok(if plan.old.is_some() {
+                Action::Updated
+            } else {
+                Action::Created
+            })
+        }
+        None => {
+            // No user text remains after our block is removed.
+            std::fs::remove_file(&plan.path).map_err(err)?;
+            Ok(Action::Removed)
+        }
+    }
+}
+
+struct HookPlan {
+    path: PathBuf,
+    old: Option<String>,
+    change: HookChange,
+}
+
+enum HookChange {
+    Write,
+    Remove,
+    Keep,
+}
+
+fn automatic_worktree_note(reason: &str) -> String {
+    format!(
+        "new worktrees are not set up automatically ({reason}); add `{}` to the post-checkout hook",
+        worktree::MANUAL_HOOK
+    )
+}
+
+/// Plan the shared post-checkout hook. Local mode writes only our own hook; a foreign
+/// hook or a custom `core.hooksPath` is left alone and explained in the notes.
+fn plan_hook(
+    root: &Path,
+    local: bool,
+    notes: &mut Vec<String>,
+) -> Result<Option<HookPlan>, String> {
+    let path = match worktree::hook_path(root) {
+        Ok(path) => path,
+        Err(e) if local => return Err(e),
+        Err(_) => return Ok(None),
+    };
+    let old = match std::fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => {
+            if local {
+                notes.push(automatic_worktree_note(
+                    "the existing post-checkout hook could not be read and was left alone",
+                ));
+            }
+            return Ok(None);
+        }
+    };
+    if local {
+        if worktree::custom_hooks_path(root) {
+            notes.push(automatic_worktree_note(
+                "core.hooksPath is set and was left unchanged",
+            ));
+            return Ok(None);
+        }
+        if let Some(text) = &old {
+            if !worktree::is_ours(&path) {
+                notes.push(automatic_worktree_note(
+                    "an existing post-checkout hook is not handdown's and was left unchanged",
+                ));
+                return Ok(None);
+            }
+            if text == worktree::SCRIPT {
+                return Ok(Some(HookPlan {
+                    path,
+                    old,
+                    change: HookChange::Keep,
+                }));
+            }
+        }
+        Ok(Some(HookPlan {
+            path,
+            old,
+            change: HookChange::Write,
+        }))
+    } else {
+        if old.as_deref().is_some_and(|_| worktree::is_ours(&path)) {
+            Ok(Some(HookPlan {
+                path,
+                old,
+                change: HookChange::Remove,
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+}
+
+fn apply_hook(plan: HookPlan) -> Result<Action, String> {
+    let err = |e: std::io::Error| format!("{}: {e}", plan.path.display());
+    match plan.change {
+        HookChange::Keep => {
+            worktree::set_executable(&plan.path).map_err(err)?;
+            Ok(Action::Unchanged)
+        }
+        HookChange::Write => {
+            if let Some(parent) = plan.path.parent() {
+                std::fs::create_dir_all(parent).map_err(err)?;
+            }
+            let mut tmp = plan.path.as_os_str().to_owned();
+            tmp.push(".handdown-tmp");
+            let tmp = PathBuf::from(tmp);
+            std::fs::write(&tmp, worktree::SCRIPT).map_err(err)?;
+            if plan.old.is_some() {
+                // Windows cannot rename over an existing file.
+                std::fs::remove_file(&plan.path).map_err(err)?;
+            }
+            std::fs::rename(&tmp, &plan.path).map_err(err)?;
+            worktree::set_executable(&plan.path).map_err(err)?;
+            Ok(if plan.old.is_some() {
+                Action::Updated
+            } else {
+                Action::Created
+            })
+        }
+        HookChange::Remove => {
+            std::fs::remove_file(&plan.path).map_err(err)?;
+            Ok(Action::Removed)
+        }
+    }
+}
+
+/// The targets installed in a checkout that was set up with `init --local`.
+fn local_setup_targets(root: &Path) -> Vec<Target> {
+    let has_exclude = exclude::exclude_path(root)
+        .ok()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .is_some_and(|text| text.contains(exclude::START));
+    if !has_exclude {
+        return Vec::new();
+    }
+    ALL_TARGETS
+        .iter()
+        .copied()
+        .filter(|target| is_installed(*target, root))
+        .collect()
+}
+
+/// A linked worktree shares this exclude file and hook with its main checkout. If the
+/// main checkout has a local setup, changing them from the linked worktree would also
+/// change the main checkout's setup.
+fn linked_main_is_local(root: &Path) -> bool {
+    worktree::main_worktree(root).is_some_and(|main| !local_setup_targets(&main).is_empty())
+}
+
+/// Copy `.handdown.toml` once from the main checkout when the worktree does not have one.
+/// The copy is reported by the following `run_init` as created.
+fn copy_project_toml_from_main(root: &Path, main: &Path) -> Result<bool, String> {
+    let target = root.join(Kind::ProjectToml.rel());
+    match std::fs::symlink_metadata(&target) {
+        Ok(_) => return Ok(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("{}: {e}", target.display())),
+    }
+    let source = main.join(Kind::ProjectToml.rel());
+    if !source.is_file() {
+        return Ok(false);
+    }
+    let bytes = std::fs::read(&source).map_err(|e| format!("{}: {e}", source.display()))?;
+    std::fs::write(&target, bytes).map_err(|e| format!("{}: {e}", target.display()))?;
+    Ok(true)
+}
+
+pub fn run_init_from_main(path: &Path) -> Result<Outcome, String> {
+    let root = find_repo_root(path)?;
+    let Some(main) = worktree::main_worktree(&root) else {
+        return Ok(Outcome {
+            root,
+            files: Vec::new(),
+            notes: vec![
+                "this is not a linked git worktree: nothing was copied from the main checkout"
+                    .into(),
+            ],
+        });
+    };
+    let targets = local_setup_targets(&main);
+    if targets.is_empty() {
+        return Ok(Outcome {
+            root,
+            files: Vec::new(),
+            notes: vec![
+                "the main checkout is not set up with `init --local`: nothing was copied".into(),
+            ],
+        });
+    }
+    let copied = copy_project_toml_from_main(&root, &main)?;
+    let mut outcome = run_init(&InitOptions {
+        path: root,
+        targets,
+        verify: None,
+        force: false,
+        local: true,
+    })?;
+    if copied
+        && let Some(file) = outcome
+            .files
+            .iter_mut()
+            .find(|file| file.rel == Kind::ProjectToml.rel())
+    {
+        file.action = Action::Created;
+    }
+    Ok(outcome)
+}
+
 fn rels(kinds: &[Kind]) -> Vec<&'static str> {
     kinds.iter().map(|k| k.rel()).collect()
 }
@@ -399,14 +666,48 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
         });
     }
 
-    let exclude_plan = if opts.local {
-        plan_exclude(&root, &rels(&wanted), &[], true)?
-    } else {
-        let all = rels(&kinds_for(&opts.targets, Mode::Both));
-        plan_exclude(&root, &[], &all, false)?
-    };
-
+    let shared_main_is_local = !opts.local && linked_main_is_local(&root);
     let mut notes: Vec<String> = left.iter().map(|(_, why)| why.clone()).collect();
+    let include_plan = if shared_main_is_local {
+        None
+    } else if opts.local && opts.targets.contains(&Target::Claude) {
+        let add = rels(&wanted);
+        plan_worktree_include(&root, true, &add, &[], &mut notes)?
+    } else if !opts.local && opts.targets.contains(&Target::Claude) {
+        let remove = rels(&kinds_for(&ALL_TARGETS, Mode::Both));
+        plan_worktree_include(&root, false, &[], &remove, &mut notes)?
+    } else {
+        None
+    };
+    let mut exclude_add = if opts.local {
+        rels(&wanted)
+    } else {
+        Vec::new()
+    };
+    let mut exclude_remove = if opts.local {
+        Vec::new()
+    } else {
+        rels(&kinds_for(&opts.targets, Mode::Both))
+    };
+    if let Some(include) = &include_plan {
+        if opts.local && include.created {
+            exclude_add.push(WORKTREE_INCLUDE_REL);
+        } else if !opts.local && include.new.is_none() {
+            exclude_remove.push(WORKTREE_INCLUDE_REL);
+        }
+    }
+    let exclude_plan = if shared_main_is_local {
+        None
+    } else if opts.local {
+        plan_exclude(&root, &exclude_add, &[], true)?
+    } else {
+        plan_exclude(&root, &[], &exclude_remove, false)?
+    };
+    let hook_plan = if shared_main_is_local {
+        None
+    } else {
+        plan_hook(&root, opts.local, &mut notes)?
+    };
     let installed: Vec<&str> = [
         (Kind::ClaudeSkill, "/handdown in Claude Code"),
         (
@@ -492,6 +793,18 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
     };
     let mut files = apply(plan)?;
     files.extend(exclude_row);
+    if let Some(include) = include_plan {
+        files.push(FileResult {
+            rel: WORKTREE_INCLUDE_REL.to_string(),
+            action: apply_worktree_include(include)?,
+        });
+    }
+    if let Some(hook) = hook_plan {
+        files.push(FileResult {
+            rel: worktree::HOOK_REL.to_string(),
+            action: apply_hook(hook)?,
+        });
+    }
     if files
         .iter()
         .any(|f| f.rel == Kind::AgRule.rel() && f.action == Action::Removed)
@@ -511,6 +824,7 @@ pub fn run_uninit(opts: &InitOptions) -> Result<Outcome, String> {
         .collect();
     let removing = rels(&kinds);
     let left = skills_to_leave(&root, &kinds);
+    let shared_main_is_local = linked_main_is_local(&root);
     for (kind, path) in resolve_kinds(&root, kinds)? {
         if left.iter().any(|(k, _)| *k == kind) {
             continue;
@@ -535,12 +849,45 @@ pub fn run_uninit(opts: &InitOptions) -> Result<Outcome, String> {
         });
     }
     let mut files = apply(plan)?;
-    if let Some(ep) = plan_exclude(&root, &[], &removing, false)? {
-        let action = apply_exclude(ep)?;
-        if action != Action::Unchanged {
+    let target_stays = ALL_TARGETS
+        .iter()
+        .copied()
+        .filter(|target| !opts.targets.contains(target))
+        .any(|target| is_installed(target, &root));
+    let claude_stops =
+        opts.targets.contains(&Target::Claude) && !is_installed(Target::Claude, &root);
+    let include_plan = if shared_main_is_local || !claude_stops {
+        None
+    } else {
+        // The block only serves Claude Code's worktrees, so all of it goes.
+        let all = rels(&kinds_for(&ALL_TARGETS, Mode::Both));
+        plan_worktree_include(&root, false, &[], &all, &mut Vec::new())?
+    };
+    let mut exclude_remove = removing;
+    // A file that keeps the user's own lines was never in the exclude list.
+    if include_plan.as_ref().is_some_and(|p| p.new.is_none()) {
+        exclude_remove.push(WORKTREE_INCLUDE_REL);
+    }
+    if !shared_main_is_local {
+        if let Some(ep) = plan_exclude(&root, &[], &exclude_remove, false)? {
+            let action = apply_exclude(ep)?;
+            if action != Action::Unchanged {
+                files.push(FileResult {
+                    rel: EXCLUDE_REL.to_string(),
+                    action,
+                });
+            }
+        }
+        if !target_stays && let Some(hook) = plan_hook(&root, false, &mut Vec::new())? {
             files.push(FileResult {
-                rel: EXCLUDE_REL.to_string(),
-                action,
+                rel: worktree::HOOK_REL.to_string(),
+                action: apply_hook(hook)?,
+            });
+        }
+        if let Some(include) = include_plan {
+            files.push(FileResult {
+                rel: WORKTREE_INCLUDE_REL.to_string(),
+                action: apply_worktree_include(include)?,
             });
         }
     }
@@ -1127,8 +1474,8 @@ mod tests {
         for f in &o.files {
             assert_eq!(f.action, Action::Unchanged, "{}", f.rel);
         }
-        // The files plus the exclude row, which local mode always reports.
-        assert_eq!(o.files.len(), LOCAL_FILES.len() + 1);
+        // The files plus the exclude, include, and post-checkout rows.
+        assert_eq!(o.files.len(), LOCAL_FILES.len() + 3);
     }
 
     #[test]
@@ -1573,5 +1920,214 @@ mod tests {
         o.targets = vec![Target::Claude];
         run_uninit(&o).unwrap();
         assert!(p.join(AGENTS_SKILL).is_file());
+    }
+
+    #[test]
+    fn local_init_installs_our_hook_and_shared_init_removes_it() {
+        let d = repo();
+        let p = d.path();
+        let hook = p.join(".git/hooks/post-checkout");
+        let o = run_init(&local_opts(p)).unwrap();
+        assert_eq!(action_of(&o, worktree::HOOK_REL), Some(Action::Created));
+        assert_eq!(std::fs::read_to_string(&hook).unwrap(), worktree::SCRIPT);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&hook).unwrap().permissions().mode() & 0o777,
+                0o755
+            );
+        }
+        let o = run_init(&local_opts(p)).unwrap();
+        assert_eq!(action_of(&o, worktree::HOOK_REL), Some(Action::Unchanged));
+        std::fs::write(
+            &hook,
+            format!("# old handdown version\n{}\n", worktree::MARKER),
+        )
+        .unwrap();
+        let o = run_init(&local_opts(p)).unwrap();
+        assert_eq!(action_of(&o, worktree::HOOK_REL), Some(Action::Updated));
+        assert_eq!(std::fs::read_to_string(&hook).unwrap(), worktree::SCRIPT);
+        let o = run_init(&opts(p)).unwrap();
+        assert_eq!(action_of(&o, worktree::HOOK_REL), Some(Action::Removed));
+        assert!(!hook.exists());
+    }
+
+    #[test]
+    fn local_init_leaves_a_foreign_hook_and_explains_the_manual_line() {
+        let d = repo();
+        let p = d.path();
+        let hook = p.join(".git/hooks/post-checkout");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        std::fs::write(&hook, "#!/bin/sh\necho mine\n").unwrap();
+        let o = run_init(&local_opts(p)).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&hook).unwrap(),
+            "#!/bin/sh\necho mine\n"
+        );
+        assert_eq!(action_of(&o, worktree::HOOK_REL), None);
+        let notes = o.notes.join("\n");
+        assert!(notes.contains("not set up automatically"), "{notes}");
+        assert!(notes.contains(worktree::MANUAL_HOOK), "{notes}");
+    }
+
+    #[test]
+    fn worktreeinclude_lists_the_local_files_and_goes_with_claude() {
+        let Some(d) = real_repo() else { return };
+        let p = d.path();
+        let o = run_init(&local_opts(p)).unwrap();
+        assert_eq!(action_of(&o, ".worktreeinclude"), Some(Action::Created));
+        let text = read(p, ".worktreeinclude");
+        for f in LOCAL_FILES {
+            assert!(text.contains(&format!("/{f}\n")), "{f}: {text}");
+        }
+        assert_eq!(git(p, &["status", "--porcelain"]), "");
+        let mut claude_only = opts(p);
+        claude_only.targets = vec![Target::Claude];
+        run_uninit(&claude_only).unwrap();
+        assert!(!p.join(".worktreeinclude").exists());
+        assert_eq!(git(p, &["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn worktreeinclude_keeps_the_users_own_lines() {
+        let d = repo();
+        let p = d.path();
+        std::fs::write(p.join(".worktreeinclude"), ".env\n").unwrap();
+        run_init(&local_opts(p)).unwrap();
+        assert!(read(p, ".worktreeinclude").starts_with(".env\n"));
+        assert!(!exclude_text(p).contains("/.worktreeinclude"));
+        run_uninit(&opts(p)).unwrap();
+        assert_eq!(read(p, ".worktreeinclude"), ".env\n");
+    }
+
+    #[test]
+    fn a_tracked_worktreeinclude_is_left_alone_with_a_note() {
+        let Some(d) = real_repo() else { return };
+        let p = d.path();
+        std::fs::write(p.join(".worktreeinclude"), ".env\n").unwrap();
+        git(p, &["add", ".worktreeinclude"]);
+        git(p, &["commit", "-q", "-m", "base"]);
+        let o = run_init(&local_opts(p)).unwrap();
+        assert_eq!(read(p, ".worktreeinclude"), ".env\n");
+        assert_eq!(action_of(&o, ".worktreeinclude"), None);
+        assert!(
+            o.notes
+                .iter()
+                .any(|n| n.contains(".worktreeinclude is tracked"))
+        );
+    }
+
+    #[test]
+    fn switching_to_shared_removes_the_worktreeinclude() {
+        let d = repo();
+        let p = d.path();
+        run_init(&local_opts(p)).unwrap();
+        run_init(&opts(p)).unwrap();
+        assert!(!p.join(".worktreeinclude").exists());
+        assert!(!exclude_text(p).contains("handdown"), "{}", exclude_text(p));
+    }
+
+    #[test]
+    fn partial_uninit_keeps_the_hook_while_another_target_stays() {
+        let d = repo();
+        let p = d.path();
+        run_init(&local_opts(p)).unwrap();
+        let hook = p.join(".git/hooks/post-checkout");
+        let mut o = opts(p);
+        o.targets = vec![Target::Codex];
+        run_uninit(&o).unwrap();
+        assert!(worktree::is_ours(&hook));
+    }
+
+    #[test]
+    fn from_main_on_a_main_checkout_writes_nothing() {
+        let d = repo();
+        let o = run_init_from_main(d.path()).unwrap();
+        assert!(o.files.is_empty());
+        assert!(o.notes.iter().any(|n| n.contains("not a linked")));
+        assert!(!d.path().join(".mcp.json").exists());
+    }
+
+    #[test]
+    fn from_main_requires_an_actual_local_setup() {
+        let Some(d) = real_repo() else { return };
+        let p = d.path();
+        std::fs::write(p.join("README.md"), "base\n").unwrap();
+        git(p, &["add", "README.md"]);
+        git(p, &["commit", "-q", "-m", "base"]);
+        std::fs::write(p.join(".handdown.toml"), "verify = \"make\"\n").unwrap();
+        let outer = tempfile::tempdir().unwrap();
+        let wt = outer.path().join("wt");
+        git(
+            p,
+            &["worktree", "add", "-q", "-b", "wt", wt.to_str().unwrap()],
+        );
+        let o = run_init_from_main(&wt).unwrap();
+        assert!(o.files.is_empty());
+        assert!(o.notes.iter().any(|n| n.contains("not set up")));
+        assert!(!wt.join(".mcp.json").exists());
+    }
+
+    #[test]
+    fn from_main_copies_the_custom_toml_once() {
+        let Some(d) = real_repo() else { return };
+        let p = d.path();
+        std::fs::write(p.join("README.md"), "base\n").unwrap();
+        git(p, &["add", "README.md"]);
+        git(p, &["commit", "-q", "-m", "base"]);
+        run_init(&local_opts(p)).unwrap();
+        let custom = "# custom main settings\nverify = \"make custom\"\n";
+        std::fs::write(p.join(".handdown.toml"), custom).unwrap();
+        // Test the explicit command, not the hook's automatic run during worktree creation.
+        std::fs::remove_file(p.join(".git/hooks/post-checkout")).unwrap();
+        let outer = tempfile::tempdir().unwrap();
+        let wt = outer.path().join("new worktree");
+        let wt_text = wt.to_str().unwrap();
+        git(p, &["worktree", "add", "-q", "-b", "wt", wt_text]);
+        assert!(wt.join(".git").is_file(), "worktree was not created");
+
+        let o = run_init_from_main(&wt).unwrap();
+        assert_eq!(action_of(&o, ".handdown.toml"), Some(Action::Created));
+        assert_eq!(
+            std::fs::read(wt.join(".handdown.toml")).unwrap(),
+            custom.as_bytes()
+        );
+        assert!(wt.join(".mcp.json").is_file());
+        let again = run_init_from_main(&wt).unwrap();
+        assert!(again.files.iter().all(|f| f.action == Action::Unchanged));
+        assert_eq!(
+            std::fs::read(wt.join(".handdown.toml")).unwrap(),
+            custom.as_bytes()
+        );
+    }
+
+    #[test]
+    fn linked_worktree_uninit_and_shared_init_leave_main_shared_state() {
+        let Some(d) = real_repo() else { return };
+        let p = d.path();
+        std::fs::write(p.join("README.md"), "base\n").unwrap();
+        git(p, &["add", "README.md"]);
+        git(p, &["commit", "-q", "-m", "base"]);
+        run_init(&local_opts(p)).unwrap();
+        let outer = tempfile::tempdir().unwrap();
+        let wt = outer.path().join("wt");
+        git(
+            p,
+            &["worktree", "add", "-q", "-b", "wt", wt.to_str().unwrap()],
+        );
+        assert!(wt.join(".git").is_file());
+        let exclude = exclude::exclude_path(&wt).unwrap();
+        let hook = worktree::hook_path(&wt).unwrap();
+        let exclude_before = std::fs::read(&exclude).unwrap();
+        let hook_before = std::fs::read(&hook).unwrap();
+
+        run_uninit(&opts(&wt)).unwrap();
+        assert_eq!(std::fs::read(&exclude).unwrap(), exclude_before);
+        assert_eq!(std::fs::read(&hook).unwrap(), hook_before);
+
+        run_init(&opts(&wt)).unwrap();
+        assert_eq!(std::fs::read(&exclude).unwrap(), exclude_before);
+        assert_eq!(std::fs::read(&hook).unwrap(), hook_before);
     }
 }

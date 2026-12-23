@@ -50,6 +50,9 @@ enum Command {
         /// delegation guidance in client-local places instead of CLAUDE.md / AGENTS.md.
         #[arg(long)]
         local: bool,
+        /// In a new git worktree: copy the setup of the main checkout (which used --local).
+        #[arg(long, conflicts_with_all = ["verify", "target", "force", "local"])]
+        from_main: bool,
     },
     /// Set this computer's server type, address, model and API key (asks when run in a terminal).
     Config {
@@ -158,7 +161,14 @@ fn main() -> anyhow::Result<()> {
             verify,
             force,
             local,
-        }) => run_setup(true, path, target, verify, force, local),
+            from_main,
+        }) => {
+            if from_main {
+                run_setup_from_main(path)
+            } else {
+                run_setup(true, path, target, verify, force, local)
+            }
+        }
         Some(Command::Uninit { path, target }) => {
             run_setup(false, path, target, None, false, false)
         }
@@ -312,6 +322,23 @@ fn run_stats(last: Option<String>, project: Option<PathBuf>, json: bool) {
     } else {
         let window = last.as_deref();
         print!("{}", handdown::stats::render_text(&summary, window));
+    }
+}
+
+fn run_setup_from_main(path: Option<PathBuf>) -> anyhow::Result<()> {
+    let path = match path {
+        Some(path) => path,
+        None => std::env::current_dir()?,
+    };
+    match setup::run_init_from_main(&path) {
+        Ok(outcome) => {
+            println!("{}", setup::render_outcome(&outcome, "init --from-main"));
+            Ok(())
+        }
+        Err(e) => {
+            eprintln!("handdown init --from-main: {e}");
+            std::process::exit(1);
+        }
     }
 }
 
