@@ -32,8 +32,13 @@ AB_IDS = {
     "2026-12-18-rerun-adjacent-ab.md": "paired",
     "2026-12-18-pilot-private-projects.md": "pilot",
     "2026-12-23-cloud-vs-muse-vs-qwen4.md": "two-models",
+    "2026-12-23-mistral-5-nano.md": "mistral",
 }
-AB_BASELINES = {"2026-12-15-rerun-v0.11.1.md": "initial"}
+AB_BASELINES = {
+    "2026-12-15-rerun-v0.11.1.md": "initial",
+    # A later model run on the multi-arm tasks, against that report's cloud-only runs.
+    "2026-12-23-mistral-5-nano.md": "two-models",
+}
 INITIAL_NOTE = (
     "The appendix omits four T8 rows. Both totals use the published group figures."
 )
@@ -489,7 +494,8 @@ def _report_models(text: str, source: str, appendix_arms: tuple[str, ...]) -> di
             elif totals:
                 break
         break
-    arms = tuple(arm for arm in totals if arm != "B") or tuple(
+    # A follow-up report may repeat the baseline's arms in its totals for comparison.
+    arms = tuple(arm for arm in totals if arm != "B" and arm in appendix_arms) or tuple(
         arm for arm in appendix_arms if arm != "B"
     )
     if not arms:
@@ -560,7 +566,7 @@ def build_ab_experiments(root: Path | None = None) -> dict:
         arms = {row["arm"] for row in rows}
         is_pair = arms == {"A", "B"} or (arms == {"A"} and baseline_id)
         delegated_arms = arms - {"B"}
-        is_multi = "B" in arms and len(delegated_arms) >= 2 and all(
+        is_multi = ("B" in arms and len(delegated_arms) >= 2 or "B" not in arms and baseline_id) and all(
             re.fullmatch(r"A-[A-Z0-9]+", arm) for arm in delegated_arms
         )
         if not is_pair and not is_multi:
@@ -622,10 +628,14 @@ def build_three_way_experiments(root: Path | None = None) -> dict:
         source = report["source"]
         rows = report["rows"]
         arms = tuple(dict.fromkeys(row["arm"] for row in rows))
-        is_pair = set(arms) == {"A", "B"} or (set(arms) == {"A"} and report["baseline_id"])
+        baseline_id = report["baseline_id"]
+        is_pair = set(arms) == {"A", "B"} or (set(arms) == {"A"} and baseline_id)
         if is_pair:
             continue
         delegated_arms = set(arms) - {"B"}
+        if baseline_id:
+            experiments.append(_follow_up(report, experiments))
+            continue
         if "B" not in arms or len(delegated_arms) < 2 or not all(
             re.fullmatch(r"A-[A-Z0-9]+", arm) for arm in delegated_arms
         ):
@@ -661,6 +671,44 @@ def build_three_way_experiments(root: Path | None = None) -> dict:
             "runs": rows,
         })
     return {"experiments": experiments}
+
+
+def _follow_up(report: dict, earlier: list[dict]) -> dict:
+    """A report of new delegated arms only, compared with the cloud-only runs of an earlier multi-arm report."""
+    source, rows = report["source"], report["rows"]
+    base = next((e for e in earlier if e["id"] == report["baseline_id"]), None)
+    if base is None:
+        raise ValueError(f"{source}: no multi-arm baseline {report['baseline_id']}")
+    arms = tuple(dict.fromkeys(row["arm"] for row in rows))
+    if not all(re.fullmatch(r"A-[A-Z0-9]+", arm) for arm in arms):
+        raise ValueError(f"{source}: a reused baseline takes only new A-* arms, got {sorted(arms)}")
+    cloud_attempts = {(r["task"], r["attempt"]) for r in base["runs"] if r["arm"] == "B"}
+    for arm in arms:
+        attempts = {(r["task"], r["attempt"]) for r in rows if r["arm"] == arm}
+        if attempts != cloud_attempts:
+            raise ValueError(f"{source}: unmatched attempts for {arm}: {sorted(attempts ^ cloud_attempts)}")
+    models = _report_models(report["text"], source, arms)
+    cloud, cloud_s = base["cloud_tokens"], base["cloud_seconds"]
+    return {
+        "source": source,
+        "id": report["id"],
+        "version": report["version"],
+        **{key: report[key] for key in ("date", "title", "summary")},
+        "baseline_id": report["baseline_id"],
+        "cloud_tokens": cloud,
+        "cloud_seconds": cloud_s,
+        "delegated": [
+            {
+                "arm": arm,
+                "model": models[arm],
+                "delegated_tokens": _arm_sum(rows, arm),
+                "savings_pct": round((cloud - _arm_sum(rows, arm)) / cloud * 100, 1),
+                "delegated_seconds": _arm_seconds(rows, arm),
+            }
+            for arm in models
+        ],
+        "runs": rows,
+    }
 
 
 def dump(data: dict) -> str:

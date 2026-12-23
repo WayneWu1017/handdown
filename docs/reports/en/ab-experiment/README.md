@@ -12,7 +12,7 @@ We reconstructed tasks from real commits. Both workflows started from the parent
 
 ## Experiments
 
-The first percentage is the median saving across tasks. The second uses total price-weighted cloud usage. The four experiments share some tasks or controls, so their results are listed separately.
+The first percentage is the median saving across tasks. The second uses total price-weighted cloud usage. These experiments share some tasks or controls, so their results are listed separately.
 
 | Date and report | Local model | Tasks × attempts × arms | Median / total savings | Findings |
 | --- | --- | --- | --- | --- |
@@ -21,3 +21,4 @@ The first percentage is the median saving across tasks. The second uses total pr
 | [2026-12-18 · Paired rerun](2026-12-18-rerun-adjacent-ab.md) | Same setup | 7 × 2 × 2 = 28, adjacent A/B runs, T2 omitted | 23.5% / 27.2% | All 28 runs passed without hanging on `0.12.1` plus two unmerged changes. The same seven tasks showed no clear shift across trials. #63 reduced `git diff` calls without a measurable usage saving. |
 | [2026-12-18 · Private project pilot](2026-12-18-pilot-private-projects.md) | Same setup | 11 × 1 × 2 = 22, two private C# / TypeScript projects | 38.0% / 50.1% | All runs passed without hanging. Large tasks saved over 50%. One task cost more with delegation. Each workflow ran just once per task, limiting comparison with the earlier trials. |
 | [2026-12-23 three arms](2026-12-23-cloud-vs-muse-vs-qwen4.md) | `Muse-Glimmer-1.5-30B NVFP4`, `Qwen4-35B-A3B NVFP4` (`win-5090`, `basalt`) | `13` tasks, `60` runs (large tasks once per arm) | Totals: Muse `65.0%`, Qwen4 `66.5%` | All arms passed acceptance; large tasks saved over `80%` at about `2`–`3` times the time; hidden behavior tests found bugs in all three arms |
+| [2026-12-23 Mistral follow-up](2026-12-23-mistral-5-nano.md) | `Mistral-5-Nano-Preview MXFP4` (`win-5090`, `basalt`) | `13` tasks, `20` runs (cloud-only runs reused from the three arms) | Total: `66.0%` | `19/20` passed acceptance (the failure is a known flaky test); savings close to the other two models, longest wall time; a different batch with a newer handdown |

@@ -48,6 +48,13 @@ const pilotMedian = pilotChanges.length % 2 === 0
   ? (pilotChanges[pilotChanges.length / 2 - 1] + pilotChanges[pilotChanges.length / 2]) / 2
   : pilotChanges[Math.floor(pilotChanges.length / 2)];
 
+// A later run of one more local model against the three-arm cloud-only runs.
+const followUp = experiments.find((experiment) => experiment.id === 'mistral');
+if (!followUp || followUp.kind !== 'multi') {
+  throw new Error('The token-savings guide requires the Mistral follow-up');
+}
+const mistralArm = followUp.arms[0];
+
 const size = taskSizeBreakdown(threeWayExperiment.id);
 const museArm = threeWayExperiment.arms.find((arm) => arm.model.includes('muse'));
 const qwenArm = threeWayExperiment.arms.find((arm) => arm.model.includes('qwen4'));
@@ -97,8 +104,8 @@ const largeRange = largeChanges.length > 0
   : null;
 const latestScopeNote = scopeParts.length > 0 && largeRange
   ? (zh
-    ? `T4 是兩個委派組都比純雲端貴的題目（${scopeParts.join('、')}），而大型 W2／W5 的用量變化為 ${largeRange}。這說明任務規模會明顯影響省幅。`
-    : `T4 is the losing case for both delegated arms (${scopeParts.join(' and ')}), while large W2/W5 show usage changes of ${largeRange}. Task scope therefore drives the savings.`)
+    ? `T4 是每個委派組都比純雲端貴的題目（${scopeParts.join('、')}），而大型 W2／W5 的用量變化為 ${largeRange}。這說明任務規模會明顯影響省幅。`
+    : `T4 is the losing case for every delegated arm (${scopeParts.join(' and ')}), while large W2/W5 show usage changes of ${largeRange}. Task scope therefore drives the savings.`)
   : (zh
     ? '逐題結果顯示任務規模會影響省幅；請將每個地端組與同一題的純雲端基準比較。'
     : 'Per-task results show why task scope drives savings; compare each arm with its own cloud-only baseline for the same task.');
@@ -141,9 +148,9 @@ const COPY = zh
         '實測數據：將跨檔案程式任務委派給本地端 LLM，減少 Claude Code Token 用量，並比較各題雲端用量與耗時。',
       eyebrow: 'HANDDOWN   /   實測指南',
       h1: '如何用本地端 LLM 減少 Claude Code Token 用量（實測數據分析）',
-      lead: '委派給本地端模型可以減少雲端用量，但不是每個任務都划算。這篇文章用全部五組對照實驗說明何時值得試試。',
+      lead: '委派給本地端模型可以減少雲端用量，但不是每個任務都划算。這篇文章用全部六組對照實驗說明何時值得試試。',
       tldrTitle: 'TL;DR — 實測摘要',
-      tldr: `橫跨全部五組實驗看，12 月 23 日的三組對照在 13 題合計省下 ${museArm.savingsPct.toFixed(1)}%（Muse）與 ${qwenArm.savingsPct.toFixed(1)}%（Qwen4）加權雲端用量，大型 W1–W6 則分別省 ${largeMuse.savingsPct.toFixed(1)}% 與 ${largeQwen.savingsPct.toFixed(1)}%，小中題仍落在約 27%–42% 的較低省幅區間。早先在 RTX 5060 Ti 上的相鄰重跑（paired）省 ${pairedExperiment.savingsPct?.toFixed(1)}%，11 題私有專案試跑（pilot）省 ${pilotSavingsPct.toFixed(1)}%（各題中位數 ${pilotMedian.toFixed(1)}%），可簡短視為較早的 5060 Ti 背景，不是最新實驗的主角。`,
+      tldr: `橫跨全部六組實驗看，12 月 23 日的三組對照在 13 題合計省下 ${museArm.savingsPct.toFixed(1)}%（Muse）與 ${qwenArm.savingsPct.toFixed(1)}%（Qwen4）加權雲端用量，大型 W1–W6 則分別省 ${largeMuse.savingsPct.toFixed(1)}% 與 ${largeQwen.savingsPct.toFixed(1)}%，小中題仍落在約 27%–42% 的較低省幅區間。早先在 RTX 5060 Ti 上的相鄰重跑（paired）省 ${pairedExperiment.savingsPct?.toFixed(1)}%，11 題私有專案試跑（pilot）省 ${pilotSavingsPct.toFixed(1)}%（各題中位數 ${pilotMedian.toFixed(1)}%），可簡短視為較早的 5060 Ti 背景，不是最新實驗的主角。`,
       whyTitle: '為什麼委派能省下雲端 Token？',
       why: '雲端 agent 每輪都會重讀整段對話。委派後，本地端模型可以在本地吸收「讀檔 → 修改 → 編譯失敗 → 修正」的迴圈，雲端只讀取精簡報告與 diff。規劃完成後，也建議開一個全新的雲端對話再執行，避免重讀約 180k Token 的規劃 context。',
       scaleTitle: '任務規模決定省幅',
@@ -152,15 +159,15 @@ const COPY = zh
       scaleLarge: `RTX 5090 的 W1–W6 大型全端任務省幅更高：Muse ${largeMuse.savingsPct.toFixed(1)}%（中位數 ${largeMuse.medianPct.toFixed(1)}%），Qwen4 ${largeQwen.savingsPct.toFixed(1)}%（中位數 ${largeQwen.medianPct.toFixed(1)}%）。`,
       scaleTotals: `全部 13 題合計，Muse 省 ${museArm.savingsPct.toFixed(1)}%，牆鐘時間為 ${times(museArm.timeRatio)}（${num(museRuns.seconds)} s vs ${num(threeWayCloudSeconds)} s）；Qwen4 省 ${qwenArm.savingsPct.toFixed(1)}%，牆鐘時間為 ${times(qwenArm.timeRatio)}（${num(qwenRuns.seconds)} s vs ${num(threeWayCloudSeconds)} s）。`,
       scaleNote: '不同批次的 handdown 版本、機台與上限不同，這些數字只顯示方向，不代表可直接比較的效果門檻。',
-      experimentTitle: '全部 5 組 AB 實驗',
-      experimentLead: '以下為各實驗公布的加總結果；12 月 23 日的 Muse 與 Qwen4 分列兩列。用量為加權 Token，時間為委派 / 純雲端秒數。',
+      experimentTitle: '全部 6 組 AB 實驗',
+      experimentLead: `以下為各實驗公布的加總結果；12 月 23 日的 Muse 與 Qwen4 分列兩列。用量為加權 Token，時間為委派 / 純雲端秒數。Mistral 5 Nano 是之後追加的批次（handdown ${followUp.version}），沿用三組實驗的純雲端結果，屬於跨批次比較：省 ${mistralArm.savingsPct.toFixed(1)}%，牆鐘時間 ${times(mistralArm.timeRatio)}。`,
       experimentHead: '實驗',
       armHead: '組別',
       savedHead: '雲端用量省幅',
       experimentTokensHead: '委派 / 純雲端加權用量',
       experimentTimeHead: '牆鐘時間（秒）',
       tableTitle: '最新實驗：逐題拆解',
-      tableLead: `目前最新的是 ${latest.date} 的 ${latest.title[lang]}（${latest.version}）。以下直接彙整其 runs：每格依序顯示加權 Token、相對於純雲端的用量變化與牆鐘秒數（小中題重跑次數相加）。`,
+      tableLead: `目前最新的是 ${latest.date} 的 ${latest.title[lang]}（${latest.version}）。以下直接彙整其 runs：每格依序顯示加權 Token、相對於純雲端的用量變化與牆鐘秒數（小中題重跑次數相加）。Mistral 5 Nano 那一欄來自之後追加的批次（handdown ${followUp.version}）。`,
       taskHead: '任務',
       cloudHead: '純雲端',
       cloudSub: '加權用量 · 秒',
@@ -184,7 +191,7 @@ const COPY = zh
       docsLink: '閱讀使用文件',
       pairedLink: '查看七題相鄰重跑',
       modelsLink: '查看地端模型比較',
-      sourceNote: '來源：五組雲端對照實驗、私有專案試跑與 12 月 23 日三組報告。此實驗量測雲端用量，不量測本地電力成本或等待時間；沒有獨立程式碼審查。',
+      sourceNote: '來源：六組雲端對照實驗、私有專案試跑、12 月 23 日三組報告與 Mistral 追加報告。此實驗量測雲端用量，不量測本地電力成本或等待時間；沒有獨立程式碼審查。',
     }
   : {
       title: 'How to reduce Claude Code token usage with a local LLM | handdown',
@@ -192,9 +199,9 @@ const COPY = zh
         'Measured results: delegate multi-file coding tasks to a local LLM to reduce Claude Code token usage, with per-task cloud usage and wall-time comparisons.',
       eyebrow: 'HANDDOWN   /   EMPIRICAL GUIDE',
       h1: 'How to Reduce Claude Code Token Usage with a Local LLM',
-      lead: 'Delegating to a local model can reduce cloud usage, but not every task is worth handing off. This guide uses all five controlled experiments to show when it may help.',
+      lead: 'Delegating to a local model can reduce cloud usage, but not every task is worth handing off. This guide uses all six controlled experiments to show when it may help.',
       tldrTitle: 'TL;DR — measured summary',
-      tldr: `Across all five experiments, the Dec 23 three-arm study leads: Muse and Qwen4 saved ${museArm.savingsPct.toFixed(1)}% and ${qwenArm.savingsPct.toFixed(1)}% of price-weighted cloud usage across all 13 tasks, and ${largeMuse.savingsPct.toFixed(1)}% / ${largeQwen.savingsPct.toFixed(1)}% on large W1–W6 tasks, versus 27%–42% savings on small/medium tasks in the earlier trials. The paired ${pairedExperiment.savingsPct?.toFixed(1)}% and pilot ${pilotSavingsPct.toFixed(1)}% results (${pilotMedian.toFixed(1)}% per-task median) are concise earlier RTX 5060 Ti context, not the focus of this latest study.`,
+      tldr: `Across all six experiments, the Dec 23 three-arm study leads: Muse and Qwen4 saved ${museArm.savingsPct.toFixed(1)}% and ${qwenArm.savingsPct.toFixed(1)}% of price-weighted cloud usage across all 13 tasks, and ${largeMuse.savingsPct.toFixed(1)}% / ${largeQwen.savingsPct.toFixed(1)}% on large W1–W6 tasks, versus 27%–42% savings on small/medium tasks in the earlier trials. The paired ${pairedExperiment.savingsPct?.toFixed(1)}% and pilot ${pilotSavingsPct.toFixed(1)}% results (${pilotMedian.toFixed(1)}% per-task median) are concise earlier RTX 5060 Ti context, not the focus of this latest study.`,
       whyTitle: 'Why delegation saves cloud tokens',
       why: 'Cloud agents re-read the entire conversation every turn. Delegation lets the local model absorb the read → edit → compile-fail → fix loop locally and return a compact report + diff. After planning, start a fresh cloud session for implementation to avoid re-reading a 180k-token planning context.',
       scaleTitle: 'Size changes the payoff',
@@ -203,15 +210,15 @@ const COPY = zh
       scaleLarge: `Large W1–W6 full-stack tasks on RTX 5090 saved much more: Muse ${largeMuse.savingsPct.toFixed(1)}% (median ${largeMuse.medianPct.toFixed(1)}%) and Qwen4 ${largeQwen.savingsPct.toFixed(1)}% (median ${largeQwen.medianPct.toFixed(1)}%).`,
       scaleTotals: `Across all 13 tasks, Muse saved ${museArm.savingsPct.toFixed(1)}% at ${times(museArm.timeRatio)} wall time (${num(museRuns.seconds)} s vs ${num(threeWayCloudSeconds)} s); Qwen4 saved ${qwenArm.savingsPct.toFixed(1)}% at ${times(qwenArm.timeRatio)} wall time (${num(qwenRuns.seconds)} s vs ${num(threeWayCloudSeconds)} s).`,
       scaleNote: 'Handdown versions, machines and limits differ between batches. These figures show direction, not a directly comparable effect threshold.',
-      experimentTitle: 'All five AB experiments',
-      experimentLead: 'Published aggregate totals for every comparison; the Dec 23 Muse and Qwen4 arms are listed separately. Usage is price-weighted tokens and time is delegated / cloud-only seconds.',
+      experimentTitle: 'All six AB experiments',
+      experimentLead: `Published aggregate totals for every comparison; the Dec 23 Muse and Qwen4 arms are listed separately. Usage is price-weighted tokens and time is delegated / cloud-only seconds. Mistral 5 Nano was added in a later batch (handdown ${followUp.version}) against the three-arm cloud-only runs, so it is a cross-batch comparison: ${mistralArm.savingsPct.toFixed(1)}% saved at ${times(mistralArm.timeRatio)} wall time.`,
       experimentHead: 'Experiment',
       armHead: 'Arm',
       savedHead: 'Cloud usage saved',
       experimentTokensHead: 'Delegated / cloud weighted tokens',
       experimentTimeHead: 'Wall time (s)',
       tableTitle: 'Latest experiment: per-task breakdown',
-      tableLead: `The newest experiment is ${latest.date}, ${latest.title[lang]} (${latest.version}). This table sums repeated runs per task across groups T1–T8 and W1–W6; each cell lists price-weighted tokens, change vs. cloud only, and wall seconds.`,
+      tableLead: `The newest experiment is ${latest.date}, ${latest.title[lang]} (${latest.version}). This table sums repeated runs per task across groups T1–T8 and W1–W6; each cell lists price-weighted tokens, change vs. cloud only, and wall seconds. The Mistral 5 Nano column comes from a later batch (handdown ${followUp.version}).`,
       taskHead: 'Task',
       cloudHead: 'Cloud only',
       cloudSub: 'tokens · s',
@@ -235,7 +242,7 @@ const COPY = zh
       docsLink: 'Read the documentation',
       pairedLink: 'Explore the paired benchmark',
       modelsLink: 'Explore local model comparisons',
-      sourceNote: 'Sources: all five cloud comparisons, the private-project pilot and the Dec 23 three-arm report. These experiments measure cloud usage, not local electricity costs or waiting time, and did not include an independent code review.',
+      sourceNote: 'Sources: all six cloud comparisons, the private-project pilot, the Dec 23 three-arm report and its Mistral follow-up. These experiments measure cloud usage, not local electricity costs or waiting time, and did not include an independent code review.',
     };
 
 const jsonLd = {

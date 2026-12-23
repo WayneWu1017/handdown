@@ -250,15 +250,15 @@ test.describe('navigation', () => {
 
   test('benchmark summary counts derive from public data', async ({ page }) => {
     await page.goto('/');
-    // field-tests.json: 35 batches, 188 tasks; both experiment JSON files: 5 comparisons
+    // field-tests.json: 35 batches, 188 tasks; both experiment JSON files: 6 comparisons
     await expect(page.locator('main')).toContainText('188');
-    await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('5');
+    await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('6');
     await expect(page.locator('main')).toContainText('186 of 188');
     await expect(page.locator('main')).toContainText('the cloud agent helped with 78 of the 92 delivered tasks');
     await page.goto('/zh-tw/');
     await expect(page.locator('main')).toContainText('188 項任務');
     await expect(page.locator('main')).toContainText('186 項');
-    await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('5');
+    await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('6');
     await expect(page.locator('main')).toContainText('92 項交付中，有 78 項經過雲端助理');
   });
 
@@ -542,15 +542,16 @@ test.describe('token savings guide', () => {
       await expect(main.locator('[data-guide-section="latest"]')).toContainText('2026-12-23');
       await expect(main.locator('[data-guide-section="latest"]')).not.toContainText('Dec 18 paired batch');
       const experimentRows = main.locator('[data-guide-section="experiments"] tbody tr');
-      await expect(experimentRows).toHaveCount(6);
+      await expect(experimentRows).toHaveCount(7);
       expect(await experimentRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-experiment')))).toEqual([
-        'two-models', 'two-models', 'paired', 'pilot', 'rerun', 'initial',
+        'mistral', 'two-models', 'two-models', 'paired', 'pilot', 'rerun', 'initial',
       ]);
-      for (const id of ['initial', 'rerun', 'pilot', 'paired', 'two-models']) {
+      for (const id of ['initial', 'rerun', 'pilot', 'paired', 'two-models', 'mistral']) {
         await expect(main.locator(`[data-guide-section="experiments"] [data-experiment="${id}"]`)).toHaveCount(id === 'two-models' ? 2 : 1);
       }
       await expect(main.locator('[data-guide-section="experiments"] [data-experiment="two-models"][data-arm="Muse"]')).toContainText('65.0%');
       await expect(main.locator('[data-guide-section="experiments"] [data-experiment="two-models"][data-arm="Qwen4"]')).toContainText('66.5%');
+      await expect(main.locator('[data-guide-section="experiments"] [data-experiment="mistral"]')).toContainText('66.0%');
       const latestRows = main.locator('[data-guide-section="latest"] tbody tr');
       await expect(latestRows).toHaveCount(13);
       expect(await latestRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-task')))).toEqual([
@@ -570,6 +571,9 @@ test.describe('token savings guide', () => {
       await expect(main.locator('[data-guide-section="latest"] tfoot')).toContainText('1,393,635');
       await expect(main.locator('[data-guide-section="latest"] tfoot')).toContainText('−65.0%');
       await expect(main.locator('[data-guide-section="latest"] tfoot')).toContainText('−66.5%');
+      // The later Mistral run is a third column of the same experiment.
+      await expect(main.locator('[data-guide-section="latest"] tfoot td[data-arm="A-MI"]')).toContainText('1,413,821');
+      await expect(main.locator('[data-guide-section="latest"] tfoot td[data-arm="A-MI"]')).toContainText('−66.0%');
       const width = page.viewportSize()?.width ?? 1440;
       if (width >= 900) {
         const desktopBox = await main.locator('[data-guide-section="latest"] [data-scroll-wrap]').evaluate((el) => ({
