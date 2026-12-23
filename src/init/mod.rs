@@ -600,6 +600,11 @@ const FORMER_SETTINGS_NOTE: &str =
 pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
     let root = find_repo_root(&opts.path)?;
     let verify = opts.verify.clone().or_else(|| detect::detect_verify(&root));
+    let check = if opts.verify.is_none() {
+        verify.as_deref().and_then(detect::quick_check)
+    } else {
+        None
+    };
     let mut plan = Vec::new();
     let mut wanted = kinds_for(&opts.targets, Mode::of(opts.local));
     let left = skills_to_leave(&root, &wanted);
@@ -650,9 +655,11 @@ pub fn run_init(opts: &InitOptions) -> Result<Outcome, String> {
             Kind::ClaudeSkill => Some(Ok(skill::skill_md(true))),
             Kind::AgentsSkill => Some(Ok(skill::skill_md(false))),
             Kind::CodexSkillPolicy => Some(Ok(skill::codex_policy())),
-            Kind::ProjectToml => edit_toml::project_toml(o, verify.as_deref(), opts.force)
-                .map_err(|e| format!("{rel}: {e}"))?
-                .map(Ok),
+            Kind::ProjectToml => {
+                edit_toml::project_toml(o, verify.as_deref(), check.as_deref(), opts.force)
+                    .map_err(|e| format!("{rel}: {e}"))?
+                    .map(Ok)
+            }
         };
         let change = match new {
             Some(r) => Change::Write(r.map_err(|e| format!("{rel}: {e}"))?),
@@ -1142,6 +1149,60 @@ mod tests {
         }
         let toml = std::fs::read_to_string(d.path().join(".handdown.toml")).unwrap();
         assert!(toml.contains("cargo check"));
+        assert!(toml.contains("check = \"cargo check --all-targets\""));
+    }
+
+    #[test]
+    fn init_with_explicit_verify_writes_no_check() {
+        let d = repo();
+        std::fs::write(d.path().join("Cargo.toml"), "[package]\n").unwrap();
+        let mut o = opts(d.path());
+        o.verify = Some("cargo check && cargo test --quiet".into());
+        run_init(&o).unwrap();
+        let toml = std::fs::read_to_string(d.path().join(".handdown.toml")).unwrap();
+        assert!(toml.contains("verify = \"cargo check && cargo test --quiet\""));
+        assert!(!toml.contains("check ="), "{toml}");
+    }
+
+    #[test]
+    fn init_existing_project_toml_leaves_check_absent_or_unchanged() {
+        let d = repo();
+        std::fs::write(d.path().join("Cargo.toml"), "[package]\n").unwrap();
+        let path = d.path().join(".handdown.toml");
+        std::fs::write(&path, "verify = \"old\"\n").unwrap();
+        run_init(&opts(d.path())).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "verify = \"old\"\n"
+        );
+
+        let mut o = opts(d.path());
+        o.force = true;
+        run_init(&o).unwrap();
+        let toml = std::fs::read_to_string(&path).unwrap();
+        assert!(toml.contains("verify = \"cargo check && cargo test --quiet\""));
+        assert!(!toml.contains("check ="), "{toml}");
+
+        std::fs::write(&path, "verify = \"old\"\ncheck = \"custom\"\n").unwrap();
+        run_init(&o).unwrap();
+        let toml = std::fs::read_to_string(&path).unwrap();
+        assert!(toml.contains("check = \"custom\""), "{toml}");
+        assert!(!toml.contains("cargo check --all-targets"), "{toml}");
+    }
+
+    #[test]
+    fn uninit_removes_freshly_generated_project_toml_with_check() {
+        let d = repo();
+        std::fs::write(d.path().join("Cargo.toml"), "[package]\n").unwrap();
+        run_init(&opts(d.path())).unwrap();
+        let path = d.path().join(".handdown.toml");
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("check = \"cargo check --all-targets\"")
+        );
+        run_uninit(&opts(d.path())).unwrap();
+        assert!(!path.exists());
     }
 
     #[test]

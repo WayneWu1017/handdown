@@ -122,6 +122,7 @@ pub fn codex_remove(existing: &str) -> Result<Option<String>, String> {
 pub fn project_toml(
     existing: Option<&str>,
     verify: Option<&str>,
+    check: Option<&str>,
     force: bool,
 ) -> Result<Option<String>, String> {
     match existing {
@@ -129,6 +130,9 @@ pub fn project_toml(
             let mut doc = DocumentMut::new();
             if let Some(v) = verify {
                 doc.insert("verify", value(v));
+            }
+            if let Some(c) = check {
+                doc.insert("check", value(c));
             }
             Ok(Some(format!("{HEADER}{doc}")))
         }
@@ -164,10 +168,26 @@ pub fn project_toml(
 
 /// True when `text` is exactly what `init` would have created (so `uninit` may delete it).
 pub fn project_toml_is_generated(text: &str) -> bool {
-    let verify = parse(text)
-        .ok()
-        .and_then(|d| d.get("verify").and_then(|v| v.as_str()).map(String::from));
-    project_toml(None, verify.as_deref(), false)
+    let Ok(doc) = parse(text) else {
+        return false;
+    };
+    let verify = doc.get("verify").and_then(|v| v.as_str()).map(String::from);
+    let generated = match doc.get("check") {
+        Some(item) => {
+            let Some(check) = item.as_str() else {
+                return false;
+            };
+            let Some(verify) = verify.as_deref() else {
+                return false;
+            };
+            if super::detect::quick_check(verify).as_deref() != Some(check) {
+                return false;
+            }
+            project_toml(None, Some(verify), Some(check), false)
+        }
+        None => project_toml(None, verify.as_deref(), None, false),
+    };
+    generated
         .ok()
         .flatten()
         .is_some_and(|generated| generated == text)
@@ -297,17 +317,34 @@ mod tests {
 
     #[test]
     fn project_toml_creates_with_verify() {
-        let out = project_toml(None, Some("cargo test"), false)
+        let out = project_toml(None, Some("cargo test"), None, false)
             .unwrap()
             .unwrap();
         assert!(out.starts_with(HEADER));
         let doc: DocumentMut = out.parse().unwrap();
         assert_eq!(doc["verify"].as_str(), Some("cargo test"));
+        assert!(doc.get("check").is_none());
+    }
+
+    #[test]
+    fn project_toml_creates_verify_and_check() {
+        let verify = "cargo check && cargo test --quiet";
+        let check = "cargo check --all-targets";
+        let out = project_toml(None, Some(verify), Some(check), false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            out,
+            format!("{HEADER}verify = \"{verify}\"\ncheck = \"{check}\"\n")
+        );
+        let doc: DocumentMut = out.parse().unwrap();
+        assert_eq!(doc["verify"].as_str(), Some(verify));
+        assert_eq!(doc["check"].as_str(), Some(check));
     }
 
     #[test]
     fn project_toml_creates_without_verify() {
-        let out = project_toml(None, None, false).unwrap().unwrap();
+        let out = project_toml(None, None, None, false).unwrap().unwrap();
         assert!(!out.contains("verify ="));
         assert!(out.parse::<DocumentMut>().is_ok());
     }
@@ -315,19 +352,63 @@ mod tests {
     #[test]
     fn project_toml_keeps_existing_without_force() {
         assert_eq!(
-            project_toml(Some("verify = \"a\"\n"), Some("b"), false).unwrap(),
+            project_toml(Some("verify = \"a\"\n"), Some("b"), None, false).unwrap(),
             None
         );
     }
 
     #[test]
     fn project_toml_force_updates_verify_only() {
-        let out = project_toml(Some("verify = \"a\"\nother = 1\n"), Some("b"), true)
+        let out = project_toml(Some("verify = \"a\"\nother = 1\n"), Some("b"), None, true)
             .unwrap()
             .unwrap();
         let doc: DocumentMut = out.parse().unwrap();
         assert_eq!(doc["verify"].as_str(), Some("b"));
         assert_eq!(doc["other"].as_integer(), Some(1));
+    }
+
+    #[test]
+    fn project_toml_force_does_not_add_or_change_check() {
+        let out = project_toml(
+            Some("verify = \"a\"\nother = 1\n"),
+            Some("b"),
+            Some("cargo check --all-targets"),
+            true,
+        )
+        .unwrap()
+        .unwrap();
+        let doc: DocumentMut = out.parse().unwrap();
+        assert!(doc.get("check").is_none());
+        assert_eq!(doc["verify"].as_str(), Some("b"));
+
+        let out = project_toml(
+            Some("verify = \"a\"\ncheck = \"custom\"\n"),
+            Some("b"),
+            Some("cargo check --all-targets"),
+            true,
+        )
+        .unwrap()
+        .unwrap();
+        let doc: DocumentMut = out.parse().unwrap();
+        assert_eq!(doc["check"].as_str(), Some("custom"));
+        assert_eq!(doc["verify"].as_str(), Some("b"));
+    }
+
+    #[test]
+    fn project_toml_is_generated_for_old_and_new_forms_only() {
+        let verify = "cargo check && cargo test --quiet";
+        let check = "cargo check --all-targets";
+        let old = project_toml(None, Some(verify), None, false)
+            .unwrap()
+            .unwrap();
+        assert!(project_toml_is_generated(&old));
+        let new = project_toml(None, Some(verify), Some(check), false)
+            .unwrap()
+            .unwrap();
+        assert!(project_toml_is_generated(&new));
+        assert!(!project_toml_is_generated(
+            &new.replace(check, "cargo check")
+        ));
     }
 
     #[test]
@@ -339,7 +420,7 @@ mod tests {
 
     #[test]
     fn project_toml_force_adds_verify_below_a_lone_comment() {
-        let out = project_toml(Some(HEADER), Some("b"), true)
+        let out = project_toml(Some(HEADER), Some("b"), None, true)
             .unwrap()
             .unwrap();
         assert_eq!(out, format!("{HEADER}verify = \"b\"\n"));
@@ -348,7 +429,7 @@ mod tests {
 
     #[test]
     fn project_toml_force_keeps_crlf_and_ends_the_comment_line() {
-        let out = project_toml(Some("# mine\r\n# more"), Some("b"), true)
+        let out = project_toml(Some("# mine\r\n# more"), Some("b"), None, true)
             .unwrap()
             .unwrap();
         assert_eq!(out, "# mine\r\n# more\r\nverify = \"b\"\r\n");

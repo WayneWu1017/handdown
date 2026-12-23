@@ -43,6 +43,8 @@ verify = "cargo check && cargo test --quiet"
 check = "cargo check --message-format short"
 ```
 
+當 `init` 為 Rust 專案建立新檔案且偵測到 verify 指令時，也會寫入 `check = "cargo check --all-targets"`（包含全 Rust 的串聯子專案）；既有檔案不會改動。
+
 `run_check` 不算驗證次數，`finish` 之後仍然照常跑 verify。每個任務最多呼叫 `max_check_calls`（預設 6）次，單次逾時 `check_timeout_secs`（預設 300 秒），兩者都在全域設定的 `[limits]`。每次呼叫算一次工具呼叫。模型用過的話，報告會多一行 `checks: 3 (last: passed)`。
 
 **具名指令。** 除了 `run_check`，地端模型還有一個 `run_command` 工具，按名字執行固定指令，做任務時就能格式化、lint、跑單一測試或建置。不用寫任何設定：任務開始時從專案根目錄和下一層目錄偵測（被忽略和隱藏的目錄不看）。不過，直接放在根目錄下、自己帶 `.git` 的資料夾，即使被根目錄的 `.gitignore` 隱藏也一樣算：它照樣被搜尋、指令照樣被偵測，裡面用他自己的 `.gitignore`。
@@ -298,7 +300,7 @@ handdown uninit                            # 移除 init 加過的所有東西
 | Antigravity CLI | `.agents/plugins/handdown/` | 工作區 plugin（`plugin.json` + `mcp_config.json`） |
 | Claude Code | `.claude/skills/handdown/` | `handdown` skill（見下） |
 | Codex / Antigravity | `.agents/skills/handdown/` | 同一個 skill；Codex 另有 `agents/openai.yaml`，讓它不會自己叫用 |
-| 共用 | `.handdown.toml` | `verify` 指令 |
+| 共用 | `.handdown.toml` | `verify` 指令；為 Rust 專案新建檔案時另有 `check` |
 
 - **指定委派（`handdown` skill）：** 在 Claude Code 或 Antigravity 打 `/handdown <任務>`，在 Codex 打 `$handdown <任務>`，agent 就會把這個任務交給地端模型。Claude Code 和 Codex 設定成不會自己叫用這個 skill；Antigravity 沒有這種設定，只能在說明欄請它等你指名。`init` 會改寫它自己寫的檔案；你自己的 `handdown` skill 不會被動到，`uninit` 也不會刪。目前只在 Claude Code 試過。
 - **`--local`（完全乾淨）：** 個人使用、不想讓任何檔案進 PR 時用。所有 init 寫的檔案都列進 `.git/info/exclude`（只在你的 clone 有效，不碰共用的 `.gitignore`），`git status` 什麼都看不到。委派說明不再寫進 `CLAUDE.md` / `AGENTS.md`，改放各 client 的本機專用位置：
