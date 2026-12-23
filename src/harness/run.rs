@@ -90,6 +90,19 @@ pub async fn run_task(
     } else {
         Vec::new()
     };
+    let mut command_lines: Vec<String> = input
+        .verify
+        .iter()
+        .chain(input.check.iter())
+        .cloned()
+        .collect();
+    for command in &commands {
+        command_lines.push(command.run.clone());
+        command_lines.extend(command.filter.clone());
+    }
+    command_lines.extend(input.screenshot.iter().map(|shot| shot.command.clone()));
+    let command_lines: Vec<&str> = command_lines.iter().map(String::as_str).collect();
+    let sb = sb.guard_commands(&command_lines, &input.verify_env);
     let mut run = Run {
         commands,
         sb,

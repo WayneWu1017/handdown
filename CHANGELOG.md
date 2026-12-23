@@ -13,6 +13,12 @@ entries for those versions use the names of that time.
   paths or task text, ready to share.
 - Record how a delegated task turned out with the `report_outcome` tool or `handdown stats mark`;
   `handdown stats --tasks` lists the ids. `handdown config` can note the GPU and VRAM.
+- `handdown init` writes a Rust quick `check = "cargo check --all-targets"` beside `verify`
+  when it creates a new `.handdown.toml`; existing files are left unchanged.
+
+### Fixed
+
+- On Windows, creating a new file that would shadow a program used by a verify or check command is refused.
 
 ## v0.17.0 - 2026-12-23
 
