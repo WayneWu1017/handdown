@@ -30,6 +30,7 @@ class ExportTests(unittest.TestCase):
             raise RuntimeError("Could not export the source reports")
         cls.field = load(cls.tmp, "field-tests.json")
         cls.ab = {e["id"]: e for e in load(cls.tmp, "ab-experiments.json")["experiments"]}
+        cls.three_way = load(cls.tmp, "three-way-experiments.json")["experiments"]
 
     @classmethod
     def tearDownClass(cls):
@@ -94,20 +95,20 @@ class ExportTests(unittest.TestCase):
 
     def test_delivery_totals(self):
         batches = self.field["batches"]
-        self.assertEqual(len(batches), 29)
-        self.assertEqual(sum(b["tasks"] for b in batches), 164)
-        self.assertEqual(sum(b["passed"] for b in batches), 115)
-        self.assertEqual(sum(b["delivered"] for b in batches if b["delivered"] is not None), 162)
+        self.assertEqual(len(batches), 33)
+        self.assertEqual(sum(b["tasks"] for b in batches), 182)
+        self.assertEqual(sum(b["passed"] for b in batches), 127)
+        self.assertEqual(sum(b["delivered"] for b in batches if b["delivered"] is not None), 180)
         self.assertEqual(sum(b["delivered_without_native_pass"] for b in batches
-                             if b["delivered_without_native_pass"] is not None), 47)
+                             if b["delivered_without_native_pass"] is not None), 53)
 
     def test_evidence_groups(self):
         batches = self.field["batches"]
         classified = [b for b in batches if b["evidence"] == "classified"]
-        self.assertEqual(len(classified), 17)
-        self.assertEqual(sum(b["tasks"] for b in classified), 70)
-        self.assertEqual(sum(b["assisted"] for b in classified), 57)
-        self.assertEqual(sum(b["delivered_without_native_pass"] for b in classified), 19)
+        self.assertEqual(len(classified), 21)
+        self.assertEqual(sum(b["tasks"] for b in classified), 88)
+        self.assertEqual(sum(b["assisted"] for b in classified), 72)
+        self.assertEqual(sum(b["delivered_without_native_pass"] for b in classified), 25)
         for b in classified:
             self.assertIsNotNone(b["delivered"])
             self.assertIsNotNone(b["assisted"])
@@ -170,13 +171,45 @@ class ExportTests(unittest.TestCase):
                 self.assertIn(f"](../reports/en/{folder}/{report.name})", page)
                 if folder == "ab-experiment":
                     exported = {Path(e["source"]).name for e in self.ab.values()}
-                    exported |= {name for name, _, _ in eb.THREE_WAY_REPORTS}
+                    exported |= {Path(e["source"]).name for e in self.three_way}
                     self.assertIn(report.name, exported)
 
     def test_three_way_totals(self):
-        (exp,) = load(self.tmp, "three-way-experiments.json")["experiments"]
+        (exp,) = self.three_way
         self.assertEqual(len(exp["runs"]), 60)
         self.assertEqual({d["arm"]: d["savings_pct"] for d in exp["delegated"]}, {"A-M": 65.0, "A-Q": 66.5})
+        self.assertEqual({d["arm"]: d["model"] for d in exp["delegated"]}, {
+            "A-M": "muse-glimmer-nvfp4",
+            "A-Q": "qwen4-nvfp4",
+        })
+
+    def test_ab_metadata_is_bilingual_plain_text(self):
+        for exp in [*self.ab.values(), *self.three_way]:
+            with self.subTest(source=exp["source"]):
+                self.assertRegex(exp["date"], r"^\d{4}-\d{2}-\d{2}$")
+                self.assertEqual(exp["date"], Path(exp["source"]).name[:10])
+                self.assertTrue(exp["version"])
+                for field in ("title", "summary"):
+                    self.assertEqual(set(exp[field]), {"en", "zh-tw"})
+                    for language, value in exp[field].items():
+                        self.assertIsInstance(value, str)
+                        self.assertTrue(value, f"{field}.{language} is empty")
+                        self.assertNotRegex(value, r"\[[^]]+\]\([^)]*\)|`", value)
+
+    def test_ab_metadata_comes_from_readmes(self):
+        initial = self.ab["initial"]
+        self.assertEqual(initial["title"]["en"], "Initial comparison")
+        self.assertEqual(initial["title"]["zh-tw"], "委派對照實驗")
+        self.assertEqual(self.ab["rerun"]["title"]["zh-tw"], "重跑")
+        self.assertEqual(self.ab["paired"]["title"]["zh-tw"], "相鄰重跑")
+        self.assertEqual(self.ab["pilot"]["title"]["zh-tw"], "非公開專案試跑")
+        self.assertEqual([exp["source"] for exp in self.ab.values()], sorted(
+            exp["source"] for exp in self.ab.values()
+        ))
+        self.assertIn("Large tasks saved", initial["summary"]["en"])
+        self.assertNotIn("`", initial["summary"]["zh-tw"])
+        self.assertEqual(self.three_way[0]["title"]["en"], "Three arms")
+        self.assertEqual(self.three_way[0]["title"]["zh-tw"], "三組比較")
 
     def test_initial_uses_published_totals(self):
         exp = self.ab["initial"]
@@ -218,6 +251,130 @@ class ExportTests(unittest.TestCase):
             self.assertNotIn(b"\r\n", raw)
             self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
             self.assertIn('\n  "', raw.decode("utf-8"))
+
+
+def append_report(arm: str, tokens: int, seconds: int, attempt: int = 1) -> str:
+    """One appendix row with the schema shared by the AB report fixtures."""
+    return f"| T1 | {arm} | {attempt} | {tokens} | 通過 | — | `success` | {seconds} |\n"
+
+
+AB_APPENDIX_HEADER = (
+    "| 題 | 組 | 次 | 加權用量 | 驗證 | 委派 | 地端狀態 | 牆鐘（秒） |\n"
+    "| --- | --- | ---: | ---: | --- | ---: | --- | ---: |\n"
+)
+
+
+def write_ab_fixture(root: Path, name: str, text: str) -> None:
+    path = root / eb.AB_DIR / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def write_ab_readmes(root: Path, rows: list[tuple[str, str, str, str, str, str]]) -> None:
+    """Write linked ZH/EN README rows: name, date, ZH title, EN title, summaries."""
+    zh_rows = "".join(
+        f"| [{date} · {zh_title}]({name}) | 模型 | 1 × 1 × 2 | 0% | {zh_summary} |\n"
+        for name, date, zh_title, _, zh_summary, _ in rows
+    )
+    en_rows = "".join(
+        f"| [{date} · {en_title}]({name}) | Model | 1 × 1 × 2 | 0% | {en_summary} |\n"
+        for name, date, _, en_title, _, en_summary in rows
+    )
+    header = "| Date | Model | Scale | Savings | Findings |\n| --- | --- | --- | --- | --- |\n"
+    (root / eb.AB_README).parent.mkdir(parents=True, exist_ok=True)
+    (root / eb.AB_EN_README).parent.mkdir(parents=True, exist_ok=True)
+    (root / eb.AB_README).write_text(header + zh_rows, encoding="utf-8")
+    (root / eb.AB_EN_README).write_text(header + en_rows, encoding="utf-8")
+
+
+class AutoDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_new_pair_report_is_discovered_without_a_registration(self):
+        name = "2027-01-02-new-local-comparison.md"
+        write_ab_fixture(
+            self.root,
+            name,
+            "# 委派對照實驗｜新比較\n\n"
+            "- **handdown 版本**：`9.8.7`\n\n"
+            + AB_APPENDIX_HEADER
+            + append_report("A", 40, 4)
+            + append_report("B", 100, 10),
+        )
+        write_ab_readmes(self.root, [(
+            name, "2027-01-02", "新比較", "New comparison", "新摘要", "New findings",
+        )])
+        reports = eb.discover_ab_reports(self.root)
+        self.assertEqual([path.name for path in reports], [name])
+        pair = eb.build_ab_experiments(self.root)["experiments"]
+        self.assertEqual(len(pair), 1)
+        self.assertEqual(pair[0]["id"], "new-local-comparison")
+        self.assertEqual(pair[0]["version"], "9.8.7")
+        self.assertEqual(pair[0]["date"], "2027-01-02")
+        self.assertEqual(pair[0]["title"], {"en": "New comparison", "zh-tw": "新比較"})
+        self.assertEqual(pair[0]["summary"], {"en": "New findings", "zh-tw": "新摘要"})
+        self.assertEqual(eb.build_three_way_experiments(self.root)["experiments"], [])
+
+    def test_new_multi_arm_report_uses_its_own_model_metadata(self):
+        name = "2027-01-03-three-local-models.md"
+        write_ab_fixture(
+            self.root,
+            name,
+            "# 三模型比較\n\n"
+            "- **handdown version**: `10.0.0`\n"
+            "- **Local models**: `alpha-local-v1`, `beta-local-v2`\n\n"
+            "### 3.1 Totals\n\n"
+            "| Arm | Usage |\n| --- | ---: |\n"
+            "| B cloud only | 300 |\n"
+            "| A-X delegate to Alpha | 120 |\n"
+            "| A-Y delegate to Beta | 150 |\n\n"
+            + AB_APPENDIX_HEADER
+            + append_report("B", 100, 10)
+            + append_report("B", 200, 20, attempt=2)
+            + append_report("A-X", 60, 6)
+            + append_report("A-X", 60, 6, attempt=2)
+            + append_report("A-Y", 75, 8)
+            + append_report("A-Y", 75, 7, attempt=2),
+        )
+        write_ab_readmes(self.root, [(
+            name, "2027-01-03", "三模型", "Three models", "三組摘要", "Three arms",
+        )])
+        experiments = eb.build_three_way_experiments(self.root)["experiments"]
+        self.assertEqual(len(experiments), 1)
+        exp = experiments[0]
+        self.assertEqual(exp["id"], "three-local-models")
+        self.assertEqual(exp["version"], "10.0.0")
+        self.assertEqual({d["arm"]: d["model"] for d in exp["delegated"]}, {
+            "A-X": "alpha-local-v1",
+            "A-Y": "beta-local-v2",
+        })
+        self.assertEqual(eb.build_ab_experiments(self.root)["experiments"], [])
+
+    def test_readme_metadata_is_matched_by_link_and_cleaned(self):
+        name = "2027-01-04-linked-report.md"
+        write_ab_fixture(self.root, name, "# Backup H1\n\n- **handdown 版本**：`1.2.3`\n\n"
+                         + AB_APPENDIX_HEADER + append_report("A", 1, 1) + append_report("B", 2, 2))
+        zh = (
+            "| 日期 | 模型 | 規模 | 省 | 摘要 |\n| --- | --- | --- | --- | --- |\n"
+            f"| [2027-01-04 · 中文標題]({name}) | 模型 | 1 | 50% | "
+            "`代碼` 與 [連結文字](https://example.com) 的摘要 |\n"
+        )
+        en = (
+            "| Date | Model | Scale | Savings | Findings |\n| --- | --- | --- | --- | --- |\n"
+            f"| [2027-01-04 · English title]({name}) | Model | 1 | 50% | "
+            "`code` and [linked text](https://example.com) findings |\n"
+        )
+        (self.root / eb.AB_README).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / eb.AB_EN_README).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / eb.AB_README).write_text(zh, encoding="utf-8")
+        (self.root / eb.AB_EN_README).write_text(en, encoding="utf-8")
+        exp = eb.build_ab_experiments(self.root)["experiments"][0]
+        self.assertEqual(exp["title"], {"en": "English title", "zh-tw": "中文標題"})
+        self.assertEqual(exp["summary"]["en"], "code and linked text findings")
+        self.assertEqual(exp["summary"]["zh-tw"], "代碼 與 連結文字 的摘要")
 
 
 class CheckAndFailureTests(unittest.TestCase):
@@ -321,6 +478,25 @@ class DeliveryClassificationTests(unittest.TestCase):
             encoding="utf-8",
         )
         (root / "docs/reports/field/r.md").write_text(TASK_TABLE + task_row("`success`"), encoding="utf-8")
+        readme = (root / eb.FIELD_README).read_text(encoding="utf-8")
+        with self.assertRaises(ValueError):
+            eb.parse_field_readme(readme, root)
+
+    def test_row_delivery_must_agree_with_the_batch_table(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "docs/reports/field").mkdir(parents=True)
+        (root / eb.FIELD_README).write_text(
+            "| 日期 | 版本 | 技術棧（報告連結） | 雲端 | 推論機 / 引擎 / 模型 | 協作通過率 | 一句話摘要 |\n"
+            "| --- | --- | --- | --- | --- | --- | --- |\n"
+            "| 2026-12-01 | `v0.1.0` | [Rust](r.md) | `—` | `m` / `e` / `p` | `0/1` | x |\n",
+            encoding="utf-8",
+        )
+        (root / "docs/reports/field/r.md").write_text(
+            classify_report([task_row("`verify_failed / 協作成功`")], [("協作成功", "1")]),
+            encoding="utf-8",
+        )
         readme = (root / eb.FIELD_README).read_text(encoding="utf-8")
         with self.assertRaises(ValueError):
             eb.parse_field_readme(readme, root)
