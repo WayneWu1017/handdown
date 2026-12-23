@@ -10,6 +10,10 @@ entries for those versions use the names of that time.
 - `handdown config` now also asks for the optional Exa key for the local model's web search;
   press Enter to skip it.
 
+### Fixed
+
+- On Windows, creating a new file that would shadow a program used by a verify or check command is refused.
+
 ## v0.17.0 - 2026-12-23
 
 ### Added
