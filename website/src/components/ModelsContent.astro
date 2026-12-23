@@ -1,0 +1,285 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { reportUrl, sharedRoute, type Lang } from '../data/i18n';
+import { modelComparisonSuite } from '../data/stats';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const zh = lang === 'zh-tw';
+
+const MODEL_LABELS: Record<string, string> = {
+  'qwen4-q4kxl': 'Qwen4-35B-A3B UD-Q4_K_XL',
+  'qwen4-nvfp4': 'Qwen4-35B-A3B NVFP4',
+  'flash-next-iq3s': 'Flash-Next IQ3_S · 125B',
+  'flash-next-iq2xs': 'Flash-Next IQ2_XS',
+  'flash-next-iq3xxs': 'Flash-Next UD-IQ3_XXS',
+  'flash-next-gsq': 'Flash-Next GSQ-RCO IQ3_S',
+};
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+function reportDate(source: string) {
+  const match = source.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return { en: '—', 'zh-tw': '—' };
+  const [, year, month, day] = match;
+  return {
+    en: `${MONTHS[Number(month) - 1]} ${Number(day)}, ${year}`.replace(/^([A-Z]{3})/, (monthName) =>
+      monthName[0] + monthName.slice(1).toLowerCase()),
+    'zh-tw': `${year}-${month}-${day}`,
+  };
+}
+function engineFor(source: string, model: string): string {
+  if (source.includes('2026-12-07')) return 'Basalt';
+  if (source.includes('2026-12-08') && (model === 'flash-next-iq3xxs' || model === 'flash-next-gsq')) return 'Basalt';
+  return 'Strata';
+}
+const suite = modelComparisonSuite().map((result) => {
+  const passed = result.rust.passed + result.typescript.passed;
+  const total = result.rust.runs + result.typescript.runs;
+  const tok = (value: number) => `${(value / 1000).toFixed(1)}k`;
+  return {
+    ...result,
+    date: reportDate(result.source)[lang],
+    engine: engineFor(result.source, result.model),
+    modelLabel: MODEL_LABELS[result.model] ?? result.model,
+    passedLabel: `${passed}/${total}`,
+    secondsLabel: `${result.rust.mean_seconds} / ${result.typescript.mean_seconds}`,
+    tokensLabel: `${tok(result.rust.mean_output_tokens)} / ${tok(result.typescript.mean_output_tokens)}`,
+  };
+});
+
+const toolLimitsSource = 'docs/reports/model-comparison/2026-12-22-muse-vs-qwen4-tool-limits.md';
+const suiteSource = 'docs/reports/model-comparison/2026-12-08-isolating-version-engine-quant.md';
+const DOC = {
+  hardware: reportUrl(lang, 'docs/reports/hardware-profiles.md'),
+  reports: reportUrl(lang, 'docs/reports/model-comparison/README.md'),
+  toolLimits: reportUrl(lang, toolLimitsSource),
+  suite: reportUrl(lang, suiteSource),
+};
+
+type Localized = { en: string; 'zh-tw': string };
+const text = (en: string, zh: string): Localized => ({ en, 'zh-tw': zh });
+interface ToolRun { status: 'passed' | 'limit'; seconds: string; calls: string; tokens: string }
+interface RaisedRun { summary: string; tokens: string; details: Localized }
+interface ToolTask { id: string; scope: Localized; muse: ToolRun; qwenDefault: ToolRun; qwenRaised: RaisedRun | null }
+const run = (status: 'passed' | 'limit', seconds: string, calls: string, tokens: string): ToolRun =>
+  ({ status, seconds, calls, tokens });
+const raised = (summary: string, tokens: string, en: string, zh: string): RaisedRun =>
+  ({ summary, tokens, details: text(en, zh) });
+const statusLabel = (status: ToolRun['status']) => zh ? (status === 'passed' ? '通過' : '工具上限') : (status === 'passed' ? 'passed' : 'tool limit');
+const toolRunLabel = (value: ToolRun) => [statusLabel(value.status), value.seconds, value.calls, value.tokens].join(' · ');
+const raisedLabel = (value: RaisedRun) =>
+  [value.summary, value.tokens, zh ? '通過' : 'passed', value.details[lang]].join(' · ');
+
+const toolTasks: ToolTask[] = [
+  { id: 'T1', scope: text('Data model & database constraints', '資料模型與資料庫約束'), muse: run('passed', '471 s', '110', '62.0k (39.8k)'), qwenDefault: run('passed', '155 s', '86', '23.0k (6.3k)'), qwenRaised: null },
+  { id: 'T2', scope: text('Create, claim & authorize services/API', '單據建立、認領與授權的服務和 API'), muse: run('passed', '701 s', '101', '104.6k (81.9k)'), qwenDefault: run('limit', '231 s', '120', '77.4k (42.7k)'), qwenRaised: raised('1,383 s · 317 calls · 60% checks', '249.3k (185.7k)', '85 command / 14 run_check', '85 次測試指令 / 14 次 run_check') },
+  { id: 'T3', scope: text('Detail writes & conflict handling', '明細寫入與衝突處理'), muse: run('passed', '513 s', '70', '69.0k (55.9k)'), qwenDefault: run('limit', '230 s', '120', '48.1k (24.2k)'), qwenRaised: raised('607 s · 171 calls · 65% checks', '96.6k (62.2k)', '34 command / 7 run_check', '34 次測試指令 / 7 次 run_check') },
+  { id: 'T4', scope: text('Transaction logic applying approval', '審核生效的交易邏輯'), muse: run('passed', '1,171 s', '104', '124.0k (110.1k)'), qwenDefault: run('limit', '84 s', '120', '37.2k (13.4k)'), qwenRaised: raised('391 s · 173 calls · 69% checks', '46.0k (16.4k)', '21 command / 14 run_check', '21 次測試指令 / 14 次 run_check') },
+  { id: 'T5', scope: text('Operator screens & printing', '作業端畫面與列印'), muse: run('passed', '302 s', '110', '42.8k (15.3k)'), qwenDefault: run('limit', '89 s', '121', '32.4k (2.1k)'), qwenRaised: raised('119 s · 181 calls · 31% checks', '41.8k (0.2k)', '13 command / 2 run_check', '13 次測試指令 / 2 次 run_check') },
+  { id: 'T6', scope: text('Management screens', '管理端畫面'), muse: run('passed', '274 s', '110', '43.1k (14.3k)'), qwenDefault: run('passed', '79 s', '108', '25.1k (0.5k)'), qwenRaised: null },
+];
+const behaviorCases = [
+  { id: 'B1', scenario: text('Record an item again in a later document (T3)', '同一項目處理完後，下一張單據還能再登記（T3）'), muse: text('failed · historical records block the next claim/approval', '未過 · 歷史紀錄擋下下一個認領／審核'), qwen: text('passed', '通過') },
+  { id: 'B2', scenario: text('Take an item into effect again in a later document (T4)', '同一項目處理完後，下一張單據還能生效（T4）'), muse: text('failed · sent back for rework', '未過 · 被退回重做'), qwen: text('passed', '通過') },
+  { id: 'B3', scenario: text('Reject data outside the document scope (T3)', '拒絕不屬於本單據範圍的資料（T3）'), muse: text('failed · out-of-scope data accepted', '未過 · 照收超出範圍的資料'), qwen: text('passed', '通過') },
+  { id: 'B4', scenario: text('Reject editing a line without its version (T3)', '修改明細沒帶版本號要拒絕（T3）'), muse: text('passed', '通過'), qwen: text('failed · missing version overwritten', '未過 · 缺少版本號時直接覆蓋') },
+  { id: 'B5', scenario: text('Clear the “needs rework” flag after rework (T3)', '重做後清除「需要重做」的標記（T3）'), muse: text('failed · redo flag remains', '未過 · 重做旗標未清除'), qwen: text('failed · redo flag remains', '未過 · 重做旗標未清除') },
+  { id: 'B6', scenario: text('Submit a document with a skipped line (T4)', '含「略過」明細的單據可以送出（T4）'), muse: text('passed', '通過'), qwen: text('failed · skipped-item exception', '未過 · 對略過明細丟出例外') },
+];
+const replayRows: { label: Localized; values: string[] }[] = [
+  { label: text('Turn 7', '第 7 輪'), values: ['2,221', '4,222', '4,282', '3,249'] },
+  { label: text('Turn 8', '第 8 輪'), values: ['2,031', '3,478', '3,440', '1,634'] },
+  { label: text('Turn 9', '第 9 輪'), values: ['562', '2,707', '1,914', '1,458'] },
+  { label: text('Turn 11', '第 11 輪'), values: ['41', '2,672', '1,304', '72'] },
+  { label: text('12-run mean', '12 次平均'), values: ['1,214', '3,270', '2,735', '1,603'] },
+  { label: text('12-run median', '12 次中位數'), values: ['858', '3,571', '3,013', '1,146'] },
+];
+const effortRows: { label: Localized; values: string[] }[] = [
+  { label: text('Strata IQ3_S', 'Strata IQ3_S'), values: ['2', '2/2', '2/2', '208 s', '10.3k'] },
+  { label: text('Basalt low at front (3 quantizations)', 'Basalt low 放最前（三種量化）'), values: ['6', '2/6', '0/6', 'GSQ 364 s', 'GSQ 21.9k'] },
+  { label: text('Basalt GSQ + effort_end', 'Basalt GSQ + effort_end'), values: ['4', '4/4', '3/4', '170 s', '10.1k'] },
+];
+const depRows: { label: string; values: string[] }[] = [
+  { label: 'Strata IQ3_S · new', values: ['6 / 11', '21 / 28', '2/2', '2/2'] },
+  { label: 'Basalt IQ2_XS', values: ['18 / 14', '31 / 30', '1/2', '0/6'] },
+  { label: 'Basalt IQ3_XXS', values: ['15 / 16', '30 / 31', '1/2', '0/6'] },
+  { label: 'Basalt GSQ-RCO IQ3_S', values: ['18 / 21', '30 / 30', '0/2', '0/6'] },
+];
+
+const t = zh ? {
+  title: 'handdown 地端模型比較 — 最新工具上限試驗與六題受控實測', description: '比較最新的 Muse 與 Qwen4 工具上限試驗、六題八組受控實測、prompt 重播與依賴原始碼讀取，所有實驗都沒有雲端 agent。',
+  crumb: '模型比較', h1: '哪個地端模型該先試？', lead: '這些本地模型比較由腳本直接呼叫 delegate_task，沒有雲端 agent。最新實驗排在前面，各試驗的數字不合併。',
+  startingEyebrow: '起點建議', starting: '在實測的 RTX 5060 Ti 上，先試 Qwen4-35B-A3B NVFP4 或 UD-Q4_K_XL；在 RTX 5090 的大型任務則要特別留意工具上限與事後行為測試。',
+  latestEyebrow: '最近一次試驗', latestTitle: 'RTX 5090：Muse vs. Qwen4 與工具上限', latestLead: '2026 年 12 月 22 日、handdown 0.16.1、reasoning = high。同一個全端 ASP.NET Core / Vue 3 專案的 6 個任務，每格只跑一次，沒有雲端 agent。', separateNotice: '獨立試驗 — RTX 5090、不同專案與上限，數字不要與 Section 02 合併。每格只跑一次，結果只代表方向。',
+  defaultTitle: '預設上限 · 120 次工具呼叫', defaultLead: 'Muse 6/6，合計 57.2 分鐘；Qwen4 2/6。T2–T5 碰到工具上限。', raisedTitle: '放寬上限重跑 · 600 次工具呼叫', raisedLead: 'Qwen4 失敗的 4 個任務從頭重做，4/4 通過，171–317 次呼叫；六個通過任務合計 45.6 分鐘（不含先前失敗嘗試，且上限不同）。',
+  taskMatrix: '逐題 T1–T6 對照', taskMatrixLead: '狀態、耗時、工具呼叫與輸出 Token（括號為 reasoning）。Qwen4 放寬後只重跑 T2–T5。', task: '任務', scope: '任務內容', muse: 'Muse · 狀態 / 秒 / calls / tokens', qwenDefault: 'Qwen4 預設 · 狀態 / 秒 / calls / tokens', qwenRaised: 'Qwen4 放寬 600 · 結果 / tokens / 細節',
+  timeTitle: '耗時與工具使用的差異', timeText: 'Muse 把時間花在 reasoning/generation，70–110 calls 沒有撞上限。Qwen4 在放寬後的 T2–T4 花 60%–69% 的時間重跑檢查與測試。T2：Qwen4 23 分鐘 vs Muse 11.7 分鐘；T4：Qwen4 6.5 分鐘 vs Muse 19.5 分鐘。',
+  behaviorTitle: '6 個事後隱藏行為測試', behaviorLead: '針對 T3/T4 產出補寫 6 個測試：Original 6/6、Muse 2/6、Qwen4 3/6。', scenario: '情境', original: '原本實作', museFailure: 'Muse · 結果與失敗模式', qwenFailure: 'Qwen4 · 結果與失敗模式', behaviorTotal: '通過數 Original 6/6 · Muse 2/6 · Qwen4 3/6',
+  codeFindingsTitle: '只靠讀程式與測試範圍發現的問題', codeFindings: 'T6 管理 UI 的清單 API 回傳格式被 Qwen4 接錯並忽略錯誤，人員選單保持空白、無法建單；174 個測試通過，但從未在瀏覽器測試。T1 的唯一索引在原本實作、Muse、Qwen4 三者範圍不同，兩個 T1 測試抓不到。',
+  recommendationsTitle: '工具上限與委派前測試建議', recommendations: '對 Qwen4 的多檔任務，把 max_tool_calls 從 120 提高約到 350（本批最高 317），並同步提高 max_command_calls 與 max_check_calls；預設分別是 12 與 6。委派前把跨單據、超出範圍資料、版本衝突、略過明細與重做旗標寫進驗證指令，兩個模型的產出都要人工審查。',
+  suiteEyebrow: '六題 benchmark suite', suiteTitle: 'Dec 5–8：RTX 5060 Ti 八組受控實測', suiteLead: '八組設定以 reasoning = low 直接呼叫 delegate_task，每組 3 個 Rust 與 3 個 TypeScript 任務各跑 2 次（共 12 次），沒有雲端 agent。', suiteMeta: '2026 年 12 月 5–8 日 / RTX 5060 Ti / handdown 0.1.1 → 0.3.0', dateBuild: '日期 / 版本', engine: '引擎', model: '模型與量化', passed: '通過', seconds: '平均秒數 · Rust / TS', output: '平均輸出 Token · Rust / TS', suiteCaption: '最新優先的八組本地模型設定', suiteNote: '八組在六個 Web 任務全部通過，差異來自 Rust。12 月 7 日的 Flash-Next 時間含一次模型重新載入，12 月 8 日的 Basalt 實驗預先載入模型。',
+  outputTitle: '為什麼 Basalt 的 Flash-Next 輸出約 2 倍？', outputLead: '平均輪數相近（18.0 vs 19.7–23.0），但第 4 輪後，context 約達 16k tokens 時，每輪輸出中位數從 266 升到 860–945 tokens；多出來的主要是思考。', turnTitle: '每輪輸出中位數（tokens）', turnHead: '輪次', turnStrata: 'Strata IQ3_S', turnXxs: 'Basalt IQ3_XXS', turnGsq: 'Basalt GSQ-RCO', turns: [['第 0 輪（n=6）', '64', '66', '65'], ['第 1–3 輪（n=18）', '91', '80', '103'], ['第 4–8 輪（n=30）', '722', '2,013', '1,366'], ['第 9 輪以後', '328', '1,384', '970']],
+  replayTitle: 'Prompt 位置重播：12 次相同請求', replayLead: '在 Basalt 的歷史上，只把 low thinking 等級句子從 prompt 最前移到最後。平均 2,735 → 1,603，中位數 3,013 → 1,146，接近 Strata 的 1,214。', replayHead: '請求', replayStrata: 'Strata 原始', replayChat: 'Basalt chat 原始', replayFront: 'Basalt low 最前', replayEnd: 'Basalt low 最後',
+  effortTitle: '端到端 effort_end：只重測 Task A', effortLead: '打開 Basalt effort_end 後 4/4 通過、3/4 自己呼叫 finish，平均 170 秒 / 10.1k tokens；未修補的 Basalt 為 2/6 與 0/6 finish，GSQ 為 364 秒 / 21.9k，Strata 為 208 秒 / 10.3k。只重測 A，不能推論整個 suite 的結果。', effortHead: '組合', effortRuns: '次數', effortPass: '最終通過', effortFinish: '自己 finish', effortTime: '平均耗時', effortTokens: '平均輸出',
+  depTitle: '工具預算耗盡：dep: 原始碼讀取', depLead: 'Flash-Next 在 Task A 用 dep: 讀取依賴原始碼，Basalt 花 14–21 次中的 30–31 次 calls，沒有 run_check。未修補 Basalt 的 4 個 Task A 失敗全部撞到工具上限，3 個是 E0603 可見性編譯錯誤。', depHead: '組合', depCalls: 'dep: 讀取（兩次）', depTotal: '總 calls（兩次）', depPass: 'Task A 通過', depFinish: '自己呼叫 finish',
+  takeawayToolsTitle: '工具可用性隨版本改變', takeawayTools: '從 0.1.1 到 0.3.0，Strata 上相同 Qwen4 權重的 Rust 通過從 3/6 升到 6/6，第一次驗證通過從 1/6 升到 6/6。', takeawayEngineTitle: '引擎與 prompt 配置也影響輸出', takeawayEngine: '相同 Flash-Next 權重在 Basalt 的 Rust 平均輸出 29.6k，高於 Strata 的 14.3k；重播與 effort_end 指向 prompt 位置，但只重測了 Task A。',
+  reportLink: '閱讀 2026-12-22 工具上限報告', suiteReportLink: '閱讀 2026-12-08 版本／引擎／量化報告', backBenchmarks: '返回實測總覽', pairedLink: '七題相鄰重跑詳情', hardwareLink: 'GitHub 上的 Hardware profile 文件', reportsLink: 'GitHub 上的 Model comparison reports README',
+} : {
+  title: 'handdown local model comparisons — latest tool limits and controlled suite', description: 'Compare the latest Muse and Qwen4 tool-limit trial, eight controlled configurations, prompt replay and dependency-source reads; no cloud agent was used.',
+  crumb: 'Model comparisons', h1: 'Which local model should I try?', lead: 'These controlled comparisons call delegate_task directly from a script, with no cloud agent. Newest studies appear first and their numbers are never combined.',
+  startingEyebrow: 'Starting point', starting: 'On the tested RTX 5060 Ti, start with Qwen4-35B-A3B NVFP4 or UD-Q4_K_XL. On RTX 5090 full-stack tasks, watch tool limits and post-hoc behavior tests closely.',
+  latestEyebrow: 'Latest trial', latestTitle: 'RTX 5090: Muse vs. Qwen4 & tool limits', latestLead: 'Dec 22, 2026, handdown 0.16.1, reasoning = high. Six tasks from one full-stack ASP.NET Core / Vue 3 project, one run per cell, with no cloud agent.', separateNotice: 'Separate trial — RTX 5090, a different project and limits. Do not merge these numbers with Section 02. Each cell ran once, so results indicate direction only.',
+  defaultTitle: 'Default limits · 120 tool calls', defaultLead: 'Muse passed 6/6 in 57.2 min; Qwen4 passed 2/6. T2–T5 hit the tool limit.', raisedTitle: 'Raised-limit rerun · 600 tool calls', raisedLead: 'Qwen4’s four failed tasks were redone from the start: 4/4 passed with 171–317 calls. The six passing runs total 45.6 min (different limits; earlier failed attempts excluded).',
+  taskMatrix: 'Per-task T1–T6 matrix', taskMatrixLead: 'Status, seconds, tool calls and output tokens (reasoning in parentheses). Qwen4’s raised-limit rerun covers T2–T5 only.', task: 'Task', scope: 'Task scope', muse: 'Muse · status / seconds / calls / tokens', qwenDefault: 'Qwen4 default · status / seconds / calls / tokens', qwenRaised: 'Qwen4 raised 600 · result / tokens / details',
+  timeTitle: 'Where the time went', timeText: 'Muse spent time in reasoning/generation and used 70–110 calls without hitting the cap. In raised-limit T2–T4, Qwen4 spent 60%–69% of time on repeated tests/checks. T2: Qwen4 23 min vs Muse 11.7 min; T4: Qwen4 6.5 min vs Muse 19.5 min.',
+  behaviorTitle: 'Six post-hoc hidden behavior tests', behaviorLead: 'Six tests added against T3/T4 output: Original 6/6, Muse 2/6, Qwen4 3/6.', scenario: 'Scenario', original: 'Original', museFailure: 'Muse · result / failure mode', qwenFailure: 'Qwen4 · result / failure mode', behaviorTotal: 'Passed: Original 6/6 · Muse 2/6 · Qwen4 3/6',
+  codeFindingsTitle: 'Findings from reading code and test coverage', codeFindings: 'On the T6 management UI, Qwen4 reads a list API response in the wrong shape and swallows the error, leaving the people picker empty and blocking document creation. All 174 tests passed, but it was never browser-tested. T1 also has a unique index whose scope differs across Original, Muse and Qwen4; its two tests do not catch this.',
+  recommendationsTitle: 'Tool-limit and pre-delegation test recommendations', recommendations: 'For multi-file Qwen4 tasks, raise max_tool_calls from 120 to about 350 (this study peaked at 317), and raise max_command_calls and max_check_calls too (defaults 12 and 6). Before delegating, add later-document, out-of-scope, version-conflict, skipped-item and rework-flag cases to verification; review either model’s output.',
+  suiteEyebrow: 'Six-task benchmark suite', suiteTitle: 'Dec 5–8: RTX 5060 Ti eight-configuration study', suiteLead: 'Eight configurations called delegate_task with reasoning = low. Each ran three Rust and three TypeScript tasks twice (12 runs); no cloud agent.', suiteMeta: 'Dec 5–8, 2026 / RTX 5060 Ti / handdown 0.1.1 → 0.3.0', dateBuild: 'Date / build', engine: 'Engine', model: 'Model & quant', passed: 'Passed', seconds: 'Mean seconds · Rust / TS', output: 'Mean output tokens · Rust / TS', suiteCaption: 'Eight local configurations, newest study first', suiteNote: 'All eight configurations passed all six web runs; differences came from Rust. Dec 7 Flash-Next Rust timing includes one model reload; Dec 8 Basalt runs preloaded models.',
+  outputTitle: 'Why did Basalt generate ~2× output on Flash-Next?', outputLead: 'Turn counts were similar (18.0 vs 19.7–23.0), but after turn 4, once context reached about 16k tokens, median output rose from 266 to 860–945 tokens/turn. The extra output was mostly thinking.', turnTitle: 'Median output tokens per turn', turnHead: 'Turn', turnStrata: 'Strata IQ3_S', turnXxs: 'Basalt IQ3_XXS', turnGsq: 'Basalt GSQ-RCO', turns: [['Turn 0 (n=6)', '64', '66', '65'], ['Turns 1–3 (n=18)', '91', '80', '103'], ['Turns 4–8 (n=30)', '722', '2,013', '1,366'], ['Turn 9 onwards', '328', '1,384', '970']],
+  replayTitle: 'Prompt-placement replay: 12 identical requests', replayLead: 'On Basalt-generated histories, moving the low-effort sentence from the front to the end of the prompt reduced mean output from 2,735 to 1,603 and median from 3,013 to 1,146, close to Strata’s 1,214.', replayHead: 'Request', replayStrata: 'Strata original', replayChat: 'Basalt chat original', replayFront: 'Basalt low at front', replayEnd: 'Basalt low at end',
+  effortTitle: 'End-to-end effort_end: Task A rerun', effortLead: 'With Basalt effort_end enabled, Task A passed 4/4 with 3/4 calling finish, averaging 170 s / 10.1k tokens. Unpatched Basalt passed 2/6 with 0/6 finish; GSQ averaged 364 s / 21.9k, versus Strata at 208 s / 10.3k. Only Task A was rerun.', effortHead: 'Configuration', effortRuns: 'Runs', effortPass: 'Final pass', effortFinish: 'Called finish', effortTime: 'Mean time', effortTokens: 'Mean output',
+  depTitle: 'Tool-budget exhaustion through dep: source reads', depLead: 'On Task A, Flash-Next spent 14–21 of 30–31 calls on dep: dependency-source reads on Basalt without run_check. All four failures on unpatched Basalt hit the limit; three were E0603 visibility compile errors.', depHead: 'Configuration', depCalls: 'dep: reads (two runs)', depTotal: 'Total calls (two runs)', depPass: 'Task A passed', depFinish: 'Called finish',
+  takeawayToolsTitle: 'Tool availability changed with the build', takeawayTools: 'From 0.1.1 to 0.3.0, on Strata with the same Qwen4 weights, Rust passes rose from 3/6 to 6/6 and first-attempt passes from 1/6 to 6/6.', takeawayEngineTitle: 'Engine and prompt placement also mattered', takeawayEngine: 'The same Flash-Next weights produced 29.6k Rust output tokens on Basalt versus 14.3k on Strata. Replay and effort_end point to prompt placement, but only Task A was rerun.',
+  reportLink: 'Read the 2026-12-22 tool-limits report', suiteReportLink: 'Read the 2026-12-08 version/engine/quant report', backBenchmarks: 'Back to Benchmarks', pairedLink: 'Paired study detail', hardwareLink: 'Hardware profile docs on GitHub', reportsLink: 'Model comparison reports README on GitHub',
+};
+---
+
+<Layout zh={zh} title={t.title} description={t.description}>
+  <div class="mc">
+    <div class="wrap">
+      <p class="mc__crumb eyebrow"><a class="mc__back" href={sharedRoute('benchmarks', lang)}>&larr;&nbsp;&nbsp;{t.backBenchmarks}</a><span aria-hidden="true">/</span><span>{t.crumb}</span></p>
+      <h1 class="mc__h1">{t.h1}</h1>
+      <p class="mc__lead">{t.lead}</p>
+      <aside class="mc__starting"><p class="eyebrow">{t.startingEyebrow}</p><p>{t.starting}</p></aside>
+
+      <section class="mc__section" id="limits" data-study="limits">
+        <p class="eyebrow">01&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;{zh ? '最近一次試驗' : 'Latest trial'}</p>
+        <h2 class="mc__title">{t.latestTitle}</h2>
+        <p class="mc__section-lead">{t.latestLead}</p>
+        <p class="mc__notice">{t.separateNotice}</p>
+        <div class="mc__summary-grid">
+          <article class="mc__summary-card"><h3>Muse</h3><p class="mono">6/6 · 57.2 {zh ? '分鐘' : 'min'}</p><p>{t.defaultLead}</p></article>
+          <article class="mc__summary-card"><h3>Qwen4</h3><p class="mono">2/6 → 4/4 · 45.6 {zh ? '分鐘' : 'min'}</p><p>{t.raisedLead}</p></article>
+        </div>
+        <div class="mc__trial"><h3>{t.defaultTitle}</h3><p>{t.defaultLead}</p><h3>{t.raisedTitle}</h3><p>{t.raisedLead}</p></div>
+
+        <div class="mc__trial">
+          <h3>{t.taskMatrix}</h3><p class="mc__trial-lead">{t.taskMatrixLead}</p>
+          <div class="mc__table-wrap"><table class="mc__table mc__table--wide" data-tool-matrix>
+            <caption class="visually-hidden">{t.taskMatrix}</caption>
+            <thead><tr><th scope="col">{t.task}</th><th scope="col">{t.scope}</th><th scope="col">{t.muse}</th><th scope="col">{t.qwenDefault}</th><th scope="col">{t.qwenRaised}</th></tr></thead>
+            <tbody>{toolTasks.map((row) => <tr data-task={row.id}>
+              <th scope="row" class="mono">{row.id}</th><td>{row.scope[lang]}</td>
+              <td class="mono">{toolRunLabel(row.muse)}</td><td class="mono">{toolRunLabel(row.qwenDefault)}</td>
+              <td class="mono">{row.qwenRaised ? raisedLabel(row.qwenRaised) : '—'}</td>
+            </tr>)}</tbody>
+          </table></div>
+          <h3 class="mc__subsection">{t.timeTitle}</h3><p>{t.timeText}</p>
+        </div>
+
+        <div class="mc__trial">
+          <h3>{t.behaviorTitle}</h3><p class="mc__trial-lead">{t.behaviorLead}</p>
+          <div class="mc__table-wrap"><table class="mc__table mc__table--wide mc__table--behavior" data-behavior-tests>
+            <caption class="visually-hidden">{t.behaviorTotal}</caption>
+            <thead><tr><th scope="col">{t.scenario}</th><th scope="col">{t.original}</th><th scope="col">{t.museFailure}</th><th scope="col">{t.qwenFailure}</th></tr></thead>
+            <tbody>{behaviorCases.map((row) => <tr data-case={row.id}><th scope="row">{row.scenario[lang]}</th><td class="mono">{zh ? '通過' : 'passed'}</td><td>{row.muse[lang]}</td><td>{row.qwen[lang]}</td></tr>)}</tbody>
+            <tfoot><tr><th scope="row">{t.behaviorTotal}</th><td class="mono">6/6</td><td class="mono">2/6</td><td class="mono">3/6</td></tr></tfoot>
+          </table></div>
+        </div>
+        <div class="mc__trial"><h3>{t.codeFindingsTitle}</h3><p>{t.codeFindings}</p><h3 class="mc__subsection">{t.recommendationsTitle}</h3><p>{t.recommendations}</p></div>
+        <p class="mc__report-link"><a class="text-link" href={DOC.toolLimits} target="_blank" rel="noopener">{t.reportLink}<img src="/guide.svg" alt="" width="18" height="18" /></a></p>
+      </section>
+
+      <section class="mc__section" id="suite" data-study="suite">
+        <p class="eyebrow">02&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;{zh ? '六題 benchmark suite' : 'Six-task benchmark suite'}</p>
+        <h2 class="mc__title">{t.suiteTitle}</h2>
+        <p class="mc__section-lead">{t.suiteLead}</p><p class="mc__meta mono">{t.suiteMeta}</p>
+        <div class="mc__table-wrap"><table class="mc__table mc__table--wide" data-suite-matrix>
+          <caption class="visually-hidden">{t.suiteCaption}</caption>
+          <thead><tr><th scope="col">{t.dateBuild}</th><th scope="col">{t.engine}</th><th scope="col">{t.model}</th><th scope="col">{t.passed}</th><th scope="col">{t.seconds}</th><th scope="col">{t.output}</th></tr></thead>
+          <tbody>{suite.map((row) => <tr data-model-id={row.model} data-source={row.source}>
+            <th scope="row"><a href={reportUrl(lang, row.source)} target="_blank" rel="noopener">{row.date} · {row.version}</a></th>
+            <td>{row.engine}</td><td>{row.modelLabel}</td><td class="mono">{row.passedLabel}</td><td class="mono">{row.secondsLabel}</td><td class="mono">{row.tokensLabel}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <p class="mc__note">{t.suiteNote}</p>
+
+        <div class="mc__trial">
+          <h3>{t.outputTitle}</h3><p>{t.outputLead}</p>
+          <h4 class="mc__subsection">{t.turnTitle}</h4>
+          <div class="mc__table-wrap"><table class="mc__table" data-turn-output><thead><tr><th scope="col">{t.turnHead}</th><th scope="col">{t.turnStrata}</th><th scope="col">{t.turnXxs}</th><th scope="col">{t.turnGsq}</th></tr></thead><tbody>{t.turns.map((row) => <tr>{row.map((cell, index) => index === 0 ? <th scope="row">{cell}</th> : <td class="mono">{cell}</td>)}</tr>)}</tbody></table></div>
+          <h4 class="mc__subsection">{t.replayTitle}</h4><p>{t.replayLead}</p>
+          <div class="mc__table-wrap"><table class="mc__table mc__table--wide" data-replay><thead><tr><th scope="col">{t.replayHead}</th><th scope="col">{t.replayStrata}</th><th scope="col">{t.replayChat}</th><th scope="col">{t.replayFront}</th><th scope="col">{t.replayEnd}</th></tr></thead><tbody>{replayRows.map((row) => <tr><th scope="row">{row.label[lang]}</th>{row.values.map((cell) => <td class="mono">{cell}</td>)}</tr>)}</tbody></table></div>
+          <h4 class="mc__subsection">{t.effortTitle}</h4><p>{t.effortLead}</p>
+          <div class="mc__table-wrap"><table class="mc__table mc__table--wide" data-effort-end><thead><tr><th scope="col">{t.effortHead}</th><th scope="col">{t.effortRuns}</th><th scope="col">{t.effortPass}</th><th scope="col">{t.effortFinish}</th><th scope="col">{t.effortTime}</th><th scope="col">{t.effortTokens}</th></tr></thead><tbody>{effortRows.map((row) => <tr><th scope="row">{row.label[lang]}</th>{row.values.map((cell) => <td class="mono">{cell}</td>)}</tr>)}</tbody></table></div>
+          <h4 class="mc__subsection">{t.depTitle}</h4><p>{t.depLead}</p>
+          <div class="mc__table-wrap"><table class="mc__table mc__table--wide" data-dep-budget><thead><tr><th scope="col">{t.depHead}</th><th scope="col">{t.depCalls}</th><th scope="col">{t.depTotal}</th><th scope="col">{t.depPass}</th><th scope="col">{t.depFinish}</th></tr></thead><tbody>{depRows.map((row) => <tr><th scope="row">{row.label}</th>{row.values.map((cell) => <td class="mono">{cell}</td>)}</tr>)}</tbody></table></div>
+        </div>
+        <div class="mc__takeaways"><div><h3>{t.takeawayToolsTitle}</h3><p>{t.takeawayTools}</p></div><div><h3>{t.takeawayEngineTitle}</h3><p>{t.takeawayEngine}</p></div></div>
+        <p class="mc__report-link"><a class="text-link" href={DOC.suite} target="_blank" rel="noopener">{t.suiteReportLink}<img src="/guide.svg" alt="" width="18" height="18" /></a></p>
+      </section>
+    </div>
+  </div>
+
+  <div class="mc-strip"><div class="wrap mc-strip__inner">
+    <a class="mc-strip__link" href={sharedRoute('benchmarks', lang)}>{t.backBenchmarks}<img src="/next.svg" alt="" width="18" height="18" /></a>
+    <a class="mc-strip__link" href={sharedRoute('benchmarksPaired', lang)}>{t.pairedLink}<img src="/next.svg" alt="" width="18" height="18" /></a>
+    <a class="mc-strip__link" href={DOC.hardware} target="_blank" rel="noopener">{t.hardwareLink}<img src="/info-link.svg" alt="" width="18" height="18" /></a>
+    <a class="mc-strip__link" href={DOC.reports} target="_blank" rel="noopener">{t.reportsLink}<img src="/info-link.svg" alt="" width="18" height="18" /></a>
+  </div></div>
+</Layout>
+
+<style>
+  .mc { min-width: 0; padding: 48px 0 72px; }
+  .mc__crumb { margin-bottom: 22px; }
+  .mc__back { color: var(--orange); font-weight: 600; }
+  .mc__back:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .mc__h1 { font-size: clamp(32px, 4.2vw, 54px); letter-spacing: -2px; line-height: 1.1; margin: 20px 0 18px; overflow-wrap: anywhere; }
+  .mc__lead, .mc__section-lead { max-width: 68em; margin: 0 0 18px; color: var(--muted); font-size: 18px; line-height: 1.65; }
+  .mc__starting { max-width: 68em; margin: 30px 0 54px; padding: 22px 24px; background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--orange); border-radius: 10px; }
+  .mc__starting .eyebrow { margin-bottom: 10px; }
+  .mc__starting p:last-child { margin: 0; font-size: 18px; line-height: 1.6; }
+  .mc__section { min-width: 0; padding: 54px 0 64px; border-top: 1px solid var(--border); }
+  .mc__title { margin-bottom: 22px; font-size: clamp(28px, 3.4vw, 44px); letter-spacing: -0.03em; line-height: 1.25; overflow-wrap: anywhere; }
+  .mc__meta { margin: 0 0 26px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+  .mc__table-wrap { width: 100%; max-width: 100%; min-width: 0; margin: 20px 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #495668 transparent; }
+  .mc__table-wrap::-webkit-scrollbar { height: 8px; }
+  .mc__table-wrap::-webkit-scrollbar-thumb { background: #495668; border-radius: 999px; }
+  .mc__table { width: 100%; min-width: 560px; border-collapse: collapse; }
+  .mc__table--wide { min-width: 900px; }
+  .mc__table th, .mc__table td { padding: 14px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; font-size: 14px; font-weight: 500; line-height: 1.55; overflow-wrap: anywhere; }
+  .mc__table thead th { color: var(--muted); font-size: 12px; font-weight: 400; }
+  .mc__table tbody th a { color: var(--blue); }
+  .mc__table tfoot th, .mc__table tfoot td { font-weight: 700; }
+  .mc__table--behavior { min-width: 1080px; }
+  .mc__note, .mc__trial-lead, .mc__trial p, .mc__takeaways p { color: var(--muted); font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+  .mc__note { max-width: 68em; margin: 22px 0 0; }
+  .mc__summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 26px 0; }
+  .mc__summary-card { min-width: 0; padding: 20px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+  .mc__summary-card h3 { margin-bottom: 10px; }
+  .mc__summary-card p:last-child { margin-bottom: 0; color: var(--muted); }
+  .mc__trial { min-width: 0; margin-top: 30px; padding: 24px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+  .mc__trial h3 { margin-bottom: 10px; font-size: 20px; line-height: 1.35; }
+  .mc__trial h3 + p { margin-top: 0; }
+  .mc__subsection { margin: 26px 0 10px; font-size: 17px; line-height: 1.4; }
+  .mc__notice { margin: 24px 0 32px; padding: 14px 16px; color: var(--orange); background: #201a15; border: 1px solid #543922; border-radius: 8px; font-weight: 600; line-height: 1.5; }
+  .mc__takeaways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 34px; }
+  .mc__takeaways h3 { margin-bottom: 10px; font-size: 20px; }
+  .mc__takeaways p { margin: 0; }
+  .mc__report-link { margin: 30px 0 0; }
+  .mc-strip { background: var(--panel); border-top: 1px solid var(--border); }
+  .mc-strip__inner { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 32px; padding-block: 26px; }
+  .mc-strip__link { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; color: var(--muted); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  @media (max-width: 700px) {
+    .mc { padding: 34px 0 50px; }
+    .mc__lead, .mc__section-lead, .mc__starting p:last-child { font-size: 16px; }
+    .mc__starting { margin: 24px 0 38px; padding: 18px; }
+    .mc__section { padding: 38px 0 44px; }
+    .mc__summary-grid, .mc__takeaways { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .mc__trial { padding: 18px; }
+    .mc-strip__inner { flex-direction: column; align-items: flex-start; gap: 16px; }
+  }
+</style>

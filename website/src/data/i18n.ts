@@ -15,6 +15,7 @@ export type Route = 'home' | 'start';
 const SHARED_ROUTES: Record<string, Record<Lang, string>> = {
   benchmarks: { en: '/benchmarks/', 'zh-tw': '/zh-tw/benchmarks/' },
   benchmarksPaired: { en: '/benchmarks/paired/', 'zh-tw': '/zh-tw/benchmarks/paired/' },
+  benchmarksModels: { en: '/benchmarks/models/', 'zh-tw': '/zh-tw/benchmarks/models/' },
   benchmarksField: { en: '/benchmarks/#field', 'zh-tw': '/zh-tw/benchmarks/#field' },
   benchmarksCloud: { en: '/benchmarks/#cloud', 'zh-tw': '/zh-tw/benchmarks/#cloud' },
   guideTokenSavings: {
@@ -53,12 +54,14 @@ export const ALL_ROUTES: { path: string; lang: Lang }[] = [
   { path: '/docs/', lang: 'en' },
   { path: '/benchmarks/', lang: 'en' },
   { path: '/benchmarks/paired/', lang: 'en' },
+  { path: '/benchmarks/models/', lang: 'en' },
   { path: '/guides/reduce-claude-code-token-usage/', lang: 'en' },
   { path: '/zh-tw/', lang: 'zh-tw' },
   { path: '/zh-tw/start/', lang: 'zh-tw' },
   { path: '/zh-tw/docs/', lang: 'zh-tw' },
   { path: '/zh-tw/benchmarks/', lang: 'zh-tw' },
   { path: '/zh-tw/benchmarks/paired/', lang: 'zh-tw' },
+  { path: '/zh-tw/benchmarks/models/', lang: 'zh-tw' },
   { path: '/zh-tw/guides/reduce-claude-code-token-usage/', lang: 'zh-tw' },
 ];
 

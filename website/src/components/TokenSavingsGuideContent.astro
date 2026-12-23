@@ -2,10 +2,10 @@
 import Layout from '../layouts/Layout.astro';
 import { SITE, docsUrl, route, sharedRoute, type Lang } from '../data/i18n';
 import {
+  cloudExperimentSummaries,
   cloudExperiments,
-  pairedStudy,
-  topTaskSavingsShare,
-  totalChangePctExcludingTop,
+  latestExperimentBreakdown,
+  taskSizeBreakdown,
 } from '../data/stats';
 
 interface Props {
@@ -14,12 +14,13 @@ interface Props {
 
 const { lang } = Astro.props;
 const zh = lang === 'zh-tw';
-const study = pairedStudy();
+const latest = latestExperimentBreakdown();
 const experiments = cloudExperiments();
-const pairedExperiment = experiments.find((experiment) => experiment.id === 'paired');
 const pilotExperiment = experiments.find((experiment) => experiment.id === 'pilot');
-if (!pairedExperiment || !pilotExperiment) {
-  throw new Error('The token-savings guide requires the paired and pilot experiments');
+const pairedExperiment = experiments.find((experiment) => experiment.id === 'paired');
+const threeWayExperiment = experiments.find((experiment) => experiment.id === 'two-models');
+if (!pilotExperiment || !pairedExperiment || !threeWayExperiment || threeWayExperiment.kind !== 'multi') {
+  throw new Error('The token-savings guide requires the paired, pilot and three-way experiments');
 }
 
 const num = (value: number) => value.toLocaleString('en-US');
@@ -27,35 +28,18 @@ const signedPct = (value: number) => {
   if (value === 0) return '0.0%';
   return `${value > 0 ? '+' : '−'}${Math.abs(value).toFixed(1)}%`;
 };
-const savingPct = (value: number) => Math.abs(value).toFixed(1);
 const times = (value: number) => (zh ? `${value.toFixed(1)} 倍` : `${value.toFixed(1)}×`);
 
-const topShare = topTaskSavingsShare(study);
-const totalExTop = totalChangePctExcludingTop(study);
-if (topShare === null || totalExTop === null) {
-  throw new Error('The paired study must have a positive total saving');
+const pilotSavingsPct = pilotExperiment.savingsPct;
+if (pilotSavingsPct === null) {
+  throw new Error('The pilot experiment must report its token savings');
 }
-const topRow = study.rows.reduce((best, row) => (row.deltaTokens < best.deltaTokens ? row : best));
-const rowById = (id: string) => study.rows.find((row) => row.task === id)!;
-const t4 = rowById('T4');
-const t7 = rowById('T7');
-
-// The pilot report publishes 1,889 seconds in its totals table. Its appendix
-// rows sum to 1,887 seconds, which is the value in ab-experiments.json.
-const pilotReportedDelegatedSeconds = 1889;
-const pilotCloudSeconds = pilotExperiment.runs
-  .filter((run) => run.arm === 'B')
-  .reduce((sum, run) => sum + run.seconds, 0);
 const pilotTaskChanges = new Map<string, { delegated: number; cloud: number }>();
 for (const run of pilotExperiment.runs) {
   const totals = pilotTaskChanges.get(run.task) ?? { delegated: 0, cloud: 0 };
   if (run.arm === 'A') totals.delegated += run.weighted_tokens;
   if (run.arm === 'B') totals.cloud += run.weighted_tokens;
   pilotTaskChanges.set(run.task, totals);
-}
-const pilotSavingsPct = pilotExperiment.savingsPct;
-if (pilotSavingsPct === null) {
-  throw new Error('The pilot experiment must report its token savings');
 }
 const pilotChanges = [...pilotTaskChanges.values()]
   .map(({ delegated, cloud }) => (1 - delegated / cloud) * 100)
@@ -64,21 +48,90 @@ const pilotMedian = pilotChanges.length % 2 === 0
   ? (pilotChanges[pilotChanges.length / 2 - 1] + pilotChanges[pilotChanges.length / 2]) / 2
   : pilotChanges[Math.floor(pilotChanges.length / 2)];
 
+const size = taskSizeBreakdown(threeWayExperiment.id);
+const museArm = threeWayExperiment.arms.find((arm) => arm.model.includes('muse'));
+const qwenArm = threeWayExperiment.arms.find((arm) => arm.model.includes('qwen4'));
+if (!museArm || !qwenArm || !size.smallMedium['A-M'] || !size.smallMedium['A-Q'] || !size.large['A-M'] || !size.large['A-Q']) {
+  throw new Error('The three-way experiment must include Muse and Qwen4 arms');
+}
+const smallMuse = size.smallMedium['A-M'];
+const smallQwen = size.smallMedium['A-Q'];
+const largeMuse = size.large['A-M'];
+const largeQwen = size.large['A-Q'];
+
+const armRunTotals = (arm: string) => {
+  const runs = threeWayExperiment.runs.filter((run) => run.arm === arm);
+  return {
+    tokens: runs.reduce((sum, run) => sum + run.weighted_tokens, 0),
+    seconds: runs.reduce((sum, run) => sum + run.seconds, 0),
+  };
+};
+const museRuns = armRunTotals('A-M');
+const qwenRuns = armRunTotals('A-Q');
+const threeWayCloudSeconds = threeWayExperiment.runs
+  .filter((run) => run.arm === 'B')
+  .reduce((sum, run) => sum + run.seconds, 0);
+const experimentRows = cloudExperimentSummaries().flatMap((experiment) =>
+  experiment.arms.map((arm) => ({
+    ...experiment,
+    title: experiment.title[lang],
+    arm: {
+      ...arm,
+      name: arm.name === 'Delegated' ? (zh ? '委派' : 'Delegated') : arm.name,
+    },
+  })),
+);
+const wholeSignedPct = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(Math.round(value))}%`;
+const latestTask = (id: string) => latest.tasks.find((row) => row.task === id);
+const latestArm = (task: (typeof latest.tasks)[number] | undefined, arm: string) =>
+  task?.arms.find((item) => item.arm === arm);
+const scopeParts = latest.arms.map((arm) => {
+  const t4Change = latestArm(latestTask('T4'), arm.arm)?.changePct;
+  return t4Change == null ? null : `${arm.label} ${wholeSignedPct(t4Change)}`;
+}).filter((part): part is string => part !== null);
+const largeChanges = ['W2', 'W5'].flatMap((id) =>
+  (latestTask(id)?.arms ?? []).map((arm) => arm.changePct).filter((value): value is number => value !== null),
+);
+const largeRange = largeChanges.length > 0
+  ? `${wholeSignedPct(Math.max(...largeChanges))} to ${wholeSignedPct(Math.min(...largeChanges))}`
+  : null;
+const latestScopeNote = scopeParts.length > 0 && largeRange
+  ? (zh
+    ? `T4 是兩個委派組都比純雲端貴的題目（${scopeParts.join('、')}），而大型 W2／W5 的用量變化為 ${largeRange}。這說明任務規模會明顯影響省幅。`
+    : `T4 is the losing case for both delegated arms (${scopeParts.join(' and ')}), while large W2/W5 show usage changes of ${largeRange}. Task scope therefore drives the savings.`)
+  : (zh
+    ? '逐題結果顯示任務規模會影響省幅；請將每個地端組與同一題的純雲端基準比較。'
+    : 'Per-task results show why task scope drives savings; compare each arm with its own cloud-only baseline for the same task.');
+
 const guidePath = sharedRoute('guideTokenSavings', lang);
 const guideUrl = `${SITE}${guidePath}`;
 const startHref = route(lang, 'start');
 const docsHref = docsUrl(lang);
 const pairedHref = sharedRoute('benchmarksPaired', lang);
+const modelsHref = sharedRoute('benchmarksModels', lang);
 
 // Localized names intentionally match PairedContent.astro.
 const TASK_NAMES: Record<string, [string, string]> = {
-  T1: ['Check route overrides', '判斷路由覆寫規則'],
-  T3: ['Migrate data and update caching', '遷移資料並調整快取邏輯'],
-  T4: ['Build a frontend API client', '實作前端 API 用戶端'],
-  T5: ['Add themes and localization', '新增佈景主題與多語系'],
-  T6: ['Build a metrics module', '建立指標統計模組'],
-  T7: ['Supervise concurrent processes', '監控多執行緒中的子行程'],
-  T8: ['Add an API across files', '跨檔案新增 API 功能'],
+  T1: ['Go backend: route override decision', 'Go 後端：路由的覆寫判斷'],
+  T2: ['C++ control program: add a motion-control phase', 'C++ 控制程式：加一個運動控制階段'],
+  T3: ['Go backend: database migration and cache logic', 'Go 後端：資料庫遷移與快取邏輯'],
+  T4: ['TypeScript frontend: API client', 'TypeScript 前端：API 用戶端'],
+  T5: ['Desktop app frontend: themes and localization', '桌面程式前端：佈景主題與多語系'],
+  T6: ['Desktop app frontend: metrics statistics module', '桌面程式前端：指標統計模組'],
+  T7: ['Rust backend: multithreaded process supervisor', 'Rust 後端：多執行緒行程監督器'],
+  T8: ['Python service: multi-file API feature', 'Python 服務：多檔案 API 功能'],
+  W1: ['Data model and database constraints', '資料模型與資料庫約束'],
+  W2: ['Services and API to create, claim and authorize records', '單據建立、認領與授權的服務和 API'],
+  W3: ['Detail writes and conflict handling', '明細寫入與衝突處理'],
+  W4: ['Transaction logic that applies an approval', '審核生效的交易邏輯'],
+  W5: ['Operator screens and printing', '作業端畫面與列印'],
+  W6: ['Management screens', '管理端畫面'],
+};
+const taskName = (id: string) => {
+  const names = TASK_NAMES[id];
+  return names
+    ? names[zh ? 1 : 0]
+    : (zh ? `任務 ${id}（說明見原始報告）` : `Task ${id} (see the source report)`);
 };
 
 const COPY = zh
@@ -88,29 +141,50 @@ const COPY = zh
         '實測數據：將跨檔案程式任務委派給本地端 LLM，減少 Claude Code Token 用量，並比較各題雲端用量與耗時。',
       eyebrow: 'HANDDOWN   /   實測指南',
       h1: '如何用本地端 LLM 減少 Claude Code Token 用量（實測數據分析）',
-      lead: '委派給本地端模型可以減少雲端用量，但不是每個任務都划算。這篇文章用既有對照實驗說明何時值得試試。',
+      lead: '委派給本地端模型可以減少雲端用量，但不是每個任務都划算。這篇文章用全部五組對照實驗說明何時值得試試。',
       tldrTitle: 'TL;DR — 實測摘要',
-      tldr: `Claude Code（Sonnet 5.5）搭配 Basalt 服務的 Qwen4-35B-A3B NVFP4（RTX 5060 Ti 16 GB），在 7 題相鄰對照（28 次執行）中，加權雲端用量降低 ${savingPct(study.totalChangePct)}%（${num(study.delegatedTokens)} vs ${num(study.cloudTokens)}），但牆鐘時間為 ${times(pairedExperiment.timeRatio)}（${num(study.delegatedSeconds)} s vs ${num(study.cloudSeconds)} s）。11 題私有專案試跑中，合計用量降低 ${pilotSavingsPct.toFixed(1)}%（各題中位數 ${pilotMedian.toFixed(1)}%），牆鐘時間為 ${times(pilotExperiment.timeRatio)}（${num(pilotReportedDelegatedSeconds)} s vs ${num(pilotCloudSeconds)} s）。`,
+      tldr: `橫跨全部五組實驗看，12 月 23 日的三組對照在 13 題合計省下 ${museArm.savingsPct.toFixed(1)}%（Muse）與 ${qwenArm.savingsPct.toFixed(1)}%（Qwen4）加權雲端用量，大型 W1–W6 則分別省 ${largeMuse.savingsPct.toFixed(1)}% 與 ${largeQwen.savingsPct.toFixed(1)}%，小中題仍落在約 27%–42% 的較低省幅區間。早先在 RTX 5060 Ti 上的相鄰重跑（paired）省 ${pairedExperiment.savingsPct?.toFixed(1)}%，11 題私有專案試跑（pilot）省 ${pilotSavingsPct.toFixed(1)}%（各題中位數 ${pilotMedian.toFixed(1)}%），可簡短視為較早的 5060 Ti 背景，不是最新實驗的主角。`,
       whyTitle: '為什麼委派能省下雲端 Token？',
       why: '雲端 agent 每輪都會重讀整段對話。委派後，本地端模型可以在本地吸收「讀檔 → 修改 → 編譯失敗 → 修正」的迴圈，雲端只讀取精簡報告與 diff。規劃完成後，也建議開一個全新的雲端對話再執行，避免重讀約 180k Token 的規劃 context。',
-      tableTitle: '7 題逐項實測比較',
-      tableLead: '每列合計同一任務兩種做法各兩次的執行結果。用量是含雲端審查與修正的加權 Token；時間欄顯示委派 / 純雲端秒數。',
+      scaleTitle: '任務規模決定省幅',
+      scaleLead: '12 月 23 日的三組實驗把 7 個小中題（T1–T8）與 6 個 RTX 5090 大型全端任務（W1–W6）分開比較。省幅以純雲端用量為基礎計算。',
+      scaleSmall: `早期 RTX 5060 Ti 實驗與 12 月 23 日的 T1–T8 小中題都落在 27%–42% 的省幅區間；本批 Muse 省 ${smallMuse.savingsPct.toFixed(1)}%（各題中位數 ${smallMuse.medianPct.toFixed(1)}%），Qwen4 省 ${smallQwen.savingsPct.toFixed(1)}%（中位數 ${smallQwen.medianPct.toFixed(1)}%）。`,
+      scaleLarge: `RTX 5090 的 W1–W6 大型全端任務省幅更高：Muse ${largeMuse.savingsPct.toFixed(1)}%（中位數 ${largeMuse.medianPct.toFixed(1)}%），Qwen4 ${largeQwen.savingsPct.toFixed(1)}%（中位數 ${largeQwen.medianPct.toFixed(1)}%）。`,
+      scaleTotals: `全部 13 題合計，Muse 省 ${museArm.savingsPct.toFixed(1)}%，牆鐘時間為 ${times(museArm.timeRatio)}（${num(museRuns.seconds)} s vs ${num(threeWayCloudSeconds)} s）；Qwen4 省 ${qwenArm.savingsPct.toFixed(1)}%，牆鐘時間為 ${times(qwenArm.timeRatio)}（${num(qwenRuns.seconds)} s vs ${num(threeWayCloudSeconds)} s）。`,
+      scaleNote: '不同批次的 handdown 版本、機台與上限不同，這些數字只顯示方向，不代表可直接比較的效果門檻。',
+      experimentTitle: '全部 5 組 AB 實驗',
+      experimentLead: '以下為各實驗公布的加總結果；12 月 23 日的 Muse 與 Qwen4 分列兩列。用量為加權 Token，時間為委派 / 純雲端秒數。',
+      experimentHead: '實驗',
+      armHead: '組別',
+      savedHead: '雲端用量省幅',
+      experimentTokensHead: '委派 / 純雲端加權用量',
+      experimentTimeHead: '牆鐘時間（秒）',
+      tableTitle: '最新實驗：逐題拆解',
+      tableLead: `目前最新的是 ${latest.date} 的 ${latest.title[lang]}（${latest.version}）。以下直接彙整其 runs：每格依序顯示加權 Token、相對於純雲端的用量變化與牆鐘秒數（小中題重跑次數相加）。`,
       taskHead: '任務',
-      cloudHead: '純雲端加權用量',
-      delegatedHead: '委派加權用量',
+      cloudHead: '純雲端',
+      cloudSub: '加權用量 · 秒',
+      armSub: '用量 · 變化 · 秒',
+      scrollHint: '左右滑動查看完整欄位',
+      delegatedHead: '委派加權用量 / 用量變化 / 秒',
       changeHead: '用量變化',
-      timeHead: '牆鐘時間（秒）',
-      total: '七項任務合計',
-      topNote: `T8 節省 ${savingPct(topRow.changePct)}%，占總節省量的 ${topShare.toFixed(1)}%。扣除 T8 後，其他六題合計節省 ${totalExTop.toFixed(1)}%。T4 多花 ${savingPct(t4.changePct)}%，T7 多花 ${savingPct(t7.changePct)}%。`,
+      timeHead: '委派牆鐘秒數',
+      total: '全部任務合計',
+
       helpsTitle: '何時委派有幫助，何時反而更貴？',
       helps: '適合委派的是需要讀取多個檔案、已有明確驗收測試的功能（約 150–900 LOC），並在規劃後使用全新雲端對話。相較之下，不到約 40 行的小修改、雲端 2 輪即可完成的任務，或地端驗證失敗後由雲端接手，都可能多花用量。例如 W11 在地端驗證失敗（verify_failed）後由雲端接手，整體多花 28.7%。',
+      limitsTitle: '工具呼叫上限',
+      limits: '大型任務上調上限很重要：20 次執行中，Muse 有 2/20 次、Qwen4 有 9/20 次超過預設的 120 次工具呼叫 / 3 次 verify 上限；Qwen4 最多使用 330 次呼叫、28 次 run_check 與 45 次 run_command。',
+      reviewTitle: '審查邊界',
+      review: '三組的驗收測試都通過 20/20，但 W3/W4 的 6 個隱藏行為檢查仍在每組發現問題：原本實作 6/6、純雲端 5/6、Qwen4 5/6、Muse 4/6。通過驗收不代表沒有錯，仍需獨立審查。',
       helpsNote: '行數是實務判斷依據，不是本實驗測出的明確門檻；每題只有有限次執行，不能保證所有專案都會有相同結果。',
       nextTitle: '試試 handdown',
-      next: '從安裝與設定開始，再查看完整的相鄰對照數據。',
+      next: '從安裝與設定開始，再查看完整的對照數據與地端模型比較。',
       startLink: '快速安裝 handdown',
       docsLink: '閱讀使用文件',
       pairedLink: '查看七題相鄰重跑',
-      sourceNote: '來源：既有雲端對照實驗與私有專案試跑報告。此實驗量測雲端用量，不量測本地電力成本或等待時間；沒有獨立程式碼審查。',
+      modelsLink: '查看地端模型比較',
+      sourceNote: '來源：五組雲端對照實驗、私有專案試跑與 12 月 23 日三組報告。此實驗量測雲端用量，不量測本地電力成本或等待時間；沒有獨立程式碼審查。',
     }
   : {
       title: 'How to reduce Claude Code token usage with a local LLM | handdown',
@@ -118,29 +192,50 @@ const COPY = zh
         'Measured results: delegate multi-file coding tasks to a local LLM to reduce Claude Code token usage, with per-task cloud usage and wall-time comparisons.',
       eyebrow: 'HANDDOWN   /   EMPIRICAL GUIDE',
       h1: 'How to Reduce Claude Code Token Usage with a Local LLM',
-      lead: 'Delegating to a local model can reduce cloud usage, but not every task is worth handing off. This guide uses the existing controlled experiments to show when it may help.',
+      lead: 'Delegating to a local model can reduce cloud usage, but not every task is worth handing off. This guide uses all five controlled experiments to show when it may help.',
       tldrTitle: 'TL;DR — measured summary',
-      tldr: `Claude Code (Sonnet 5.5) with Basalt serving Qwen4-35B-A3B NVFP4 on an RTX 5060 Ti 16 GB cut price-weighted cloud usage by ${savingPct(study.totalChangePct)}% (${num(study.delegatedTokens)} vs ${num(study.cloudTokens)}) while taking ${times(pairedExperiment.timeRatio)} wall time (${num(study.delegatedSeconds)} s vs ${num(study.cloudSeconds)} s) across 7 paired tasks (28 runs). In the 11-task private pilot, aggregate usage dropped ${pilotSavingsPct.toFixed(1)}% (median ${pilotMedian.toFixed(1)}%) at ${times(pilotExperiment.timeRatio)} wall time (${num(pilotReportedDelegatedSeconds)} s vs ${num(pilotCloudSeconds)} s).`,
+      tldr: `Across all five experiments, the Dec 23 three-arm study leads: Muse and Qwen4 saved ${museArm.savingsPct.toFixed(1)}% and ${qwenArm.savingsPct.toFixed(1)}% of price-weighted cloud usage across all 13 tasks, and ${largeMuse.savingsPct.toFixed(1)}% / ${largeQwen.savingsPct.toFixed(1)}% on large W1–W6 tasks, versus 27%–42% savings on small/medium tasks in the earlier trials. The paired ${pairedExperiment.savingsPct?.toFixed(1)}% and pilot ${pilotSavingsPct.toFixed(1)}% results (${pilotMedian.toFixed(1)}% per-task median) are concise earlier RTX 5060 Ti context, not the focus of this latest study.`,
       whyTitle: 'Why delegation saves cloud tokens',
       why: 'Cloud agents re-read the entire conversation every turn. Delegation lets the local model absorb the read → edit → compile-fail → fix loop locally and return a compact report + diff. After planning, start a fresh cloud session for implementation to avoid re-reading a 180k-token planning context.',
-      tableTitle: 'Per-task results across 7 paired tasks',
-      tableLead: 'Each row sums both attempts per workflow for the same task. Usage includes cloud review and fixes; time shows delegated / cloud-only seconds.',
+      scaleTitle: 'Size changes the payoff',
+      scaleLead: 'The Dec 23 three-arm study separates seven small/medium tasks (T1–T8) from six large full-stack tasks (W1–W6) on RTX 5090. Savings are measured against cloud-only weighted usage.',
+      scaleSmall: `Earlier RTX 5060 Ti experiments and Dec 23 T1–T8 small/medium tasks landed in the 27%–42% saving range; this batch saved ${smallMuse.savingsPct.toFixed(1)}% with Muse (median ${smallMuse.medianPct.toFixed(1)}%) and ${smallQwen.savingsPct.toFixed(1)}% with Qwen4 (median ${smallQwen.medianPct.toFixed(1)}%).`,
+      scaleLarge: `Large W1–W6 full-stack tasks on RTX 5090 saved much more: Muse ${largeMuse.savingsPct.toFixed(1)}% (median ${largeMuse.medianPct.toFixed(1)}%) and Qwen4 ${largeQwen.savingsPct.toFixed(1)}% (median ${largeQwen.medianPct.toFixed(1)}%).`,
+      scaleTotals: `Across all 13 tasks, Muse saved ${museArm.savingsPct.toFixed(1)}% at ${times(museArm.timeRatio)} wall time (${num(museRuns.seconds)} s vs ${num(threeWayCloudSeconds)} s); Qwen4 saved ${qwenArm.savingsPct.toFixed(1)}% at ${times(qwenArm.timeRatio)} wall time (${num(qwenRuns.seconds)} s vs ${num(threeWayCloudSeconds)} s).`,
+      scaleNote: 'Handdown versions, machines and limits differ between batches. These figures show direction, not a directly comparable effect threshold.',
+      experimentTitle: 'All five AB experiments',
+      experimentLead: 'Published aggregate totals for every comparison; the Dec 23 Muse and Qwen4 arms are listed separately. Usage is price-weighted tokens and time is delegated / cloud-only seconds.',
+      experimentHead: 'Experiment',
+      armHead: 'Arm',
+      savedHead: 'Cloud usage saved',
+      experimentTokensHead: 'Delegated / cloud weighted tokens',
+      experimentTimeHead: 'Wall time (s)',
+      tableTitle: 'Latest experiment: per-task breakdown',
+      tableLead: `The newest experiment is ${latest.date}, ${latest.title[lang]} (${latest.version}). This table sums repeated runs per task across groups T1–T8 and W1–W6; each cell lists price-weighted tokens, change vs. cloud only, and wall seconds.`,
       taskHead: 'Task',
-      cloudHead: 'Cloud-only weighted tokens',
-      delegatedHead: 'Delegated weighted tokens',
+      cloudHead: 'Cloud only',
+      cloudSub: 'tokens · s',
+      armSub: 'tokens · Δ · s',
+      scrollHint: 'Scroll horizontally to view all columns',
+      delegatedHead: 'Delegated weighted tokens / usage change / seconds',
       changeHead: 'Usage change',
-      timeHead: 'Wall time (s)',
+      timeHead: 'Delegated wall seconds',
       total: 'Total across all tasks',
-      topNote: `${topRow.task} saved ${savingPct(topRow.changePct)}% and accounted for ${topShare.toFixed(1)}% of total savings; excluding it leaves ${totalExTop.toFixed(1)}%. T4 cost ${savingPct(t4.changePct)}% more and T7 cost ${savingPct(t7.changePct)}% more.`,
+
       helpsTitle: 'When delegation helps — and when it costs more',
       helps: 'Multi-file features with clear acceptance tests (~150–900 LOC) are good candidates, especially with a fresh session after planning. Tiny edits (< ~40 lines), two-turn tasks the cloud can finish, or failed-verification takeovers can cost more. For example, W11 cost 28.7% more when the cloud took over after local verification failed (verify_failed).',
+      limitsTitle: 'Tool-call budgets',
+      limits: 'Raised limits matter on large tasks: 2/20 Muse runs and 9/20 Qwen4 runs exceeded the default 120-call / 3-verify cap; Qwen4 used up to 330 calls / 28 run_check / 45 run_command.',
+      reviewTitle: 'Review boundary',
+      review: 'Acceptance tests passed 20/20 in all three arms, yet 6 hidden behavior checks on W3/W4 still found bugs in every arm: Original 6/6, Cloud-only 5/6, Qwen4 5/6, Muse 4/6. Passing acceptance does not mean bug-free; independent review is still needed.',
       helpsNote: 'Line counts are practical boundaries from the reports, not measured cutoffs. Each task had only a limited number of runs, so these results do not guarantee the same outcome on every project.',
       nextTitle: 'Try it with handdown',
-      next: 'Start with installation and setup, then compare the full paired results.',
+      next: 'Start with installation and setup, then compare the full experiments and local model results.',
       startLink: 'Install handdown',
       docsLink: 'Read the documentation',
       pairedLink: 'Explore the paired benchmark',
-      sourceNote: 'Sources: the existing cloud comparisons and private-project pilot reports. These experiments measure cloud usage, not local electricity costs or waiting time, and did not include an independent code review.',
+      modelsLink: 'Explore local model comparisons',
+      sourceNote: 'Sources: all five cloud comparisons, the private-project pilot and the Dec 23 three-arm report. These experiments measure cloud usage, not local electricity costs or waiting time, and did not include an independent code review.',
     };
 
 const jsonLd = {
@@ -174,54 +269,143 @@ const jsonLd = {
         <p>{COPY.why}</p>
       </section>
 
-      <section class="guide__section" aria-labelledby="guide-table-title">
+      <section class="guide__section" aria-labelledby="guide-scale-title" data-guide-section="scale">
+        <h2 id="guide-scale-title">{COPY.scaleTitle}</h2>
+        <p>{COPY.scaleLead}</p>
+        <div class="guide-scale__grid">
+          <div class="guide-scale__card">
+            <p class="guide-scale__label">{zh ? '小中題 T1–T8' : 'Small/medium tasks T1–T8'}</p>
+            <p>{COPY.scaleSmall}</p>
+          </div>
+          <div class="guide-scale__card">
+            <p class="guide-scale__label">{zh ? '大型全端任務 W1–W6' : 'Large full-stack tasks W1–W6'}</p>
+            <p>{COPY.scaleLarge}</p>
+          </div>
+        </div>
+        <p>{COPY.scaleTotals}</p>
+        <p class="guide__note">{COPY.scaleNote}</p>
+      </section>
+
+      <section class="guide__section" aria-labelledby="guide-experiments-title" data-guide-section="experiments">
+        <h2 id="guide-experiments-title">{COPY.experimentTitle}</h2>
+        <p class="guide__section-lead">{COPY.experimentLead}</p>
+        <div class="guide-table-frame" data-scroll-frame>
+          <p class="guide-scroll-hint mono" aria-hidden="true" data-scroll-hint hidden>&larr; {COPY.scrollHint} &rarr;</p>
+          <div class="guide-table-wrap" data-scroll-wrap>
+          <table class="guide-table guide-table--experiments">
+            <caption class="visually-hidden">{COPY.experimentTitle}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{COPY.experimentHead}</th>
+                <th scope="col">{COPY.armHead}</th>
+                <th scope="col">{COPY.savedHead}</th>
+                <th scope="col">{COPY.experimentTokensHead}</th>
+                <th scope="col">{COPY.experimentTimeHead}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {experimentRows.map((experiment) => (
+                <tr data-experiment={experiment.id} data-arm={experiment.arm.name}>
+                  <th scope="row">
+                    <span class="guide-table__id mono">{experiment.date}</span>
+                    <span>{experiment.title} · {experiment.version}</span>
+                  </th>
+                  <td>{experiment.arm.name}</td>
+                  <td class="mono guide-table__change negative">{experiment.arm.savingsPct.toFixed(1)}%</td>
+                  <td class="mono">{num(experiment.arm.delegatedTokens)} / {num(experiment.cloudTokens)}</td>
+                  <td class="mono">{num(experiment.arm.delegatedSeconds)} / {num(experiment.cloudSeconds)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="guide__section" aria-labelledby="guide-table-title" data-guide-section="latest">
         <h2 id="guide-table-title">{COPY.tableTitle}</h2>
         <p class="guide__section-lead">{COPY.tableLead}</p>
-        <div class="guide-table-wrap">
-          <table class="guide-table">
+        <div class="guide-table-frame" data-scroll-frame>
+          <p class="guide-scroll-hint mono" aria-hidden="true" data-scroll-hint hidden>&larr; {COPY.scrollHint} &rarr;</p>
+          <div class="guide-table-wrap" data-scroll-wrap>
+          <table class="guide-table guide-table--latest" data-latest-breakdown={latest.id}>
             <caption class="visually-hidden">{COPY.tableTitle}</caption>
             <thead>
               <tr>
                 <th scope="col">{COPY.taskHead}</th>
-                <th scope="col">{COPY.cloudHead}</th>
-                <th scope="col">{COPY.delegatedHead}</th>
-                <th scope="col">{COPY.changeHead}</th>
-                <th scope="col">{COPY.timeHead}</th>
+                <th scope="col">
+                  <span>{COPY.cloudHead}</span>
+                  <span class="guide-th__sub mono">{COPY.cloudSub}</span>
+                </th>
+                {latest.arms.map((arm) => (
+                  <th scope="col" data-arm={arm.arm}>
+                    <span>{arm.label}</span>
+                    <span class="guide-th__sub mono">{COPY.armSub}</span>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {study.rows.map((row) => (
+              {latest.tasks.map((row) => (
                 <tr data-task={row.task}>
                   <th scope="row">
                     <span class="guide-table__id mono">{row.task}</span>
-                    <span>{TASK_NAMES[row.task][zh ? 1 : 0]}</span>
+                    <span>{taskName(row.task)}</span>
                   </th>
-                  <td class="mono">{num(row.cloudTokens)}</td>
-                  <td class="mono">{num(row.delegatedTokens)}</td>
-                  <td class:list={['mono', 'guide-table__change', { negative: row.changePct < 0 }]}>
-                    {signedPct(row.changePct)}
+                  <td class="mono" data-label={COPY.cloudHead}>
+                    <span>{num(row.cloudTokens)}</span>
+                    <span>{num(row.cloudSeconds)} s</span>
                   </td>
-                  <td class="mono">{num(row.delegatedSeconds)} / {num(row.cloudSeconds)}</td>
+                  {latest.arms.map((arm) => {
+                    const result = row.arms.find((item) => item.arm === arm.arm);
+                    return (
+                      <td class="mono" data-arm={arm.arm} data-label={`${arm.label} · ${COPY.delegatedHead}`}>
+                        {result ? (
+                          <>
+                            <span>{num(result.delegatedTokens)}</span>
+                            <span class:list={['guide-table__change', { negative: (result.changePct ?? 0) < 0 }]}>
+                              {result.changePct === null ? '—' : signedPct(result.changePct)}
+                            </span>
+                            <span>{num(result.delegatedSeconds)} s</span>
+                          </>
+                        ) : '—'}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
                 <th scope="row">{COPY.total}</th>
-                <td class="mono">{num(study.cloudTokens)}</td>
-                <td class="mono">{num(study.delegatedTokens)}</td>
-                <td class="mono guide-table__change negative">{signedPct(-study.totalChangePct)}</td>
-                <td class="mono">{num(study.delegatedSeconds)} / {num(study.cloudSeconds)}</td>
+                <td class="mono">
+                  <span>{num(latest.cloudTokens)}</span>
+                  <span>{num(latest.cloudSeconds)} s</span>
+                </td>
+                {latest.arms.map((arm) => (
+                  <td class="mono" data-arm={arm.arm}>
+                    <span>{num(arm.delegatedTokens)}</span>
+                    <span class:list={['guide-table__change', { negative: (arm.changePct ?? 0) < 0 }]}>
+                      {arm.changePct === null ? '—' : signedPct(arm.changePct)}
+                    </span>
+                    <span>{num(arm.delegatedSeconds)} s</span>
+                  </td>
+                ))}
               </tr>
             </tfoot>
           </table>
+          </div>
         </div>
-        <p class="guide__note">{COPY.topNote}</p>
+        <p class="guide__note">{latestScopeNote}</p>
       </section>
 
       <section class="guide__section" aria-labelledby="guide-boundaries">
         <h2 id="guide-boundaries">{COPY.helpsTitle}</h2>
         <p>{COPY.helps}</p>
+        <h3 class="guide__subsection-title">{COPY.limitsTitle}</h3>
+        <p>{COPY.limits}</p>
+        <h3 class="guide__subsection-title">{COPY.reviewTitle}</h3>
+        <p>{COPY.review}</p>
         <p class="guide__note">{COPY.helpsNote}</p>
       </section>
 
@@ -232,6 +416,7 @@ const jsonLd = {
           <a class="text-link" href={startHref}>{COPY.startLink}<span aria-hidden="true">→</span></a>
           <a class="text-link" href={docsHref}>{COPY.docsLink}<span aria-hidden="true">→</span></a>
           <a class="text-link" href={pairedHref}>{COPY.pairedLink}<span aria-hidden="true">→</span></a>
+          <a class="text-link" href={modelsHref}>{COPY.modelsLink}<span aria-hidden="true">→</span></a>
         </nav>
         <p class="guide__note">{COPY.sourceNote}</p>
       </section>
@@ -294,16 +479,127 @@ const jsonLd = {
     font-size: 15px;
   }
 
+  .guide-scale__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin: 22px 0;
+  }
+
+  .guide-scale__card {
+    min-width: 0;
+    padding: 18px 20px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .guide-scale__card p {
+    margin-bottom: 0;
+  }
+
+  .guide-scale__label {
+    margin-bottom: 8px !important;
+    color: var(--orange);
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+
+  .guide__subsection-title {
+    margin: 24px 0 10px;
+    font-size: 20px;
+    line-height: 1.35;
+  }
+
+  .guide-table-frame {
+    position: relative;
+    margin: 22px 0 18px;
+  }
+
+  .guide-scroll-hint {
+    margin: 0 0 10px !important;
+    color: var(--orange);
+    font-size: 12px;
+    letter-spacing: 0.03em;
+  }
+
   .guide-table-wrap {
     max-width: 100%;
-    margin: 24px 0 18px;
+    min-width: 0;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #495668 transparent;
+  }
+
+  .guide-table-wrap::-webkit-scrollbar {
+    height: 8px;
+  }
+
+  .guide-table-wrap::-webkit-scrollbar-thumb {
+    background: #495668;
+    border-radius: 999px;
+  }
+
+  .guide-table-frame[data-overflow-right='true']::after {
+    content: '';
+    position: absolute;
+    top: 24px;
+    right: 0;
+    bottom: 8px;
+    width: 36px;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--bg, #0d1117));
   }
 
   .guide-table {
     width: 100%;
-    min-width: 820px;
+    min-width: 620px;
     border-collapse: collapse;
+  }
+
+  .guide-table--experiments {
+    min-width: 640px;
+  }
+
+  .guide-table--latest {
+    min-width: 620px;
+  }
+
+  .guide-th__sub {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .guide-table--latest td > span {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .guide-table--latest td > span + span {
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .guide-table--latest td > span.guide-table__change {
+    color: #ff9181;
+  }
+
+  .guide-table--latest td > span.guide-table__change.negative {
+    color: var(--green);
+  }
+
+  .guide-table--experiments tbody th {
+    min-width: 190px;
+  }
+
+  .guide-table--experiments td:first-of-type {
+    white-space: nowrap;
   }
 
   .guide-table th,
@@ -328,7 +624,7 @@ const jsonLd = {
   }
 
   .guide-table tbody th {
-    min-width: 210px;
+    min-width: 170px;
     font-weight: 500;
     line-height: 1.45;
   }
@@ -374,6 +670,12 @@ const jsonLd = {
     margin: 22px 0;
   }
 
+  @media (min-width: 701px) {
+    .guide-scale__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
   @media (max-width: 700px) {
     .guide {
       padding: 34px 0 56px;
@@ -401,3 +703,23 @@ const jsonLd = {
     }
   }
 </style>
+
+<script>
+  const updateScrollFrames = () => {
+    document.querySelectorAll<HTMLElement>('[data-scroll-frame]').forEach((frame) => {
+      const wrap = frame.querySelector<HTMLElement>('[data-scroll-wrap]');
+      const hint = frame.querySelector<HTMLElement>('[data-scroll-hint]');
+      if (!wrap) return;
+      const maxScroll = wrap.scrollWidth - wrap.clientWidth;
+      const canScroll = maxScroll > 2;
+      if (hint) hint.hidden = !canScroll;
+      frame.dataset.overflowRight = String(canScroll && wrap.scrollLeft < maxScroll - 2);
+      frame.dataset.overflowLeft = String(canScroll && wrap.scrollLeft > 2);
+    });
+  };
+  document.querySelectorAll<HTMLElement>('[data-scroll-wrap]').forEach((wrap) => {
+    wrap.addEventListener('scroll', updateScrollFrames, { passive: true });
+  });
+  window.addEventListener('resize', updateScrollFrames, { passive: true });
+  updateScrollFrames();
+</script>
