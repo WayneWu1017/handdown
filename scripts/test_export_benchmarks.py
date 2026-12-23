@@ -175,7 +175,11 @@ class ExportTests(unittest.TestCase):
                     self.assertIn(report.name, exported)
 
     def test_three_way_totals(self):
-        (exp,) = self.three_way
+        exp, follow_up = self.three_way
+        self.assertEqual((follow_up["baseline_id"], follow_up["cloud_tokens"]), (exp["id"], exp["cloud_tokens"]))
+        self.assertEqual(len(follow_up["runs"]), 20)
+        self.assertEqual([(d["arm"], d["model"], d["savings_pct"]) for d in follow_up["delegated"]],
+                         [("A-MI", "mistral-5-nano-preview-mxfp4", 66.0)])
         self.assertEqual(len(exp["runs"]), 60)
         self.assertEqual({d["arm"]: d["savings_pct"] for d in exp["delegated"]}, {"A-M": 65.0, "A-Q": 66.5})
         self.assertEqual({d["arm"]: d["model"] for d in exp["delegated"]}, {
@@ -351,6 +355,27 @@ class AutoDiscoveryTests(unittest.TestCase):
             "A-X": "alpha-local-v1",
             "A-Y": "beta-local-v2",
         })
+        self.assertEqual(eb.build_ab_experiments(self.root)["experiments"], [])
+
+    def test_follow_up_reuses_the_cloud_runs_of_the_multi_arm_report(self):
+        base, later = "2026-12-23-cloud-vs-muse-vs-qwen4.md", "2026-12-23-mistral-5-nano.md"
+        head = "# Title\n\n- **handdown version**: `1.0.0`\n- **Local models**: "
+        write_ab_fixture(self.root, base, head + "`alpha-local-v1`, `beta-local-v2`\n\n" + AB_APPENDIX_HEADER
+                         + append_report("B", 100, 10) + append_report("A-X", 60, 6) + append_report("A-Y", 70, 7))
+        # The totals repeat a baseline arm for comparison; only the appendix arms are new.
+        totals = "### 3.1 Totals\n\n| Arm | Usage |\n| --- | --- |\n| B | 100 |\n| A-X reused | 60 |\n| A-Z | 25 |\n\n"
+        write_ab_fixture(self.root, later, head + "`gamma-local-v3`\n\n" + totals + AB_APPENDIX_HEADER
+                         + append_report("A-Z", 25, 30))
+        write_ab_readmes(self.root, [
+            (name, "2026-12-23", "標題", "Title", "摘要", "Findings") for name in (base, later)
+        ])
+        first, second = eb.build_three_way_experiments(self.root)["experiments"]
+        self.assertEqual(second["baseline_id"], first["id"])
+        self.assertEqual((second["cloud_tokens"], second["cloud_seconds"]), (100, 10))
+        self.assertEqual(second["delegated"], [{
+            "arm": "A-Z", "model": "gamma-local-v3", "delegated_tokens": 25,
+            "savings_pct": 75.0, "delegated_seconds": 30,
+        }])
         self.assertEqual(eb.build_ab_experiments(self.root)["experiments"], [])
 
     def test_readme_metadata_is_matched_by_link_and_cleaned(self):

@@ -44,6 +44,8 @@ export type CloudExperiment =
       savingsPct: number;
       timeRatio: number;
       runs: MultiExperiment['runs'];
+      /** Set on a later model run that reuses that experiment's cloud-only runs. */
+      baselineId?: string;
     });
 
 const timeRatio = (delegatedSeconds: number, cloudSeconds: number) =>
@@ -76,6 +78,7 @@ export function cloudExperiments(): CloudExperiment[] {
     savingsPct: e.delegated[0].savings_pct,
     timeRatio: timeRatio(e.delegated[0].delegated_seconds, e.cloud_seconds),
     runs: e.runs,
+    baselineId: 'baseline_id' in e ? String(e.baseline_id) : undefined,
     arms: e.delegated.map((d) => ({
       arm: d.arm,
       model: d.model,
@@ -105,7 +108,7 @@ export interface CloudExperimentSummary {
   }[];
 }
 
-/** Published aggregate totals for the guide's five-experiment summary table. */
+/** Published aggregate totals for the guide's experiment summary table. */
 export function cloudExperimentSummaries(): CloudExperimentSummary[] {
   return ([
     ...abExperiments.experiments.map((experiment) => ({
@@ -134,7 +137,7 @@ export function cloudExperimentSummaries(): CloudExperimentSummary[] {
         cloudTokens: experiment.cloud_tokens,
         cloudSeconds: experiment.cloud_seconds,
         arms: [{
-          name: arm.model.includes('muse') ? 'Muse' : arm.model.includes('qwen4') ? 'Qwen4' : arm.arm,
+          name: modelLabel(arm.model),
           savingsPct: arm.savings_pct,
           timeRatio: timeRatio(arm.delegated_seconds, experiment.cloud_seconds),
           delegatedTokens: arm.delegated_tokens,
@@ -241,14 +244,19 @@ function modelLabel(model: string): string {
  * rather than averaging them, so the table totals reconcile with the run data.
  */
 export function latestExperimentBreakdown(): LatestExperimentBreakdown {
-  const experiment = cloudExperiments()[0];
+  const all = cloudExperiments();
+  // A follow-up only adds columns to the experiment whose cloud-only runs it reuses.
+  const experiment = all.find((item) => !(item.kind === 'multi' && item.baselineId));
   if (!experiment) throw new Error('No cloud experiment is available');
+  const followUps = all.flatMap((item) =>
+    item.kind === 'multi' && item.baselineId === experiment.id ? [item] : [],
+  );
+  const runs = [experiment, ...followUps].flatMap((item) => item.runs);
+  const multiArms = [experiment, ...followUps].flatMap((item) => (item.kind === 'multi' ? item.arms : []));
 
   const armInfo = new Map<string, { label: string }>();
-  if (experiment.kind === 'multi') {
-    for (const arm of experiment.arms) armInfo.set(arm.arm, { label: modelLabel(arm.model) });
-  }
-  for (const run of experiment.runs) {
+  for (const arm of multiArms) armInfo.set(arm.arm, { label: modelLabel(arm.model) });
+  for (const run of runs) {
     if (run.arm !== 'B' && !armInfo.has(run.arm)) {
       armInfo.set(run.arm, { label: experiment.kind === 'pair' ? 'Delegated' : run.arm });
     }
@@ -259,7 +267,7 @@ export function latestExperimentBreakdown(): LatestExperimentBreakdown {
     cloudSeconds: number;
     arms: Map<string, { delegatedTokens: number; delegatedSeconds: number }>;
   }>();
-  for (const run of experiment.runs) {
+  for (const run of runs) {
     const task = tasks.get(run.task) ?? {
       cloudTokens: 0,
       cloudSeconds: 0,
@@ -300,7 +308,7 @@ export function latestExperimentBreakdown(): LatestExperimentBreakdown {
   const cloudSeconds = taskRows.reduce((sum, row) => sum + row.cloudSeconds, 0);
   const armIds = [...new Set(taskRows.flatMap((row) => row.arms.map((arm) => arm.arm)))];
   const reportArmOrder = experiment.kind === 'multi'
-    ? experiment.arms.map((arm) => arm.arm)
+    ? multiArms.map((arm) => arm.arm)
     : ['A'];
   armIds.sort((a, b) => {
     const aIndex = reportArmOrder.indexOf(a);

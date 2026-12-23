@@ -453,6 +453,174 @@
           "seconds": 170
         }
       ]
+    },
+    {
+      "source": "docs/reports/ab-experiment/2026-12-23-mistral-5-nano.md",
+      "id": "mistral",
+      "version": "0.17.0",
+      "date": "2026-12-23",
+      "title": {
+        "en": "Mistral follow-up",
+        "zh-tw": "Mistral 追加"
+      },
+      "summary": {
+        "en": "19/20 passed acceptance (the failure is a known flaky test); savings close to the other two models, longest wall time; a different batch with a newer handdown",
+        "zh-tw": "驗收 19/20（沒過的是已知不穩定的測試）；省幅和三組比較的兩個模型相近，時間最長；跨批次、handdown 版本不同"
+      },
+      "baseline_id": "two-models",
+      "cloud_tokens": 4158458,
+      "cloud_seconds": 2070,
+      "delegated": [
+        {
+          "arm": "A-MI",
+          "model": "mistral-5-nano-preview-mxfp4",
+          "delegated_tokens": 1413821,
+          "savings_pct": 66.0,
+          "delegated_seconds": 7585
+        }
+      ],
+      "runs": [
+        {
+          "task": "T1",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 71558,
+          "seconds": 154
+        },
+        {
+          "task": "T1",
+          "arm": "A-MI",
+          "attempt": 2,
+          "weighted_tokens": 67220,
+          "seconds": 155
+        },
+        {
+          "task": "T3",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 93120,
+          "seconds": 100
+        },
+        {
+          "task": "T3",
+          "arm": "A-MI",
+          "attempt": 2,
+          "weighted_tokens": 60995,
+          "seconds": 82
+        },
+        {
+          "task": "T4",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 67199,
+          "seconds": 50
+        },
+        {
+          "task": "T4",
+          "arm": "A-MI",
+          "attempt": 2,
+          "weighted_tokens": 67017,
+          "seconds": 119
+        },
+        {
+          "task": "T5",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 60240,
+          "seconds": 85
+        },
+        {
+          "task": "T5",
+          "arm": "A-MI",
+          "attempt": 2,
+          "weighted_tokens": 91315,
+          "seconds": 317
+        },
+        {
+          "task": "T6",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 73624,
+          "seconds": 196
+        },
+        {
+          "task": "T6",
+          "arm": "A-MI",
+          "attempt": 2,
+          "weighted_tokens": 82039,
+          "seconds": 225
+        },
+        {
+          "task": "T7",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 50856,
+          "seconds": 362
+        },
+        {
+          "task": "T7",
+          "arm": "A-MI",
+          "attempt": 2,
+          "weighted_tokens": 49174,
+          "seconds": 2044
+        },
+        {
+          "task": "T8",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 55093,
+          "seconds": 326
+        },
+        {
+          "task": "T8",
+          "arm": "A-MI",
+          "attempt": 2,
+          "weighted_tokens": 65103,
+          "seconds": 190
+        },
+        {
+          "task": "W1",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 122982,
+          "seconds": 537
+        },
+        {
+          "task": "W2",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 57807,
+          "seconds": 620
+        },
+        {
+          "task": "W3",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 73600,
+          "seconds": 681
+        },
+        {
+          "task": "W4",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 75438,
+          "seconds": 626
+        },
+        {
+          "task": "W5",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 55843,
+          "seconds": 308
+        },
+        {
+          "task": "W6",
+          "arm": "A-MI",
+          "attempt": 1,
+          "weighted_tokens": 73598,
+          "seconds": 408
+        }
+      ]
     }
   ]
 }
