@@ -29,11 +29,11 @@ test.describe('benchmarks index — data checks', () => {
   test('field section shows counts derived from field-tests.json (EN)', async ({ page }) => {
     await page.goto(EN_INDEX);
     const main = page.locator('main');
-    await expect(main).toContainText('33 FIELD REPORTS');
-    await expect(main).toContainText('127 / 182');
-    await expect(main).toContainText('180 / 182');
-    await expect(main).toContainText('53 / 55');
-    await expect(main).toContainText('25 of them are recorded as needing cloud help.');
+    await expect(main).toContainText('35 FIELD REPORTS');
+    await expect(main).toContainText('131 / 188');
+    await expect(main).toContainText('186 / 188');
+    await expect(main).toContainText('55 / 57');
+    await expect(main).toContainText('27 of them are recorded as needing cloud help.');
     await expect(main).toContainText(
       'The other 28 come from earlier reports reviewed afterwards, which could not tell whether the cloud helped.',
     );
@@ -41,18 +41,18 @@ test.describe('benchmarks index — data checks', () => {
       'These reports have no cloud-only control, so they cannot measure cloud savings.',
     );
     // Progress bars reflect the same ratios.
-    await expect(main.locator('.bm-bar').first()).toContainText('127 / 182');
-    await expect(main.locator('.bm-bar').nth(1)).toContainText('180 / 182');
+    await expect(main.locator('.bm-bar').first()).toContainText('131 / 188');
+    await expect(main.locator('.bm-bar').nth(1)).toContainText('186 / 188');
   });
 
   test('field section shows the same counts in Chinese (繁中)', async ({ page }) => {
     await page.goto(ZH_INDEX);
     const main = page.locator('main');
-    await expect(main).toContainText('33 批現場實測');
-    await expect(main).toContainText('127 / 182');
-    await expect(main).toContainText('180 / 182');
-    await expect(main).toContainText('53 / 55');
-    await expect(main).toContainText('其中 25 項有雲端協助的紀錄');
+    await expect(main).toContainText('35 批現場實測');
+    await expect(main).toContainText('131 / 188');
+    await expect(main).toContainText('186 / 188');
+    await expect(main).toContainText('55 / 57');
+    await expect(main).toContainText('其中 27 項有雲端協助的紀錄');
     await expect(main).toContainText('另 28 項出自早期批次，是事後補判，無法確認雲端是否幫過忙。');
     await expect(main).toContainText('無法估算節省率');
   });
@@ -139,7 +139,7 @@ test.describe('benchmarks index — data checks', () => {
   test('localized source strip links point at the right docs', async ({ page }) => {
     await page.goto(EN_INDEX);
     await expect(
-      page.getByRole('link', { name: /Read all 33 field reports/ }),
+      page.getByRole('link', { name: /Read all 35 field reports/ }),
     ).toHaveAttribute('href', REPO + '/blob/main/docs/reports/en/field/README.md');
     await expect(
       page.getByRole('link', { name: /Read the comparison reports/ }),
@@ -155,7 +155,7 @@ test.describe('benchmarks index — data checks', () => {
 
     await page.goto(ZH_INDEX);
     await expect(
-      page.getByRole('link', { name: /查看 33 批現場實測/ }),
+      page.getByRole('link', { name: /查看 35 批現場實測/ }),
     ).toHaveAttribute('href', REPO + '/blob/main/docs/reports/field/README.md');
     await expect(
       page.getByRole('link', { name: /閱讀全部對照報告/ }),

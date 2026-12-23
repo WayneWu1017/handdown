@@ -95,20 +95,20 @@ class ExportTests(unittest.TestCase):
 
     def test_delivery_totals(self):
         batches = self.field["batches"]
-        self.assertEqual(len(batches), 33)
-        self.assertEqual(sum(b["tasks"] for b in batches), 182)
-        self.assertEqual(sum(b["passed"] for b in batches), 127)
-        self.assertEqual(sum(b["delivered"] for b in batches if b["delivered"] is not None), 180)
+        self.assertEqual(len(batches), 35)
+        self.assertEqual(sum(b["tasks"] for b in batches), 188)
+        self.assertEqual(sum(b["passed"] for b in batches), 131)
+        self.assertEqual(sum(b["delivered"] for b in batches if b["delivered"] is not None), 186)
         self.assertEqual(sum(b["delivered_without_native_pass"] for b in batches
-                             if b["delivered_without_native_pass"] is not None), 53)
+                             if b["delivered_without_native_pass"] is not None), 55)
 
     def test_evidence_groups(self):
         batches = self.field["batches"]
         classified = [b for b in batches if b["evidence"] == "classified"]
-        self.assertEqual(len(classified), 21)
-        self.assertEqual(sum(b["tasks"] for b in classified), 88)
-        self.assertEqual(sum(b["assisted"] for b in classified), 72)
-        self.assertEqual(sum(b["delivered_without_native_pass"] for b in classified), 25)
+        self.assertEqual(len(classified), 23)
+        self.assertEqual(sum(b["tasks"] for b in classified), 94)
+        self.assertEqual(sum(b["assisted"] for b in classified), 78)
+        self.assertEqual(sum(b["delivered_without_native_pass"] for b in classified), 27)
         for b in classified:
             self.assertIsNotNone(b["delivered"])
             self.assertIsNotNone(b["assisted"])

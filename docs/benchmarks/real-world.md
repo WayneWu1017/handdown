@@ -2,17 +2,17 @@
 
 [Benchmarks](../benchmarks.md) · [Batch data](data/field-tests.json) · [Field report index](../reports/en/field/README.md)
 
-Across **33 batches and 182 tasks** through v0.16.1, handdown returned `success` on **127 tasks (69.8%)**. Of the 55 tasks that ended with another status, **53 still contributed local code to a verified delivery**. That brings the total to **180/182 (98.9%)**. Of the remaining two tasks, one was a [partially completed UI change](../reports/en/field/2026-12-14-v0.8.0-dotnet-vue.md) and one [failed to reach the local model server](../reports/en/field/2026-12-20-v0.12.1-rust-tokio-mcp.md).
+Across **35 batches and 188 tasks** through v0.16.1, handdown returned `success` on **131 tasks (69.7%)**. Of the 57 tasks that ended with another status, **55 still contributed local code to a verified delivery**. That brings the total to **186/188 (98.9%)**. Of the remaining two tasks, one was a [partially completed UI change](../reports/en/field/2026-12-14-v0.8.0-dotnet-vue.md) and one [failed to reach the local model server](../reports/en/field/2026-12-20-v0.12.1-rust-tokio-mcp.md).
 
 ## What happened after verification?
 
-Twenty-one reports tracked both the native status and how the work reached delivery. Of the 27 tasks without a native pass in these reports, **25 shipped with cloud help**. Even among the 61 native passes, 47 needed help before delivery.
+Twenty-three reports tracked both the native status and how the work reached delivery. Of the 29 tasks without a native pass in these reports, **27 shipped with cloud help**. Even among the 65 native passes, 51 needed help before delivery.
 
 | Native status | Delivered independently | Delivered with cloud help | Partially complete | Failed | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `success` | 14 | 47 | 0 | 0 | 61 |
-| Other status | 0 | 25 | 1 | 1 | 27 |
-| **Total** | **14** | **72** | **1** | **1** | **88** |
+| `success` | 14 | 51 | 0 | 0 | 65 |
+| Other status | 0 | 27 | 1 | 1 | 29 |
+| **Total** | **14** | **78** | **1** | **1** | **94** |
 
 The [field review](../reports/en/field/README.md) reconstructed delivery for the other 12 batches from reports, task records and commit history. All 94 tasks contributed code, including 28 without a native pass. The review could not reliably separate independent and assisted deliveries for these batches.
 
@@ -57,6 +57,8 @@ Each row covers one batch. All three fractions use the same task count. **Native
 | 0.12.1 | [Astro, TypeScript and Python web app](../reports/en/field/2026-12-20-v0.12.1-astro-typescript-python.md) | 3/3 | 3/3 | 3/3 | Built site pages and export scripts with cloud fixes during parallel work. |
 | 0.16.1 | [Vue and ASP.NET Core, 0.16.1](../reports/en/field/2026-12-22-v0.16.1-vue-aspnetcore.md) | 6/7 | 7/7 | 7/7 | First use of Muse-Glimmer 30B; three backend tasks hit 120-call limits and frontend views needed browser fixes. |
 | 0.16.1 | [Astro and TypeScript web app](../reports/en/field/2026-12-22-v0.16.1-astro-typescript.md) | 2/2 | 2/2 | 1/2 | First use of Mistral-5-Nano MXFP4; both tasks passed in one round with 99.6% retention. |
+| 0.16.1 | [Python, Astro and TypeScript web pipeline](../reports/en/field/2026-12-23-v0.16.1-python-astro-typescript.md) | 2/4 | 4/4 | 4/4 | Two tasks hit the 120-call limit and desktop table clipping needed cloud UI edits (`+1,973` retained, `6.0%` handoff). |
+| 0.16.1 | [Vue and ASP.NET Core, Dec 23](../reports/en/field/2026-12-23-v0.16.1-vue-aspnetcore.md) | 2/2 | 2/2 | 2/2 | Backend retained 88.7%, while uncovered UI layout specs led to cloud rewrites (`+507` retained, `42.6%` handoff). |
 
 ### Cross-platform features and developer tools
 
@@ -74,6 +76,6 @@ Each row covers one batch. All three fractions use the same task count. **Native
 
 ## How much work moved off the cloud?
 
-The reports attribute roughly **71,400 lines of code and tests** and **10,723+ tool calls** to the local model. Early batches count written lines differently from later estimates of lines retained. These figures describe activity, with no cloud-only baseline.
+The reports attribute roughly **73,900 lines of code and tests** and **11,330+ tool calls** to the local model. Early batches count written lines differently from later estimates of lines retained. These figures describe activity, with no cloud-only baseline.
 
 For cloud usage, use the [paired experiments](cloud-savings.md). For deciding what to test before accepting a change, see the [failure cases](failure-analysis.md).
