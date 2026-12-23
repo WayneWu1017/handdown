@@ -309,6 +309,10 @@ Running it from a subdirectory works too; it walks up to the git repository root
 - **Antigravity CLI:** tested; handdown's tools are visible inside the project and not outside it. Whether the **Antigravity IDE** also reads `.agents/plugins/` has not been verified.
 - **Projects already set up:** after upgrading handdown, run `handdown init` again to update the guidance (what to delegate, how to wait, task sizing, `continue_task`, answering `needs_input`) and Claude Code's permissions.
 
+### Git worktrees
+
+With `handdown init --local`, handdown installs a `post-checkout` hook in the git common directory. A new worktree created with `git worktree add` gets the main checkout's local setup automatically, provided `handdown` is on `PATH`. For a worktree that already exists, run `handdown init --from-main` inside it. An existing foreign `post-checkout` hook or a non-empty `core.hooksPath` is left unchanged; the command reports how to add the hook line yourself. Claude Code's own worktrees (`claude --worktree`, the desktop app, subagents) do not run that hook; for them `init --local` lists the same files in `.worktreeinclude`, which Claude Code copies. A `.worktreeinclude` tracked by git is not edited. The `.handdown.toml` copy happens once: later changes in the main checkout are not synced.
+
 ## Connecting a client globally (not recommended)
 
 Use the global setup below only if you want handdown available in every project. Otherwise prefer `handdown init` above.

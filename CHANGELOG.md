@@ -5,6 +5,12 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Added
+
+- `handdown init --local` now sets up new git worktrees automatically: a `post-checkout` hook
+  covers `git worktree add`, and `.worktreeinclude` covers Claude Code's own worktrees. Existing worktrees can run `handdown init --from-main`; foreign hooks and a custom
+  `core.hooksPath` are left untouched.
+
 ## v0.16.2 - 2026-12-23
 
 ### Changed

@@ -309,6 +309,10 @@ handdown uninit                            # 移除 init 加過的所有東西
 - **Antigravity CLI：** 實測過，在專案裡看得到 handdown 的工具，專案外看不到。**Antigravity IDE** 是否也會讀 `.agents/plugins/` 還沒驗證。
 - **已經設定過的專案：** 升級 handdown 後要重跑一次 `handdown init`，才會更新說明段落（下放範圍、等待方式、任務分級、`continue_task`、回答 `needs_input`）以及 Claude Code 的權限。
 
+### Git worktrees
+
+使用 `handdown init --local` 時，handdown 會在 git common directory 安裝 `post-checkout` hook。用 `git worktree add` 建立新 worktree 後，會自動取得 main checkout 的 local 設定（需要 `handdown` 在 `PATH` 上）。對於已存在的 worktree，請在裡面執行 `handdown init --from-main`。既有的非 handdown `post-checkout` hook 或非空的 `core.hooksPath` 不會被改動；指令會回報如何自行加上 hook 行。Claude Code 自己建的 worktree（`claude --worktree`、桌面版、subagent）不會執行這個 hook，所以 `init --local` 另外把同一批檔案列在 `.worktreeinclude`，由 Claude Code 複製。有進 git 的 `.worktreeinclude` 不會被改動。`.handdown.toml` 只會複製一次，main checkout 之後的修改不會同步。
+
 ## 接上 client（全域，不建議）
 
 想讓每個專案都能用時，才用下面的全域設定方式。一般建議改用上面的 `handdown init`。
