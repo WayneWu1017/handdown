@@ -9,7 +9,7 @@
 不放設定檔就用預設值，預設會連 Strata 的 `http://127.0.0.1:47831/v1`、model `iq3_s`。每台電腦不一樣的四個值（server 類型 `server`、`base_url`、`api_key`、`model`）用 `handdown config` 設定，不必手改 toml：
 
 ```bash
-handdown config                       # 在終端機裡依序問 server 類型 → base_url → API key → model，直接按 Enter 就保留目前的值
+handdown config                       # 在終端機裡依序問 server 類型 → base_url → API key → model → Exa 金鑰（選填），直接按 Enter 就保留目前的值
 handdown config --server ollama       # 換 server 類型：base_url 會一併重設成該類型的預設位址（要用別的位址就加 --base-url）
 handdown config --base-url http://100.64.0.5:47831/v1 --model iq3_s --api-key KEY
                                         # 帶旗標就不問，只寫給的值（腳本用）；--api-key "" 清除
@@ -19,7 +19,7 @@ handdown config --gpu "NVIDIA GeForce RTX 5060 Ti" --vram-gb 16
                                       # 把 GPU 名稱和總 VRAM（GiB）寫到 [hardware]；--gpu "" 或 --vram-gb 0 可清除一項
 ```
 
-它只改全域設定檔 `[llm]` 的這四個鍵，檔案裡的註解和其他設定都保留。互動模式問 model 之前會先向 server 查一次模型清單當提示。寫完會對 `<base_url>/models` 試連一次：連不上只警告，值照樣存。`limits`、`reasoning_effort` 等其他設定要手動編輯（見下面的範例檔）。**換 server 後，已經開著的 Claude Code / Codex 要重開才會用新設定。**
+它只改全域設定檔 `[llm]` 的這四個鍵，有輸入 Exa 金鑰時再寫 `[web] exa_api_key`（見[上網搜尋](#上網搜尋選配)），有輸入 GPU 或 VRAM 時寫 `[hardware]`（在 Exa 金鑰之前問，只有 server 在遠端或偵測不到時才問）；檔案裡的註解和其他設定都保留。互動模式問 model 之前會先向 server 查一次模型清單當提示。寫完會對 `<base_url>/models` 試連一次：連不上只警告，值照樣存。`limits`、`reasoning_effort` 等其他設定要手動編輯（見下面的範例檔）。**換 server 後，已經開著的 Claude Code / Codex 要重開才會用新設定。**
 
 全域設定檔的 `[hardware]` 紀錄 server 使用的 GPU 名稱和總 VRAM（GiB）。請用 `handdown config --gpu/--vram-gb` 設定，不必手改 TOML；GPU 名稱為空或 `vram_gb = 0` 表示未知。這些值會附在每一筆新紀錄上，也用來分組 `stats --export` 的輸出。local server 可以用 `nvidia-smi` 偵測；手動設定的值優先，remote server 不會觸發偵測這台執行 CLI 的電腦的 GPU。
 
@@ -266,6 +266,15 @@ Strata 預設會讓模型想到最長（等同 `high`），有時候光是決定
 `none` 錯得比較多，不建議使用。
 
 **每輪 thinking 上限。** `[llm]` 的 `thinking_budget`（預設 4096，`0` 表示不送）會在 `low` 或 `medium` 時一起送出，作用是擋住模型想到停不下來的情況：實測 `low` 有一次單題輸出 24.8k tokens、花了 437 秒。它不會送給 `high` 或 `none`，也沒有開放給雲端設定，因為只設上限、不降低 effort 時，模型照 `high` 的節奏想到一半被切斷，結果更差（6 次只有 2 次全對）。真實任務一輪的 reasoning 平均只有 500 多 tokens，這個上限平常碰不到，reasoning 佔輸出的比例主要取決於輪數。**升級注意：** 舊的設定檔沒有寫 `reasoning_effort` 時也會套用 `medium`。想維持舊行為就設成 `"high"`。Strata 以外的 server 預設就不送這個欄位，見「接其他 server」。
+
+**模型不支援 `reasoning_effort` 時。** server 因為這個欄位或它的值回錯誤，就在 `[llm]` 換成它接受的值，或乾脆不送：
+
+```toml
+reasoning_effort = "high"        # 你的模型接受的值
+send_reasoning_effort = false    # 或：永遠不送這個欄位
+```
+
+任務自己帶的 `reasoning` 會蓋過 `reasoning_effort`，所以雲端 agent 可能傳模型不接受的等級時，用 `send_reasoning_effort = false`。
 
 請求一律以串流方式送出。Strata 的代理會切斷超過 5 分鐘的非串流請求，回傳 HTTP 502；改用串流後，長時間的回答也不受影響。`request_timeout_secs` 現在的意思是「模型多久沒送任何資料就放棄」。
 

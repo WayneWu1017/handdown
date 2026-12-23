@@ -9,7 +9,7 @@ For installation and a quick start, see the [README](../README.md). This guide c
 Without a config file, defaults apply: Strata at `http://127.0.0.1:47831/v1` with model `iq3_s`. The four values that differ between machines (server type `server`, `base_url`, `api_key`, `model`) are set with `handdown config`, so you do not need to edit TOML by hand:
 
 ```bash
-handdown config                       # asks for server type → base_url → API key → model; press Enter to keep the current value
+handdown config                       # asks for server type → base_url → API key → model → Exa key (optional); press Enter to keep the current value
 handdown config --server ollama       # switch server type: base_url is reset to that type's default (add --base-url to use another)
 handdown config --base-url http://100.64.0.5:47831/v1 --model iq3_s --api-key KEY
                                         # with flags it asks nothing and writes only the values given (for scripts); --api-key "" clears the key
@@ -19,7 +19,7 @@ handdown config --gpu "NVIDIA GeForce RTX 5060 Ti" --vram-gb 16
                                       # record the GPU and its total VRAM in GiB under [hardware]; use --gpu "" or --vram-gb 0 to clear one
 ```
 
-It changes only those four keys under `[llm]` in the global config file and keeps comments and other settings. In interactive mode it first fetches the server's model list as a hint before asking for the model. After writing, it tries `<base_url>/models` once; if the server is unreachable you get a warning and the values are still saved. Other settings such as `limits` and `reasoning_effort` are edited by hand (see the example file below). **After switching servers, restart any open Claude Code / Codex session so it picks up the new settings.**
+It changes only those four keys under `[llm]` in the global config file, plus `[web] exa_api_key` if you give an Exa key (see [Web search](#web-search-optional)), and `[hardware]` if you give a GPU or VRAM (asked before the Exa key, only when the server is remote or detection finds nothing), and keeps comments and other settings. In interactive mode it first fetches the server's model list as a hint before asking for the model. After writing, it tries `<base_url>/models` once; if the server is unreachable you get a warning and the values are still saved. Other settings such as `limits` and `reasoning_effort` are edited by hand (see the example file below). **After switching servers, restart any open Claude Code / Codex session so it picks up the new settings.**
 
 `[hardware]` in the global config records the GPU name and total VRAM in GiB used by the server. Set them with `handdown config --gpu/--vram-gb` rather than editing TOML; an empty GPU name or `vram_gb = 0` means unknown. These values are attached to each new run record and are used to group the `stats --export` output. For a local server handdown can also detect them with `nvidia-smi`; configured values win, and a remote server never triggers detection of the computer running the CLI.
 
@@ -266,6 +266,15 @@ Measured on 2026-12-01: two problems, 3 runs each, scored by automated tests (a 
 `none` makes noticeably more mistakes and is not recommended.
 
 **Per-turn thinking cap.** `thinking_budget` under `[llm]` (default 4096, `0` to not send it) is sent together with `low` or `medium`. It stops the model from thinking without end: in one measured `low` run a single problem produced 24.8k output tokens and took 437 seconds. It is not sent with `high` or `none`, and cloud agents cannot set it, because capping without lowering the effort cuts the model off halfway through `high`-style thinking and does worse (only 2 of 6 all correct). On real tasks a turn averages only about 500 reasoning tokens, so the cap rarely applies; the share of reasoning in the output mostly depends on the number of turns. **When upgrading:** an old config file without `reasoning_effort` now gets `medium` too. Set it to `"high"` to keep the old behavior. Servers other than Strata are not sent this field by default; see "Connecting other servers".
+
+**If your model does not support `reasoning_effort`.** When the server rejects the field or the value, either set a value it accepts, or stop sending the field, under `[llm]`:
+
+```toml
+reasoning_effort = "high"        # a value your model accepts
+send_reasoning_effort = false    # or: never send the field
+```
+
+A task's own `reasoning` overrides `reasoning_effort`, so if the cloud agent may pass a level your model rejects, use `send_reasoning_effort = false`.
 
 Requests are always streamed. Strata's proxy cuts off non-streaming requests after 5 minutes with HTTP 502; streaming avoids this for long answers. `request_timeout_secs` now means "give up when the model has sent nothing for this long".
 
