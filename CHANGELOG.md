@@ -9,6 +9,8 @@ entries for those versions use the names of that time.
 
 - `handdown config` now also asks for the optional Exa key for the local model's web search;
   press Enter to skip it.
+- `handdown init` writes a Rust quick `check = "cargo check --all-targets"` beside `verify`
+  when it creates a new `.handdown.toml`; existing files are left unchanged.
 
 ### Fixed
 

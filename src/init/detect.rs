@@ -10,6 +10,32 @@ pub fn detect_verify(root: &Path) -> Option<String> {
     detect_in(root).or_else(|| sub_verify(root))
 }
 
+/// A quick check for a detected Rust verify command. Chained `cd` segments are kept,
+/// while each `cargo check && cargo test --quiet` group becomes one all-targets check.
+pub fn quick_check(verify: &str) -> Option<String> {
+    let segments: Vec<&str> = verify.split(" && ").collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < segments.len() {
+        if let Some(dir) = segments[i].strip_prefix("cd ") {
+            if dir.trim().is_empty() || i + 1 >= segments.len() {
+                return None;
+            }
+            out.push(segments[i].to_string());
+            i += 1;
+        }
+        if i + 1 >= segments.len()
+            || segments[i] != "cargo check"
+            || segments[i + 1] != "cargo test --quiet"
+        {
+            return None;
+        }
+        out.push("cargo check --all-targets".to_string());
+        i += 2;
+    }
+    (!out.is_empty()).then(|| out.join(" && "))
+}
+
 /// The root rules applied to one directory.
 fn detect_in(dir: &Path) -> Option<String> {
     let has = |name: &str| dir.join(name).is_file();
@@ -134,6 +160,28 @@ mod tests {
             detect_verify(d.path()).as_deref(),
             Some("cargo check && cargo test --quiet")
         );
+    }
+
+    #[test]
+    fn quick_check_examples() {
+        assert_eq!(
+            quick_check("cargo check && cargo test --quiet").as_deref(),
+            Some("cargo check --all-targets")
+        );
+        assert_eq!(
+            quick_check(
+                "cd a && cargo check && cargo test --quiet && cd ../b && cargo check && cargo test --quiet"
+            )
+            .as_deref(),
+            Some("cd a && cargo check --all-targets && cd ../b && cargo check --all-targets")
+        );
+        assert_eq!(
+            quick_check(
+                "cd backend && cargo check && cargo test --quiet && cd ../frontend && npm test"
+            ),
+            None
+        );
+        assert_eq!(quick_check(""), None);
     }
 
     #[test]
