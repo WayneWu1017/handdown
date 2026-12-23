@@ -13,10 +13,10 @@
 - **雲端環境**：無。委派由腳本直接透過 MCP（stdio）呼叫 `delegate_task`，沒有雲端 agent 參與，所以這裡量不到雲端消耗，只量地端表現。
 - **比較的兩個模型**：
 
-| 簡稱 | 模型代號 | Strata 模型 | 名稱 | 參數量 |
-| --- | --- | --- | --- | --- |
-| 3.8 | `flash-next-iq3s` | `iq3_s` | `Qwen3.8-Flash-Next IQ3_S` | 約 125B |
-| qwen4 | `qwen4-q4kxl` | `qwen4-35b-a3b-ud-q4_k_xl` | `Qwen4-35B-A3B UD-Q4_K_XL`（`n_ctx 262144`） | 35B（A3B，每個 token 啟用約 3B） |
+| 簡稱 | 模型代號 | 名稱 | 參數量 |
+| --- | --- | --- | --- |
+| 3.8 | `flash-next-iq3s` | `Qwen3.8-Flash-Next IQ3_S` | 約 125B |
+| qwen4 | `qwen4-q4kxl` | `Qwen4-35B-A3B UD-Q4_K_XL`（`n_ctx 262144`） | 35B（A3B，每個 token 啟用約 3B） |
 
 兩者的模型大小與量化等級都不同（較大的模型配較低位元的量化，對上較小的模型配較高位元的量化），所以這份結果混合了兩個因素，無法分開歸因。
 

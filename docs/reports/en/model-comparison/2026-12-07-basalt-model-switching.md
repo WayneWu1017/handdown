@@ -11,14 +11,14 @@ This is the first comparison that switches models using llm-bridge's `delegate_t
 - **Test date**: `2026-12-07`
 - **llm-bridge version**: `0.3.0` (the version with Basalt support and per-task model switching; release build)
 - **Inference machine**: `win-5060ti` (single GPU, handles one request at a time)
-- **Engine**: `basalt-0.7.1` (both models ran on it)
+- **Engine**: `basalt` (v0.7.1, both models ran on it)
 - **Cloud environment**: none. Delegation calls `delegate_task` directly via MCP (stdio) from a script, with no cloud agent involved, so cloud consumption cannot be measured here; only local performance is measured.
 - **The two models compared**:
 
-| Short name | Model ID | Name on the engine | Name | Parameters |
-| --- | --- | --- | --- | --- |
-| qwen4 | `qwen4-nvfp4` | `qwen4` | `Qwen4-35B-A3B NVFP4` | 35B (A3B, ~3B active per token) |
-| flash-next | `flash-next-iq2xs` | `flash-next` | `Qwen3.8-Flash-Next IQ2_XS` (79.9 GB) | ~125B |
+| Short name | Model ID | Name | Parameters |
+| --- | --- | --- | --- |
+| qwen4 | `qwen4-nvfp4` | `Qwen4-35B-A3B NVFP4` | 35B (A3B, ~3B active per token) |
+| flash-next | `flash-next-iq2xs` | `Qwen3.8-Flash-Next IQ2_XS` (79.9 GB) | ~125B |
 
 The two models differ in both size and quantization (the ~125B model paired with `IQ2_XS` vs. the 35B (A3B) model paired with `NVFP4`), so the results mix two factors that cannot be attributed separately. The name `IQ2_XS` sounds like a very low bit count, but Unsloth's dynamic quantization (`UD-`) keeps some layers at higher bits: this pack is 79.9 GB, only about 4% different from the `IQ3_S` used on Strata in the 12-05 report (`Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S`, two shards totaling about 83.6 GB). So you cannot conclude from the name alone that this flash-next is a "much lower bit" version; the two files also use different quantization recipes (`UD-` vs. `GSQ-RCO`), and the difference in bit allocation was not measured.
 

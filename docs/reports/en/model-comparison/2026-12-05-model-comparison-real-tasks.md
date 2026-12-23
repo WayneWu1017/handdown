@@ -13,10 +13,10 @@ This controlled comparison keeps the task set fixed and varies the local model. 
 - **Cloud environment**: none. Delegation calls `delegate_task` directly via MCP (stdio) from a script, with no cloud agent involved, so cloud consumption cannot be measured here; only local performance is measured.
 - **The two models compared**:
 
-| Short name | Model ID | Strata model | Name | Parameters |
-| --- | --- | --- | --- | --- |
-| 3.8 | `flash-next-iq3s` | `iq3_s` | `Qwen3.8-Flash-Next IQ3_S` | ~125B |
-| qwen4 | `qwen4-q4kxl` | `qwen4-35b-a3b-ud-q4_k_xl` | `Qwen4-35B-A3B UD-Q4_K_XL` (`n_ctx 262144`) | 35B (A3B, ~3B active per token) |
+| Short name | Model ID | Name | Parameters |
+| --- | --- | --- | --- |
+| 3.8 | `flash-next-iq3s` | `Qwen3.8-Flash-Next IQ3_S` | ~125B |
+| qwen4 | `qwen4-q4kxl` | `Qwen4-35B-A3B UD-Q4_K_XL` (`n_ctx 262144`) | 35B (A3B, ~3B active per token) |
 
 The two models differ in both size and quantization level (the larger model paired with a lower-bit quantization vs. the smaller model with a higher-bit quantization), so these results mix two factors that cannot be attributed separately.
 

@@ -19,7 +19,7 @@
 - **handdown 版本**：`0.16.1`
 - **推論機**：`win-5090`（單 GPU）
 - **引擎**：`basalt`（版本未確認）
-- **地端模型**：`muse-glimmer-nvfp4`（`Muse-Glimmer-1.5-30B NVFP4`）、`qwen4-35b-a3b`（`Qwen4-35B-A3B`，權重量化未確認）
+- **地端模型**：`muse-glimmer-nvfp4`（`Muse-Glimmer-1.5-30B NVFP4`）、`qwen4-nvfp4`（`Qwen4-35B-A3B NVFP4`）
 - **雲端環境**：Claude Code `2.1.355`（最後 8 格是 `2.1.356`），模型 `claude-sonnet-5-5`，`claude -p` 非互動模式，每格都是全新 session
 
 ## 1. 測試方法

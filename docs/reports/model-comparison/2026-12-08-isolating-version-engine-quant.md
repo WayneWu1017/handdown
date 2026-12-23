@@ -15,16 +15,16 @@
 - **測試日期**：`2026-12-07`～`2026-12-08`
 - **llm-bridge 版本**：`0.3.0`（含 Basalt 支援的版本，release 建置）
 - **推論機**：`win-5060ti`（單 GPU，一次處理一個請求）
-- **引擎**：`strata`（兩個模型都是使用者在桌面程式手動換載）、`basalt-0.7.1`；§2.7 只重測任務 A 用的是 `basalt-0.7.1-effortend`（`basalt-0.7.1` 加本機 patch，見[推論機台規格對照表](../hardware-profiles.md)），模型設定代號 `flash-next-gsq-effortend`
+- **引擎**：`strata`（兩個模型都是使用者在桌面程式手動換載）、`basalt`（v0.7.1；§2.7 只重測任務 A 時套用本機 `effort_end` patch，見[推論機台規格對照表](../hardware-profiles.md)，模型沿用 `flash-next-gsq` 並加上 `tail-role-token: 8678`）
 - **雲端環境**：無。委派由腳本直接透過 MCP（stdio）呼叫 `delegate_task`，沒有雲端 agent 參與，所以這裡量不到雲端消耗，只量地端表現。
 - **這份新測的四組（各 `12` 次）**：
 
-| 簡稱 | 模型代號 | 引擎 | 引擎上的名稱 | 名稱 | 參數量 |
-| --- | --- | --- | --- | --- | --- |
-| qwen4（Strata） | `qwen4-q4kxl` | `strata` | `qwen4-35b-a3b-ud-q4_k_xl` | `Qwen4-35B-A3B UD-Q4_K_XL` | 35B（A3B，每個 token 啟用約 3B） |
-| flash-next（Strata） | `flash-next-iq3s` | `strata` | `iq3_s` | `Qwen3.8-Flash-Next IQ3_S`（`GSQ-RCO-IQ3_S`，約 83.6 GB） | 約 125B |
-| flash-next（Basalt） | `flash-next-iq3xxs` | `basalt-0.7.1` | `flash-next-xxs` | `Qwen3.8-Flash-Next UD-IQ3_XXS`（`Qwen3.8-FN-UD-IQ3_XXS.basalt`，87.6 GB） | 約 125B |
-| flash-next（Basalt，Strata 的權重） | `flash-next-gsq` | `basalt-0.7.1` | `flash-next-gsq` | `Qwen3.8-Flash-Next GSQ-RCO IQ3_S`（`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`，87.6 GB，由 Strata 用的 GGUF 轉出） | 約 125B |
+| 簡稱 | 模型代號 | 引擎 | 名稱 | 參數量 |
+| --- | --- | --- | --- | --- |
+| qwen4（Strata） | `qwen4-q4kxl` | `strata` | `Qwen4-35B-A3B UD-Q4_K_XL` | 35B（A3B，每個 token 啟用約 3B） |
+| flash-next（Strata） | `flash-next-iq3s` | `strata` | `Qwen3.8-Flash-Next IQ3_S`（`GSQ-RCO-IQ3_S`，約 83.6 GB） | 約 125B |
+| flash-next（Basalt） | `flash-next-iq3xxs` | `basalt` | `Qwen3.8-Flash-Next UD-IQ3_XXS`（`Qwen3.8-FN-UD-IQ3_XXS.basalt`，87.6 GB） | 約 125B |
+| flash-next（Basalt，Strata 的權重） | `flash-next-gsq` | `basalt` | `Qwen3.8-Flash-Next GSQ-RCO IQ3_S`（`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`，87.6 GB，由 Strata 用的 GGUF 轉出） | 約 125B |
 
 - **並排用的既有資料（不是這份新測的，數字取自原報告）**：`qwen4-nvfp4`、`flash-next-iq2xs`（[12-07](2026-12-07-basalt-model-switching.md)，Basalt），以及 12-05 用舊版 llm-bridge 在 Strata 上的 `qwen4-q4kxl`、`flash-next-iq3s`（[12-05](2026-12-05-model-comparison-real-tasks.md)）。
 
