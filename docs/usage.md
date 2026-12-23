@@ -43,6 +43,8 @@ verify = "cargo check && cargo test --quiet"
 check = "cargo check --message-format short"
 ```
 
+When `init` creates a new file for a Rust project and detects its verify command, it also writes `check = "cargo check --all-targets"` (including all-Rust chained subprojects); an existing file is not changed.
+
 `run_check` does not count as a verify attempt, and verify still runs after `finish`. A task can call it at most `max_check_calls` times (default 6), each limited to `check_timeout_secs` (default 300 seconds); both are under `[limits]` in the global config. Each call counts as one tool call. If the model used it, the report gains a line such as `checks: 3 (last: passed)`.
 
 **Named commands.** Besides `run_check`, the local model has a `run_command` tool that runs fixed commands by name, so it can format, lint, run one test or build while it works. Nothing needs to be configured: the commands are detected from the project root and one directory below it (ignored and hidden directories are skipped) when a task starts. A folder directly under the root that holds its own `.git` is included even when the root's `.gitignore` hides it: it is searched and its commands detected, with its own `.gitignore` applying inside it.
@@ -298,7 +300,7 @@ Running it from a subdirectory works too; it walks up to the git repository root
 | Antigravity CLI | `.agents/plugins/handdown/` | workspace plugin (`plugin.json` + `mcp_config.json`) |
 | Claude Code | `.claude/skills/handdown/` | the `handdown` skill (see below) |
 | Codex / Antigravity | `.agents/skills/handdown/` | the same skill; for Codex also `agents/openai.yaml`, which stops it from using the skill on its own |
-| Shared | `.handdown.toml` | the `verify` command |
+| Shared | `.handdown.toml` | the `verify` command; a new file for a Rust project also gets `check` |
 
 - **Delegate on request (the `handdown` skill):** type `/handdown <task>` in Claude Code or Antigravity, or `$handdown <task>` in Codex, and the agent hands that task to the local model. Claude Code and Codex are set not to use the skill on their own; Antigravity has no such setting, so its description only asks the agent to wait to be named. `init` rewrites the files it wrote; a `handdown` skill of your own is left alone, and `uninit` does not remove it. Tried in Claude Code only so far.
 - **`--local` (completely clean):** for personal use, when you do not want any of these files in a PR. Everything init writes is listed in `.git/info/exclude` (valid only in your clone; the shared `.gitignore` is not touched), and `git status` shows nothing. The guidance is not written to `CLAUDE.md` / `AGENTS.md` but to each client's machine-local location:
