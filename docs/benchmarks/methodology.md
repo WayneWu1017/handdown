@@ -28,14 +28,15 @@ Each `source` path is relative to the repository root and points to the original
 
 | JSON | Contents and caveats |
 | --- | --- |
-| [ab-experiments.json](data/ab-experiments.json) | A means delegation requested, B means cloud only. Use `baseline_id` for the reused baseline. The initial appendix lacks four T8 rows, so use the published group totals instead of summing that partial list. |
-| [field-tests.json](data/field-tests.json) | One row per linked field report. `passed` counts native successes. Dates can be missing or span multiple days. The engine list preserves a mid-batch switch. |
-| [model-comparisons.json](data/model-comparisons.json) | Eight configurations from three studies. The December 8 comparison table supplies the combined metrics. Each row links to the original study. The separate single-task patch trial stays outside these totals. |
+| [ab-experiments.json](data/ab-experiments.json) | Two-arm delegation comparisons (`A` vs `B`). Use `baseline_id` for a reused baseline. The initial appendix lacks four T8 rows, so use the published group totals instead of summing that partial list. |
+| [three-way-experiments.json](data/three-way-experiments.json) | Multi-arm delegation comparisons comparing one cloud-only baseline (`B`) against two or more local model arms (`A-*`). |
+| [field-tests.json](data/field-tests.json) | One row per linked field report. `passed` counts native successes and `delivered` counts verified deliveries retaining local code. Dates can be missing or span multiple days. The engine list preserves a mid-batch switch. |
+| [model-comparisons.json](data/model-comparisons.json) | Eight configurations from three studies on the same six tasks. The December 8 comparison table supplies the combined metrics. Each row links to the original study. Separate trials (such as the December 22 tool-limit study) stay outside these totals. |
 | [hardware.json](data/hardware.json) | Join `machine` to a machine ID and each field `models` entry or comparison `model` to a profile ID. The engine listed in the field batch takes precedence over a profile’s reference engine. The context ceiling records the configured limit. Actual peak usage varies by task. |
 
 ## Maintain the snapshot
 
-Run these commands from the repository root with Python 3.10 or newer. The exporter rebuilds the field and cloud JSON from the original Markdown. The model and hardware JSON are curated from [the comparison matrix](../reports/en/model-comparison/2026-12-08-isolating-version-engine-quant.md) and [hardware profiles](../reports/en/hardware-profiles.md).
+Run these commands from the repository root with Python 3.10 or newer. The exporter auto-discovers dated reports under `docs/reports/field/` and `docs/reports/ab-experiment/`, reads bilingual titles and summaries from the corresponding `README.md` tables, and rebuilds the JSON files from Markdown. The model and hardware JSON are curated from [the comparison matrix](../reports/en/model-comparison/2026-12-08-isolating-version-engine-quant.md) and [hardware profiles](../reports/en/hardware-profiles.md).
 
 ```sh
 python scripts/export_benchmarks.py
@@ -43,4 +44,4 @@ python scripts/export_benchmarks.py --check
 python -m unittest discover -s scripts
 ```
 
-Register new cloud studies in `AB_REPORTS` in `scripts/export_benchmarks.py`. When adding a study, preserve the source path and build, identify any shared baseline and keep supplementary runs separate. Review changes to both the tables and the JSON before publishing. No model or cloud account is needed to check these files.
+New dated A/B reports (`YYYY-MM-DD-*.md`) linked in the bilingual `ab-experiment/README.md` tables are discovered automatically and routed to `ab-experiments.json` (two arms) or `three-way-experiments.json` (three or more arms). Preserve the source path and build, identify any shared baseline (`AB_BASELINES` if reusing an earlier `B` arm), and review changes to both the tables and the JSON before publishing. No model or cloud account is needed to check these files.
