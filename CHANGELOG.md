@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.17.0 - 2026-12-23
+
 ### Added
 
 - `handdown init --local` now sets up new git worktrees automatically: a `post-checkout` hook
