@@ -145,7 +145,7 @@ async fn continue_after_switching_server_follows_the_current_config() {
         edit_turn("hello", "bye"),
         tool_turn("finish", json!({"summary": "done"})),
     ]));
-    let ollama = TaskManager::new(
+    let ollama = TaskManager::new_with_hardware(
         b2.clone(),
         Config {
             llm: llm(ServerKind::Ollama),
@@ -154,6 +154,7 @@ async fn continue_after_switching_server_follows_the_current_config() {
         e.store.clone(),
         CodegraphPool::new(None),
         e._data.path().join("logs"),
+        crate::hardware::Hardware::default(),
     );
     ollama.continue_task(cont(&id, Some(5))).await.unwrap();
     assert_eq!(
@@ -212,12 +213,13 @@ async fn continue_without_a_saved_model_uses_the_config_model() {
         edit_turn("hello", "bye"),
         tool_turn("finish", json!({"summary": "done"})),
     ]));
-    let again = TaskManager::new(
+    let again = TaskManager::new_with_hardware(
         b2.clone(),
         Config::default(),
         e.store.clone(),
         CodegraphPool::new(None),
         e._data.path().join("logs"),
+        crate::hardware::Hardware::default(),
     );
     again.continue_task(cont(&id, Some(5))).await.unwrap();
     assert_eq!(

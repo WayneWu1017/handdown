@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::progress::Progress;
+use crate::stats::{TaskSize, TaskType};
 
 pub type TaskId = String;
 
@@ -62,6 +63,10 @@ pub struct TaskState {
     /// How many times the task has been started: 1, plus one per `continue_task`.
     #[serde(default = "first_run")]
     pub runs: u32,
+    #[serde(default)]
+    pub task_type: Option<TaskType>,
+    #[serde(default)]
+    pub size: Option<TaskSize>,
 }
 
 fn first_run() -> u32 {

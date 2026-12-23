@@ -157,6 +157,12 @@ pub struct RunStats {
     pub mixed: Vec<String>,
     /// Why the run did not succeed; None for `success` and `needs_input`.
     pub failure: Option<FailureKind>,
+    /// Changes made by the task's editing tools, excluding files only a command changed.
+    pub files: u32,
+    pub lines_added: u64,
+    pub lines_removed: u64,
+    /// The language with the most added and removed lines; None when no lines changed.
+    pub language: Option<&'static str>,
 }
 
 /// One screen the screenshot check calls broken, with where its pictures are.
@@ -266,6 +272,57 @@ pub fn compute_changes(
         });
     }
     out
+}
+
+/// The report language of a changed file, based on its extension.
+fn language_of(rel: &str) -> &'static str {
+    let extension = rel
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "rs" => "rust",
+        "py" | "pyw" => "python",
+        "ts" | "tsx" | "mts" | "cts" => "typescript",
+        "js" | "jsx" | "mjs" | "cjs" => "javascript",
+        "go" => "go",
+        "java" => "java",
+        "kt" | "kts" => "kotlin",
+        "swift" => "swift",
+        "c" | "h" => "c",
+        "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" => "cpp",
+        "cs" => "csharp",
+        "rb" => "ruby",
+        "php" | "php3" | "php4" | "php5" | "phtml" => "php",
+        "html" | "htm" => "html",
+        "css" => "css",
+        "svelte" => "svelte",
+        "vue" => "vue",
+        "astro" => "astro",
+        "sh" | "bash" | "zsh" | "ksh" => "shell",
+        "ps1" | "psm1" | "psd1" => "powershell",
+        "sql" => "sql",
+        "md" | "markdown" => "markdown",
+        "json" | "jsonc" | "toml" | "yaml" | "yml" => "config",
+        _ => "other",
+    }
+}
+
+/// The language with the most added and removed lines among task changes.
+pub(crate) fn dominant_language(changes: &[&FileChange]) -> Option<&'static str> {
+    use std::collections::BTreeMap;
+
+    let mut lines: BTreeMap<&'static str, u64> = BTreeMap::new();
+    for change in changes {
+        let changed = change.added as u64 + change.removed as u64;
+        if changed > 0 {
+            *lines.entry(language_of(&change.rel)).or_default() += changed;
+        }
+    }
+    lines
+        .into_iter()
+        .max_by_key(|(language, count)| (*count, std::cmp::Reverse(*language)))
+        .map(|(language, _)| language)
 }
 
 /// `s` without anything that would end its line.

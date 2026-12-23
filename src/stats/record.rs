@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::report::RunStats;
-use crate::stats::FailureKind;
+use crate::stats::{FailureKind, TaskSize, TaskType};
 use crate::store::{TaskState, TaskStatus};
 use crate::version;
 
@@ -47,6 +47,36 @@ pub struct RunRecord {
     pub prompt_tokens: u64,
     /// Some only when every turn reported it.
     pub cached_tokens: Option<u64>,
+    #[serde(default)]
+    pub server: Option<String>,
+    #[serde(default)]
+    pub reasoning: Option<String>,
+    #[serde(default)]
+    pub context_window: Option<u64>,
+    #[serde(default)]
+    pub peak_context: Option<u64>,
+    #[serde(default)]
+    pub completion_tokens: Option<u64>,
+    #[serde(default)]
+    pub max_tool_calls: Option<u32>,
+    #[serde(default)]
+    pub task_type: Option<TaskType>,
+    #[serde(default)]
+    pub size: Option<TaskSize>,
+    #[serde(default)]
+    pub files: Option<u32>,
+    #[serde(default)]
+    pub lines_added: Option<u64>,
+    #[serde(default)]
+    pub lines_removed: Option<u64>,
+    #[serde(default)]
+    pub language: Option<String>,
+    /// GPU used by the server for this run, when known.
+    #[serde(default)]
+    pub gpu: Option<String>,
+    /// Total VRAM in GiB, rounded, when known.
+    #[serde(default)]
+    pub vram_gb: Option<u32>,
 }
 
 impl RunRecord {
@@ -56,6 +86,24 @@ impl RunRecord {
         started_at: u64,
         ended_at: u64,
         stats: &RunStats,
+    ) -> RunRecord {
+        Self::new_with_hardware(
+            state,
+            model,
+            started_at,
+            ended_at,
+            stats,
+            &Default::default(),
+        )
+    }
+
+    pub fn new_with_hardware(
+        state: &TaskState,
+        model: &str,
+        started_at: u64,
+        ended_at: u64,
+        stats: &RunStats,
+        hardware: &crate::hardware::Hardware,
     ) -> RunRecord {
         let phase = |d: std::time::Duration| d.as_millis() as u64;
         RunRecord {
@@ -85,6 +133,20 @@ impl RunRecord {
             cached_tokens: (stats.model_turns > 0
                 && stats.cache_reported_turns == stats.model_turns)
                 .then_some(stats.cached_tokens),
+            server: (!stats.server.is_empty()).then(|| stats.server.to_string()),
+            reasoning: stats.reasoning_effort.clone(),
+            context_window: stats.context_window,
+            peak_context: Some(stats.peak_context),
+            completion_tokens: Some(stats.completion_tokens),
+            max_tool_calls: Some(stats.max_tool_calls),
+            task_type: state.task_type,
+            size: state.size,
+            files: Some(stats.files),
+            lines_added: Some(stats.lines_added),
+            lines_removed: Some(stats.lines_removed),
+            language: stats.language.map(String::from),
+            gpu: hardware.gpu.clone(),
+            vram_gb: hardware.vram_gb,
         }
     }
 }
@@ -97,8 +159,13 @@ pub fn stats_path(data_dir: &Path) -> PathBuf {
 /// Append one record as one line. A half-written last line left by a killed process gets a
 /// newline first, so the new record stays readable on its own.
 pub fn append(path: &Path, r: &RunRecord) -> io::Result<()> {
+    append_json(path, r)
+}
+
+/// Append any JSON value using the run record's newline handling.
+pub(crate) fn append_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     use std::io::{Read, Seek};
-    let mut line = serde_json::to_string(r).map_err(io::Error::other)?;
+    let mut line = serde_json::to_string(value).map_err(io::Error::other)?;
     line.push('\n');
     let mut f = std::fs::OpenOptions::new()
         .create(true)
@@ -164,6 +231,8 @@ mod tests {
             heartbeat_at: 0,
             progress: None,
             runs: run,
+            task_type: Some(TaskType::RefactorFix),
+            size: Some(TaskSize::Small),
         };
         let stats = RunStats {
             model_turns: 2,
@@ -177,10 +246,97 @@ mod tests {
             prompt_tokens: 300,
             cached_tokens: 200,
             cache_reported_turns: 2,
+            server: "strata",
+            reasoning_effort: Some("high".into()),
+            context_window: Some(8192),
+            peak_context: 1234,
+            completion_tokens: 56,
+            max_tool_calls: 40,
+            files: 2,
+            lines_added: 7,
+            lines_removed: 3,
+            language: Some("rust"),
             failure: Some(FailureKind::ToolLimit),
             ..RunStats::default()
         };
-        RunRecord::new(&state, "iq3_s", 100, 101, &stats)
+        RunRecord::new_with_hardware(
+            &state,
+            "iq3_s",
+            100,
+            101,
+            &stats,
+            &crate::hardware::Hardware {
+                gpu: Some("RTX 5060 Ti".into()),
+                vram_gb: Some(16),
+            },
+        )
+    }
+
+    #[test]
+    fn record_carries_the_new_fields() {
+        let r = record("t1", 1);
+        assert_eq!(r.v, 1);
+        assert_eq!(r.server.as_deref(), Some("strata"));
+        assert_eq!(r.reasoning.as_deref(), Some("high"));
+        assert_eq!(r.context_window, Some(8192));
+        assert_eq!(r.peak_context, Some(1234));
+        assert_eq!(r.completion_tokens, Some(56));
+        assert_eq!(r.max_tool_calls, Some(40));
+        assert_eq!(r.task_type, Some(TaskType::RefactorFix));
+        assert_eq!(r.size, Some(TaskSize::Small));
+        assert_eq!(r.files, Some(2));
+        assert_eq!(r.lines_added, Some(7));
+        assert_eq!(r.lines_removed, Some(3));
+        assert_eq!(r.language.as_deref(), Some("rust"));
+        assert_eq!(r.gpu.as_deref(), Some("RTX 5060 Ti"));
+        assert_eq!(r.vram_gb, Some(16));
+    }
+
+    #[test]
+    fn old_record_line_still_loads() {
+        let d = tempfile::tempdir().unwrap();
+        let path = stats_path(d.path());
+        let old = serde_json::json!({
+            "v": 1,
+            "handdown": "test",
+            "id": "old",
+            "project": "/p",
+            "run": 1,
+            "started_at": 0,
+            "ended_at": 1,
+            "status": "success",
+            "failure": null,
+            "model": "m",
+            "turns": 1,
+            "tool_calls": 1,
+            "verify_attempts": 1,
+            "elapsed_ms": 1000,
+            "phases_ms": {
+                "model": 0, "tools": 0, "snapshot": 0,
+                "check": 0, "verify": 0, "screenshot": 0
+            },
+            "prompt_tokens": 100,
+            "cached_tokens": null
+        });
+        std::fs::write(&path, old.to_string() + "\n").unwrap();
+        let (records, skipped) = load(&path).unwrap();
+        assert_eq!(skipped, 0);
+        assert_eq!(records.len(), 1);
+        let r = &records[0];
+        assert_eq!(r.server, None);
+        assert_eq!(r.reasoning, None);
+        assert_eq!(r.context_window, None);
+        assert_eq!(r.peak_context, None);
+        assert_eq!(r.completion_tokens, None);
+        assert_eq!(r.max_tool_calls, None);
+        assert_eq!(r.task_type, None);
+        assert_eq!(r.size, None);
+        assert_eq!(r.files, None);
+        assert_eq!(r.lines_added, None);
+        assert_eq!(r.lines_removed, None);
+        assert_eq!(r.language, None);
+        assert_eq!(r.gpu, None);
+        assert_eq!(r.vram_gb, None);
     }
 
     #[test]
@@ -260,6 +416,8 @@ mod tests {
             heartbeat_at: 0,
             progress: None,
             runs: 1,
+            task_type: None,
+            size: None,
         };
         assert_eq!(
             RunRecord::new(&state, "m", 0, 0, &stats).cached_tokens,

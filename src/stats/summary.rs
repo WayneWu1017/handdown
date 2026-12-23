@@ -314,6 +314,20 @@ mod tests {
             phases_ms: PhasesMs::default(),
             prompt_tokens: 100,
             cached_tokens: Some(50),
+            server: None,
+            reasoning: None,
+            context_window: None,
+            peak_context: None,
+            completion_tokens: None,
+            max_tool_calls: None,
+            task_type: None,
+            size: None,
+            files: None,
+            lines_added: None,
+            lines_removed: None,
+            language: None,
+            gpu: None,
+            vram_gb: None,
         }
     }
 

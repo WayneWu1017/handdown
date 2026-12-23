@@ -35,6 +35,91 @@ async fn continue_records_a_second_run() {
 }
 
 #[tokio::test]
+async fn continued_records_carry_task_kind_and_cumulative_rust_changes() {
+    let rust_edit = |old: &str, new: &str| {
+        tool_turn(
+            "edit_file",
+            json!({"path": "src/lib.rs", "old_text": old, "new_text": new}),
+        )
+    };
+    let e = env(Arc::new(ScriptedBackend::new(vec![
+        rust_edit("fn value() {}", "fn value() {\n    1\n}"),
+        tool_turn("finish", json!({"summary": "first"})),
+        rust_edit("    1", "    1\n    2"),
+        tool_turn("finish", json!({"summary": "second"})),
+    ])));
+    let p = git_project();
+    std::fs::write(p.path().join("src/lib.rs"), "fn value() {}\n").unwrap();
+    let id = e
+        .mgr
+        .delegate(DelegateRequest {
+            task_type: Some(crate::stats::TaskType::RefactorFix),
+            size: Some(crate::stats::TaskSize::Small),
+            ..req(p.path())
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        e.mgr.wait(&id, 5).await.unwrap().status,
+        TaskStatus::Success
+    );
+    e.mgr.continue_task(cont(&id, None)).await.unwrap();
+    assert_eq!(
+        e.mgr.wait(&id, 5).await.unwrap().status,
+        TaskStatus::Success
+    );
+
+    let path = crate::stats::record::stats_path(e._data.path());
+    let (records, skipped) = crate::stats::record::load(&path).unwrap();
+    assert_eq!(skipped, 0);
+    assert_eq!(records.len(), 2);
+    for record in &records {
+        assert_eq!(record.task_type, Some(crate::stats::TaskType::RefactorFix));
+        assert_eq!(record.size, Some(crate::stats::TaskSize::Small));
+        assert_eq!(record.language.as_deref(), Some("rust"));
+        assert_eq!(record.files, Some(1));
+    }
+    assert_eq!(records[0].lines_added, Some(3));
+    assert_eq!(records[0].lines_removed, Some(1));
+    assert_eq!(records[1].lines_added, Some(4));
+    assert_eq!(records[1].lines_removed, Some(1));
+}
+
+#[tokio::test]
+async fn files_only_a_command_changed_are_not_counted() {
+    let command = if cfg!(windows) {
+        "echo generated>generated.rs"
+    } else {
+        "echo generated > generated.rs"
+    };
+    let e = env(Arc::new(ScriptedBackend::new(vec![
+        tool_turn("run_command", json!({"name": "generate"})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ])));
+    let p = git_project();
+    let config = if cfg!(windows) {
+        format!("[commands]\ngenerate = \"{command}\"\n")
+    } else {
+        format!("[commands]\ngenerate = '{command}'\n")
+    };
+    std::fs::write(p.path().join(".handdown.toml"), config).unwrap();
+    let id = e.mgr.delegate(req(p.path())).await.unwrap();
+    assert_eq!(
+        e.mgr.wait(&id, 5).await.unwrap().status,
+        TaskStatus::Success
+    );
+
+    let path = crate::stats::record::stats_path(e._data.path());
+    let (records, skipped) = crate::stats::record::load(&path).unwrap();
+    assert_eq!(skipped, 0);
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].files, Some(0));
+    assert_eq!(records[0].lines_added, Some(0));
+    assert_eq!(records[0].lines_removed, Some(0));
+    assert_eq!(records[0].language, None);
+}
+
+#[tokio::test]
 async fn continue_gave_up_task_to_success() {
     let b = Arc::new(ScriptedBackend::new(vec![
         tool_turn("read_file", json!({"path": "src/a.txt"})),
@@ -126,6 +211,8 @@ async fn continue_without_history_is_refused() {
             heartbeat_at: 0,
             progress: None,
             runs: 1,
+            task_type: None,
+            size: None,
         })
         .unwrap();
     let err = e.mgr.continue_task(cont("old9", None)).await.unwrap_err();
@@ -147,7 +234,7 @@ async fn continue_finished_task_of_another_process() {
     let other_store = TaskStore::new(data.path())
         .unwrap()
         .with_search_from(p.path());
-    let b = TaskManager::new(
+    let b = TaskManager::new_with_hardware(
         Arc::new(ScriptedBackend::new(vec![
             edit_turn("hello", "bye"),
             tool_turn("finish", json!({"summary": "done"})),
@@ -156,6 +243,7 @@ async fn continue_finished_task_of_another_process() {
         other_store,
         CodegraphPool::new(None),
         data.path().join("logs"),
+        crate::hardware::Hardware::default(),
     );
     b.continue_task(cont(&id, Some(5))).await.unwrap();
     assert_eq!(b.wait(&id, 5).await.unwrap().status, TaskStatus::Success);
