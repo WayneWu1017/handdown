@@ -148,12 +148,13 @@ async fn continue_uses_the_saved_model_after_the_config_model_changed() {
         ],
         &["flash-next", "qwen4"],
     );
-    let again = TaskManager::new(
+    let again = TaskManager::new_with_hardware(
         b2.clone(),
         basalt("flash-next"),
         e.store.clone(),
         CodegraphPool::new(None),
         e._data.path().join("logs"),
+        crate::hardware::Hardware::default(),
     );
     again.continue_task(cont(&id, Some(5))).await.unwrap();
     assert_eq!(
@@ -171,12 +172,13 @@ async fn continue_refuses_when_the_engine_can_no_longer_switch() {
     let (e, id, _p) = gave_up_on_qwen4().await;
     let before = e.store.load(&id).unwrap().unwrap();
     let b2 = backend(vec![], &["iq3_s", "qwen4"]);
-    let strata = TaskManager::new(
+    let strata = TaskManager::new_with_hardware(
         b2.clone(),
         Config::default(),
         e.store.clone(),
         CodegraphPool::new(None),
         e._data.path().join("logs"),
+        crate::hardware::Hardware::default(),
     );
     let err = strata.continue_task(cont(&id, Some(5))).await.unwrap_err();
     assert!(err.contains("strata"), "{err}");
@@ -194,12 +196,13 @@ async fn continue_refuses_when_the_saved_model_is_no_longer_listed() {
     let (e, id, _p) = gave_up_on_qwen4().await;
     let before = e.store.load(&id).unwrap().unwrap();
     let b2 = backend(vec![], &["iq3_s"]);
-    let again = TaskManager::new(
+    let again = TaskManager::new_with_hardware(
         b2.clone(),
         basalt("iq3_s"),
         e.store.clone(),
         CodegraphPool::new(None),
         e._data.path().join("logs"),
+        crate::hardware::Hardware::default(),
     );
     let err = again.continue_task(cont(&id, Some(5))).await.unwrap_err();
     assert!(err.contains("qwen4") && err.contains("iq3_s"), "{err}");

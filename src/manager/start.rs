@@ -63,6 +63,8 @@ impl TaskManager {
             heartbeat_at: now_secs(),
             progress: None,
             runs: 1,
+            task_type: req.task_type,
+            size: req.size,
         };
         self.inner.store.save(&state).map_err(|e| e.to_string())?;
         let limits = &self.inner.config.limits;

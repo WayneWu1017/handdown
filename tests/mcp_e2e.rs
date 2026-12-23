@@ -161,6 +161,7 @@ async fn e2e_lists_six_tools() {
             "continue_task",
             "delegate_task",
             "handdown_status",
+            "report_outcome",
             "revert_task"
         ]
     );
@@ -196,6 +197,35 @@ async fn e2e_delegate_edits_file_then_revert() {
     assert_eq!(
         std::fs::read_to_string(h.project.path().join("a.txt")).unwrap(),
         "hello\n"
+    );
+}
+
+#[tokio::test]
+async fn e2e_report_outcome_records_a_delivery() {
+    let h = start().await;
+    let root = h.project.path().to_string_lossy().into_owned();
+    let r = call(
+        &h,
+        "delegate_task",
+        json!({"project_root": root, "task": "change hello to bye", "wait_secs": 30}),
+    )
+    .await;
+    let report = text(&r);
+    assert_ne!(r.is_error, Some(true), "{report}");
+    let id = task_id(&report);
+    let r = call(
+        &h,
+        "report_outcome",
+        json!({"task_id": id, "delivery": "independent"}),
+    )
+    .await;
+    assert_ne!(r.is_error, Some(true), "{}", text(&r));
+    let path = handdown::stats::corrections_path(h._data.path());
+    let (corrections, _) = handdown::stats::load_corrections(&path).unwrap();
+    assert_eq!(corrections.len(), 1);
+    assert_eq!(
+        corrections[0].delivery,
+        Some(handdown::stats::Delivery::Independent)
     );
 }
 

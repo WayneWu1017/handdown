@@ -29,12 +29,13 @@ fn env(backend: Arc<ScriptedBackend>) -> Env {
 fn env_with(backend: Arc<ScriptedBackend>, config: Config) -> Env {
     let data = tempfile::tempdir().unwrap();
     let store = TaskStore::new(data.path()).unwrap();
-    let mgr = TaskManager::new(
+    let mgr = TaskManager::new_with_hardware(
         backend,
         config,
         store.clone(),
         CodegraphPool::new(None),
         data.path().join("logs"),
+        crate::hardware::Hardware::default(),
     );
     Env {
         _data: data,

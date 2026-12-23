@@ -235,6 +235,25 @@ Changes made so far are kept; use revert_task to undo them.",
         stats_path(&self.data_dir)
     }
 
+    /// `<data>/corrections.jsonl`, where reviewers' corrections are appended.
+    pub fn corrections_path(&self) -> PathBuf {
+        crate::stats::corrections_path(&self.data_dir)
+    }
+
+    /// Read a task directly from the project named in a run record, without the global index or
+    /// an upward search. The project may have been deleted since the run finished.
+    pub fn load_from_project(
+        &self,
+        project_root: &Path,
+        id: &str,
+    ) -> io::Result<Option<TaskState>> {
+        if !is_safe_id(id) {
+            return Ok(None);
+        }
+        let path = project_task_dir(project_root, id).join("state.json");
+        read_json(&path)
+    }
+
     /// The full report of run `run` of task `id`, as `<task dir>/report-<run>.txt`.
     pub fn save_report(&self, id: &str, run: u32, report: &str) -> io::Result<()> {
         let Some(dir) = self.locate(id) else {

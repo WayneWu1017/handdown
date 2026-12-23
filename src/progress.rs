@@ -166,6 +166,8 @@ mod tests {
             heartbeat_at: 0,
             progress,
             runs: 1,
+            task_type: None,
+            size: None,
         }
     }
 

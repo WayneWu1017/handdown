@@ -70,10 +70,37 @@ impl TaskManager {
                 state.status.as_str()
             ));
         }
-        self.inner
+        let report = self
+            .inner
             .store
             .revert(id, force)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        if !report.restored.is_empty() || !report.deleted.is_empty() {
+            let correction = crate::stats::Correction {
+                id: id.to_string(),
+                at: now_secs(),
+                delivery: Some(crate::stats::Delivery::Failed),
+                task_type: None,
+                size: None,
+            };
+            if let Err(e) =
+                crate::stats::append_correction(&self.inner.store.corrections_path(), &correction)
+            {
+                tracing::warn!("cannot record the failed delivery of task {id}: {e}");
+            }
+        }
+        Ok(report)
+    }
+
+    /// Record what the cloud agent or user observed after a delegated task finished.
+    pub fn report_outcome(
+        &self,
+        id: &str,
+        delivery: Option<crate::stats::Delivery>,
+        task_type: Option<crate::stats::TaskType>,
+        size: Option<crate::stats::TaskSize>,
+    ) -> Result<crate::stats::Correction, String> {
+        crate::stats::mark(&self.inner.store, id, delivery, task_type, size)
     }
 
     /// Live progress of a task started by this process.

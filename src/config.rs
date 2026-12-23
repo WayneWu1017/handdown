@@ -14,6 +14,16 @@ pub struct Config {
     pub limits: Limits,
     pub codegraph: CodegraphConfig,
     pub web: WebConfig,
+    /// GPU and VRAM for this computer, or for a remotely configured server.
+    pub hardware: HardwareConfig,
+}
+
+/// `[hardware]`: empty string / 0 means that the field is unset.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct HardwareConfig {
+    pub gpu: String,
+    pub vram_gb: u32,
 }
 
 /// `[web]`: the local model's search tools. Global only, so a project cannot add a key or a site.
@@ -355,6 +365,8 @@ mod tests {
         assert_eq!(c.limits.task_timeout_secs, 3600);
         assert_eq!(c.limits.request_timeout_secs, 600);
         assert_eq!(c.codegraph.command, "");
+        assert_eq!(c.hardware.gpu, "");
+        assert_eq!(c.hardware.vram_gb, 0);
         assert_eq!(c.llm.reasoning_effort, "medium");
     }
 
@@ -499,6 +511,17 @@ thinking_budget = 0\n",
         .unwrap();
         let p = ProjectConfig::load(dir.path()).unwrap();
         assert_eq!(p.env["PATH"], "C:\\bin;${PATH}");
+    }
+
+    #[test]
+    fn hardware_is_read_from_its_own_section() {
+        let c: Config =
+            toml::from_str("[hardware]\ngpu = \"RTX 5060 Ti\"\nvram_gb = 16\n").unwrap();
+        assert_eq!(c.hardware.gpu, "RTX 5060 Ti");
+        assert_eq!(c.hardware.vram_gb, 16);
+        let empty: Config = toml::from_str("[hardware]\ngpu = \"\"\nvram_gb = 0\n").unwrap();
+        assert_eq!(empty.hardware.gpu, "");
+        assert_eq!(empty.hardware.vram_gb, 0);
     }
 
     #[test]

@@ -173,6 +173,40 @@ async fn revert_after_finish() {
 }
 
 #[tokio::test]
+async fn revert_records_failed() {
+    let e = env(Arc::new(ScriptedBackend::new(edit_and_finish())));
+    let p = git_project();
+    let id = e.mgr.delegate(req(p.path())).await.unwrap();
+    e.mgr.wait(&id, 5).await.unwrap();
+    e.mgr.revert(&id, false).unwrap();
+    let path = crate::stats::corrections_path(e._data.path());
+    let (corrections, skipped) = crate::stats::load_corrections(&path).unwrap();
+    assert_eq!(skipped, 0);
+    assert_eq!(corrections.len(), 1);
+    assert_eq!(corrections[0].id, id);
+    assert_eq!(
+        corrections[0].delivery,
+        Some(crate::stats::Delivery::Failed)
+    );
+}
+
+#[tokio::test]
+async fn a_revert_that_changes_nothing_records_nothing() {
+    let e = env(Arc::new(ScriptedBackend::new(vec![tool_turn(
+        "finish",
+        json!({"summary": "done"}),
+    )])));
+    let p = git_project();
+    let id = e.mgr.delegate(req(p.path())).await.unwrap();
+    e.mgr.wait(&id, 5).await.unwrap();
+    let report = e.mgr.revert(&id, false).unwrap();
+    assert!(report.restored.is_empty() && report.deleted.is_empty());
+    let path = crate::stats::corrections_path(e._data.path());
+    let (corrections, _) = crate::stats::load_corrections(&path).unwrap();
+    assert!(corrections.is_empty());
+}
+
+#[tokio::test]
 async fn revert_running_task_is_refused() {
     let b = Arc::new(ScriptedBackend::new(edit_and_finish()).with_delay(Duration::from_secs(5)));
     let e = env(b);
@@ -196,12 +230,13 @@ async fn verify_from_project_config_is_used() {
 async fn panicking_task_ends_as_error() {
     let data = tempfile::tempdir().unwrap();
     let store = TaskStore::new(data.path()).unwrap();
-    let mgr = TaskManager::new(
+    let mgr = TaskManager::new_with_hardware(
         Arc::new(crate::testing::PanickingBackend),
         Config::default(),
         store.clone(),
         CodegraphPool::new(None),
         data.path().join("logs"),
+        crate::hardware::Hardware::default(),
     );
     let p = git_project();
     let id = mgr.delegate(req(p.path())).await.unwrap();

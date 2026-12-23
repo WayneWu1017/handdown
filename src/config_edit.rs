@@ -15,6 +15,19 @@ pub struct LlmEdits {
     pub server: Option<ServerKind>,
 }
 
+/// The `[hardware]` values to write; `None` leaves a key as it is.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct HardwareEdits {
+    pub gpu: Option<String>,
+    pub vram_gb: Option<u32>,
+}
+
+impl HardwareEdits {
+    pub fn is_empty(&self) -> bool {
+        self.gpu.is_none() && self.vram_gb.is_none()
+    }
+}
+
 impl LlmEdits {
     pub fn is_empty(&self) -> bool {
         self.base_url.is_none()
@@ -80,6 +93,36 @@ pub fn apply_llm_edits(existing: Option<&str>, edits: &LlmEdits) -> Result<Strin
     Ok(format!("{bom}{}", keep_eol(body, doc.to_string())))
 }
 
+/// Write `[hardware]` while keeping the rest of the file and its comments.
+/// An empty GPU and zero VRAM are written as explicit unset values.
+pub fn apply_hardware_edits(
+    existing: Option<&str>,
+    edits: &HardwareEdits,
+) -> Result<String, String> {
+    let original = existing.unwrap_or("");
+    let (bom, body) = match original.strip_prefix('\u{feff}') {
+        Some(rest) => ("\u{feff}", rest),
+        None => ("", original),
+    };
+    let mut doc: DocumentMut = parse(body)?;
+    let table = doc
+        .entry("hardware")
+        .or_insert_with(|| Item::Table(Table::new()))
+        .as_table_like_mut()
+        .ok_or("\"hardware\" is not a table")?;
+    if let Some(gpu) = &edits.gpu {
+        set_str(table, "gpu", gpu.trim());
+    }
+    if let Some(vram_gb) = edits.vram_gb {
+        let mut new = toml_edit::Value::from(i64::from(vram_gb));
+        if let Some(Item::Value(old)) = table.get("vram_gb") {
+            *new.decor_mut() = old.decor().clone();
+        }
+        table.insert("vram_gb", Item::Value(new));
+    }
+    Ok(format!("{bom}{}", keep_eol(body, doc.to_string())))
+}
+
 /// Write `[web] exa_api_key` (trimmed; blank clears it), leaving the rest as it is.
 pub fn apply_web_key(existing: Option<&str>, key: &str) -> Result<String, String> {
     let original = existing.unwrap_or("");
@@ -137,6 +180,33 @@ mod tests {
         let crlf = apply_web_key(Some("\u{feff}[llm]\r\nmodel = \"m\"\r\n"), "k").unwrap();
         assert!(crlf.starts_with('\u{feff}'));
         assert!(!crlf.replace("\r\n", "").contains('\n'), "{crlf:?}");
+    }
+
+    #[test]
+    fn hardware_flags_write_values_and_keep_comments() {
+        let existing = "# mine\n[llm]\nmodel = \"x\" # keep\n[hardware]\ngpu = \"old\" # gpu comment\nvram_gb = 8\n";
+        let out = apply_hardware_edits(
+            Some(existing),
+            &HardwareEdits {
+                gpu: Some("  RTX 5060 Ti  ".into()),
+                vram_gb: Some(16),
+            },
+        )
+        .unwrap();
+        assert!(out.contains("# mine"), "{out}");
+        assert!(out.contains("model = \"x\" # keep"), "{out}");
+        assert!(out.contains("gpu = \"RTX 5060 Ti\" # gpu comment"), "{out}");
+        assert!(out.contains("vram_gb = 16"), "{out}");
+        let cleared = apply_hardware_edits(
+            Some(&out),
+            &HardwareEdits {
+                gpu: Some(String::new()),
+                vram_gb: Some(0),
+            },
+        )
+        .unwrap();
+        assert!(cleared.contains("gpu = \"\""), "{cleared}");
+        assert!(cleared.contains("vram_gb = 0"), "{cleared}");
     }
 
     #[test]

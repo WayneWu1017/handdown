@@ -33,6 +33,8 @@ fn state_dir_is_invisible_to_git() {
         heartbeat_at: 0,
         progress: None,
         runs: 1,
+        task_type: None,
+        size: None,
     };
     store.save(&state).unwrap();
     let rec = store.recorder("t1", proj.path()).unwrap();

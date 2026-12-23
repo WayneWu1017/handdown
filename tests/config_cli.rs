@@ -61,6 +61,37 @@ fn flags_write_the_file_and_show_reads_it_back() {
 }
 
 #[test]
+fn hardware_flags_write_and_show_without_contacting_the_server() {
+    let (_d, cfg) = tmp();
+    write_cfg(
+        &cfg,
+        "# keep this comment\n[llm]\nmodel = \"m\" # keep model comment\n",
+    );
+    let out = run(&cfg, &["config", "--gpu", "RTX 5060 Ti", "--vram-gb", "16"]);
+    let (stdout, stderr) = text(&out);
+    assert!(out.status.success(), "{stdout}\n{stderr}");
+    assert!(!stdout.contains("reachable"), "{stdout}");
+    let saved = std::fs::read_to_string(&cfg).unwrap();
+    assert!(saved.contains("# keep this comment"), "{saved}");
+    assert!(
+        saved.contains("model = \"m\" # keep model comment"),
+        "{saved}"
+    );
+    assert!(saved.contains("[hardware]"), "{saved}");
+    assert!(saved.contains("gpu = \"RTX 5060 Ti\""), "{saved}");
+    assert!(saved.contains("vram_gb = 16"), "{saved}");
+    let shown = text(&run(&cfg, &["config", "--show"])).0;
+    assert!(shown.contains("gpu: RTX 5060 Ti"), "{shown}");
+    assert!(shown.contains("vram_gb: 16"), "{shown}");
+
+    let out = run(&cfg, &["config", "--gpu", "", "--vram-gb", "0"]);
+    assert!(out.status.success(), "{:?}", text(&out));
+    let saved = std::fs::read_to_string(&cfg).unwrap();
+    assert!(saved.contains("gpu = \"\""), "{saved}");
+    assert!(saved.contains("vram_gb = 0"), "{saved}");
+}
+
+#[test]
 fn the_exa_key_is_saved_shown_as_set_and_cleared() {
     let (_d, cfg) = tmp();
     let out = run(&cfg, &["config", "--exa-key", "EXASECRET"]);

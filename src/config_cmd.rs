@@ -4,13 +4,19 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 use std::time::Duration;
 
-use crate::config::{Config, LlmConfig, config_path};
-use crate::config_edit::{LlmEdits, apply_llm_edits, apply_web_key, validate_base_url};
+use crate::config::{Config, HardwareConfig, LlmConfig, config_path};
+use crate::config_edit::{
+    HardwareEdits, LlmEdits, apply_hardware_edits, apply_llm_edits, apply_web_key,
+    validate_base_url,
+};
+use crate::hardware::{self, Hardware};
 use crate::llm::{LlmClient, LlmError};
 use crate::server_kind::ServerKind;
 
 pub struct ConfigArgs {
     pub edits: LlmEdits,
+    /// `--gpu` / `--vram-gb`: explicit hardware values; blank / 0 clears them.
+    pub hardware: HardwareEdits,
     /// `--exa-key`: the key for the local model's web search; blank clears it.
     pub exa_key: Option<String>,
     pub show: bool,
@@ -129,6 +135,68 @@ pub fn prompt_connection(
     Ok((edits, false))
 }
 
+/// Ask for hardware only when a remote server needs it or local detection failed.
+/// `detect` is injected so tests never depend on the real `nvidia-smi`.
+/// Enter skips one question; end of input skips the rest. Invalid VRAM is asked again.
+pub fn prompt_hardware(
+    current: &HardwareConfig,
+    base_url: &str,
+    detect: impl FnOnce() -> Option<Hardware>,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+) -> std::io::Result<HardwareEdits> {
+    let mut edits = HardwareEdits::default();
+    let local = hardware::is_local(base_url);
+    if local && !current.gpu.trim().is_empty() && current.vram_gb != 0 {
+        return Ok(edits);
+    }
+    // A remote server must never cause this computer's GPU to be inspected.
+    let detected = if local { detect() } else { None };
+    let gpu_known = !current.gpu.trim().is_empty()
+        || detected
+            .as_ref()
+            .is_some_and(|hardware| hardware.gpu.is_some());
+    let vram_known = current.vram_gb != 0
+        || detected
+            .as_ref()
+            .is_some_and(|hardware| hardware.vram_gb.is_some());
+    if local && gpu_known && vram_known {
+        return Ok(edits);
+    }
+
+    let gpu_state = if current.gpu.trim().is_empty() {
+        "未設定".to_string()
+    } else {
+        current.gpu.trim().to_string()
+    };
+    match ask(input, out, &format!("GPU 名稱 [{gpu_state}]，Enter 跳過: "))? {
+        Answer::Eof => return Ok(edits),
+        Answer::Empty => {}
+        Answer::Text(gpu) => edits.gpu = Some(gpu),
+    }
+
+    let vram_state = if current.vram_gb == 0 {
+        "未設定".to_string()
+    } else {
+        current.vram_gb.to_string()
+    };
+    let question = format!("VRAM大小（GB）[ {vram_state} ]，Enter 跳過: ");
+    loop {
+        match ask(input, out, &question)? {
+            Answer::Eof => return Ok(edits),
+            Answer::Empty => break,
+            Answer::Text(answer) => match answer.parse::<u32>() {
+                Ok(vram_gb) => {
+                    edits.vram_gb = Some(vram_gb);
+                    break;
+                }
+                Err(_) => writeln!(out, "請輸入 VRAM大小的數字，或直接按 Enter 跳過")?,
+            },
+        }
+    }
+    Ok(edits)
+}
+
 /// At most this many model names are listed as a hint.
 const MAX_MODELS_SHOWN: usize = 20;
 
@@ -199,18 +267,23 @@ fn merged_config(current: &LlmConfig, edits: &LlmEdits) -> LlmConfig {
 /// models it has) the model.
 async fn interactive_edits(
     current: &LlmConfig,
+    hardware_current: &HardwareConfig,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
-) -> std::io::Result<LlmEdits> {
+    detect: impl FnOnce() -> Option<Hardware>,
+) -> std::io::Result<(LlmEdits, HardwareEdits)> {
     let (mut edits, ended) = prompt_connection(current, input, out, &mut hidden_prompt)?;
     if ended {
-        return Ok(edits);
+        return Ok((edits, HardwareEdits::default()));
     }
     writeln!(out, "向 server 查詢模型清單…")?;
-    let models = check_connection(&merged_config(current, &edits)).await.ok();
+    let merged = merged_config(current, &edits);
+    let models = check_connection(&merged).await.ok();
     let type_changed = edits.server.is_some_and(|kind| kind != current.server);
     edits.model = prompt_model(&current.model, models.as_deref(), type_changed, input, out)?;
-    Ok(edits)
+    let merged = merged_config(current, &edits);
+    let hardware = prompt_hardware(hardware_current, &merged.base_url, detect, input, out)?;
+    Ok((edits, hardware))
 }
 
 enum Answer {
@@ -236,6 +309,18 @@ fn ask(input: &mut dyn BufRead, out: &mut dyn Write, question: &str) -> std::io:
     } else {
         Answer::Text(answer.to_string())
     })
+}
+
+/// Hardware lines for `config --show`; unset fields are omitted.
+pub fn hardware_show_text(cfg: &HardwareConfig) -> String {
+    let mut lines = Vec::new();
+    if !cfg.gpu.trim().is_empty() {
+        lines.push(format!("gpu: {}", cfg.gpu.trim()));
+    }
+    if cfg.vram_gb != 0 {
+        lines.push(format!("vram_gb: {}", cfg.vram_gb));
+    }
+    lines.join("\n")
 }
 
 pub fn show_text(cfg: &LlmConfig, path: &Path) -> String {
@@ -369,6 +454,7 @@ const USAGE: &str = "handdown config: 沒有給任何值，而且這裡不是終
   handdown config --server <strata|basalt|ollama|llamacpp|lmstudio|vllm|other> --base-url <URL> --model <NAME> --api-key <KEY>
                                          直接寫入給的值（可以只給其中幾個）
   handdown config --exa-key <KEY>      設定地端上網搜尋用的 Exa 金鑰（\"\" 清除）
+  handdown config --gpu <NAME> --vram-gb <N>  設定 GPU 與 VRAM（\"\" / 0 清除）
   handdown config --show               顯示目前生效的設定";
 
 /// The config as it reads with its `[llm].server` key left out and `kind` standing in for
@@ -388,6 +474,17 @@ pub async fn run(
     args: ConfigArgs,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
+) -> anyhow::Result<i32> {
+    run_with_detector(args, input, out, hardware::detect).await
+}
+
+/// The config command with an injected hardware detector. This is the testable
+/// entry point for the complete interactive flow; production uses [`run`].
+pub async fn run_with_detector(
+    args: ConfigArgs,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    detect: impl FnOnce() -> Option<Hardware>,
 ) -> anyhow::Result<i32> {
     let path = config_path();
     let current = match Config::load_from(&path) {
@@ -419,18 +516,25 @@ pub async fn run(
             "set"
         };
         writeln!(out, "exa_api_key: {key}")?;
+        let hardware = hardware_show_text(&current.hardware);
+        if !hardware.is_empty() {
+            writeln!(out, "{hardware}")?;
+        }
         return Ok(0);
     }
-    let web_only = args.edits.is_empty() && args.exa_key.is_some();
-    let mut edits = if !args.edits.is_empty() || web_only {
-        args.edits
-    } else if args.interactive {
-        interactive_edits(&current.llm, input, out).await?
-    } else {
-        eprintln!("{USAGE}");
-        return Ok(1);
-    };
-    if edits.is_empty() && !web_only {
+    let hardware_only = args.edits.is_empty() && !args.hardware.is_empty();
+    let web_only = args.edits.is_empty() && args.hardware.is_empty() && args.exa_key.is_some();
+    let no_connection_change = web_only || hardware_only;
+    let (mut edits, hardware_edits) =
+        if !args.edits.is_empty() || !args.hardware.is_empty() || no_connection_change {
+            (args.edits, args.hardware)
+        } else if args.interactive {
+            interactive_edits(&current.llm, &current.hardware, input, out, detect).await?
+        } else {
+            eprintln!("{USAGE}");
+            return Ok(1);
+        };
+    if edits.is_empty() && hardware_edits.is_empty() && !no_connection_change {
         writeln!(out, "沒有變更")?;
         return Ok(0);
     }
@@ -450,11 +554,18 @@ pub async fn run(
             return Ok(1);
         }
     };
-    let edited = if web_only {
+    let edited = if edits.is_empty() {
         Ok(existing.clone().unwrap_or_default())
     } else {
         apply_llm_edits(existing.as_deref(), &edits)
     };
+    let edited = edited.and_then(|text| {
+        if hardware_edits.is_empty() {
+            Ok(text)
+        } else {
+            apply_hardware_edits(Some(&text), &hardware_edits)
+        }
+    });
     let edited = edited.and_then(|text| match &args.exa_key {
         Some(key) => apply_web_key(Some(&text), key),
         None => Ok(text),
@@ -473,7 +584,7 @@ pub async fn run(
     writeln!(out, "saved: {}", path.display())?;
     writeln!(out, "已經開著的 Claude Code / Codex 要重開，才會用新設定。")?;
     // The model server's settings did not change: nothing to check.
-    if web_only {
+    if no_connection_change {
         return Ok(0);
     }
 
@@ -852,6 +963,101 @@ mod tests {
         assert!(!set.contains("TOPSECRET"), "{set}");
         assert!(show_text(&cfg(""), p).contains("api_key: not set"));
         assert!(set.contains("config: /x/config.toml"), "{set}");
+        let hardware = hardware_show_text(&HardwareConfig {
+            gpu: "RTX 5060 Ti".into(),
+            vram_gb: 16,
+        });
+        assert_eq!(hardware, "gpu: RTX 5060 Ti\nvram_gb: 16");
+        assert!(hardware_show_text(&HardwareConfig::default()).is_empty());
+    }
+
+    fn hardware_prompt(
+        current: HardwareConfig,
+        base_url: &str,
+        typed: &str,
+        detected: Option<Hardware>,
+    ) -> (HardwareEdits, String, usize) {
+        let mut out = Vec::new();
+        let mut calls = 0;
+        let edits = prompt_hardware(
+            &current,
+            base_url,
+            || {
+                calls += 1;
+                detected
+            },
+            &mut typed.as_bytes(),
+            &mut out,
+        )
+        .unwrap();
+        (edits, String::from_utf8(out).unwrap(), calls)
+    }
+
+    #[test]
+    fn wizard_asks_only_when_remote_or_detection_fails() {
+        let (edits, out, calls) = hardware_prompt(
+            HardwareConfig::default(),
+            "http://127.0.0.1:47831/v1",
+            "",
+            Some(Hardware {
+                gpu: Some("detected".into()),
+                vram_gb: Some(16),
+            }),
+        );
+        assert!(edits.is_empty());
+        assert!(out.is_empty());
+        assert_eq!(calls, 1);
+
+        let (edits, out, calls) = hardware_prompt(
+            HardwareConfig::default(),
+            "https://remote.example/v1",
+            "\n\n",
+            None,
+        );
+        assert!(edits.is_empty());
+        assert!(out.contains("GPU 名稱") && out.contains("VRAM大小"));
+        assert_eq!(calls, 0, "remote detection must not be called");
+
+        let (edits, out, calls) = hardware_prompt(
+            HardwareConfig::default(),
+            "http://localhost:47831/v1",
+            "",
+            None,
+        );
+        assert!(edits.is_empty());
+        assert!(out.contains("GPU 名稱"), "{out}");
+        assert_eq!(calls, 1);
+    }
+
+    #[test]
+    fn wizard_enter_and_eof_skip() {
+        let (edits, _, _) = hardware_prompt(
+            HardwareConfig::default(),
+            "https://remote.example/v1",
+            "\n\n",
+            None,
+        );
+        assert!(edits.is_empty());
+        let (edits, _, _) = hardware_prompt(
+            HardwareConfig::default(),
+            "https://remote.example/v1",
+            "",
+            None,
+        );
+        assert!(edits.is_empty());
+    }
+
+    #[test]
+    fn wizard_reasks_non_numeric_vram() {
+        let (edits, out, _) = hardware_prompt(
+            HardwareConfig::default(),
+            "https://remote.example/v1",
+            "My GPU\nnot-a-number\n16\n",
+            None,
+        );
+        assert_eq!(edits.gpu.as_deref(), Some("My GPU"));
+        assert_eq!(edits.vram_gb, Some(16));
+        assert!(out.contains("請輸入 VRAM大小的數字"), "{out}");
     }
 
     #[test]

@@ -5,6 +5,13 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Added
+
+- `handdown stats --export [FILE]` writes your results as grouped JSON without project names,
+  paths or task text, ready to share.
+- Record how a delegated task turned out with the `report_outcome` tool or `handdown stats mark`;
+  `handdown stats --tasks` lists the ids. `handdown config` can note the GPU and VRAM.
+
 ## v0.17.0 - 2026-12-23
 
 ### Added
