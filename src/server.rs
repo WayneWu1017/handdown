@@ -48,7 +48,7 @@ pub struct DelegateParams {
     /// other than the default on a server that cannot switch returns an error.
     #[serde(default)]
     pub model: Option<String>,
-    /// Tool-call budget for this task (default and maximum: the server's limit, 120).
+    /// Tool-call budget for this task (default and maximum: the server's limit, 160).
     /// 30 for a change in one file; otherwise leave it unset. A budget that is too small
     /// only ends the task early.
     #[serde(default)]

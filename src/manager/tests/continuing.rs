@@ -164,7 +164,7 @@ async fn continue_finished_task_of_another_process() {
 #[tokio::test]
 async fn continue_clamps_extra_tool_calls() {
     // Distinct arguments, so these are not "the same call" over and over.
-    let reads: Vec<_> = (0..130)
+    let reads: Vec<_> = (0..170)
         .map(|i| {
             tool_turn(
                 "read_file",
@@ -179,7 +179,7 @@ async fn continue_clamps_extra_tool_calls() {
     e.mgr.continue_task(cont(&id, Some(1000))).await.unwrap();
     let s = e.mgr.wait(&id, 20).await.unwrap();
     let report = s.report.unwrap();
-    assert!(report.contains("120/120 tool calls"), "{report}");
+    assert!(report.contains("160/160 tool calls"), "{report}");
 }
 
 /// A delete in run 1 and a continue: revert still goes back to the original file.
