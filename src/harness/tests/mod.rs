@@ -56,6 +56,7 @@ fn input(e: &Env, verify: Option<&str>) -> TaskInput {
         verify_env: Vec::new(),
         check: None,
         commands: Default::default(),
+        protected_tests: Vec::new(),
         deps: Default::default(),
         reasoning_effort: None,
         thinking_budget: None,

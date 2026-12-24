@@ -620,6 +620,67 @@ mod tests {
     }
 
     #[test]
+    fn writers_refuse_protected_tests_without_touching_files() {
+        let (d, sb) = project();
+        put(d.path(), "tests/api.rs", b"original\n");
+        put(d.path(), "src/a.rs", b"original\n");
+        let sb = sb.with_protected_tests(&["tests/".into(), "*.golden".into()]);
+        let (_x, _s, rec) = recorder(&sb);
+        let refused = |result: Result<String, ToolError>| {
+            assert!(
+                matches!(
+                    result,
+                    Err(ToolError::Sandbox(
+                        crate::sandbox::SandboxError::ProtectedTest(_)
+                    ))
+                ),
+                "{result:?}"
+            );
+        };
+        refused(edit_file(&sb, &rec, "tests/api.rs", "original", "changed"));
+        refused(create_file(&sb, &rec, "tests/new.rs", "new"));
+        refused(create_file(&sb, &rec, "new.golden", "new"));
+        refused(delete_file(&sb, &rec, "tests/api.rs"));
+        refused(move_file(&sb, &rec, "tests/api.rs", "src/moved.rs"));
+        refused(move_file(&sb, &rec, "src/a.rs", "tests/moved.rs"));
+        refused(move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "tests/api.rs".into(),
+                start_line: 1,
+                end_line: 1,
+                first_line: "original".into(),
+                last_line: "original".into(),
+                to: "src/a.rs".into(),
+                at_line: None,
+            },
+        ));
+        refused(move_lines(
+            &sb,
+            &rec,
+            &MoveLines {
+                from: "src/a.rs".into(),
+                start_line: 1,
+                end_line: 1,
+                first_line: "original".into(),
+                last_line: "original".into(),
+                to: "tests/api.rs".into(),
+                at_line: None,
+            },
+        ));
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("tests/api.rs")).unwrap(),
+            "original\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(d.path().join("src/a.rs")).unwrap(),
+            "original\n"
+        );
+        assert!(create_file(&sb, &rec, "src/normal.rs", "normal").is_ok());
+    }
+
+    #[test]
     fn writers_refuse_dependency_paths() {
         use crate::deps::test_support::{fake_home, lock_for};
         use crate::sandbox::SandboxError;

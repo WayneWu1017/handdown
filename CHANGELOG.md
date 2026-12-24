@@ -5,6 +5,13 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Added
+
+- `protected_tests` in `.handdown.toml` lists acceptance tests the local model may not change;
+  changes by commands, verify included, are put back and reported.
+- The report has a `tests:` line: whether existing tests were changed, and whether tests and
+  implementation were written together.
+
 ### Changed
 
 - When verify or check output is too long to show in full and four or more tests fail for the

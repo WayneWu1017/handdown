@@ -90,6 +90,18 @@ When verify or a check fails, what the model and the report get is an excerpt of
 
 After a failed verification, calling `finish` again without any successful file change since that verify (`edit_file` / `create_file` / `delete_file` / `move_file`) does not run verify and does not count an attempt: the answer tells the model that nothing changed since the failed verification, to edit the files the errors point at, and that calling finish again will run verify anyway. The refusal happens once per failed verify; the next `finish` runs verify even with no change (the failure may be a flaky test).
 
+**Protected acceptance tests (optional).** A passing verify means little if the model may rewrite the tests it runs. List the tests it must leave alone:
+
+```toml
+protected_tests = ["tests/acceptance/", "tests/api_contract.rs", "*.golden"]
+```
+
+These are `.gitignore`-style patterns relative to the project root, written with `/`: a pattern without a `/` matches at any depth, `!` excludes, and Windows and macOS ignore case. A pattern that cannot work (a backslash, a drive letter) stops the delegation with an error. The model is told the list; the editing tools refuse to change, delete or move a matching file, and also to create one under a matching path. What `run_command` or `run_check` changes there is put back with a `WARNING` line, and so is what verify or the screenshot command changes; when verify did it, the report says to run verify again yourself, because its result came from the changed content. As with other protected files, a change someone else makes while a command runs is put back too, and the replaced content is kept in the task's folder. Build output (`node_modules`, `__pycache__`, folders with a `CACHEDIR.TAG`) is never protected.
+
+This protects whole files only: not a test module inside a source file, and not against changes around the tests (the build configuration, a new `conftest.py` in a parent folder, code that detects the test run), so still read the diff. Older versions of handdown ignore the setting.
+
+**The `tests:` line.** When a task changed files, the report says whether tests that already existed were changed, which tests are new, and whether tests and implementation were written together, for example `tests: existing tests changed: tests/api.rs; new tests: src/lib.rs (inline); tests and implementation written together`. Test files are recognized by folder and file name (and `protected_tests`); in Rust files the inline `#[cfg(test)] mod` counts too.
+
 If the client was started before a tool was installed, verify may see a stale PATH. Add `[env]` to `.handdown.toml`; these variables apply to the verify command only. `${NAME}` is replaced with the value handdown itself sees, or an empty string if the variable does not exist:
 
 ```toml

@@ -90,6 +90,18 @@ verify 或 check 失敗時，給模型和報告的是輸出的摘要，不是最
 
 verify 失敗之後，如果模型再次 `finish` 而自從那次 verify 以來沒有任何成功的檔案修改（`edit_file` / `create_file` / `delete_file` / `move_file`），就不會跑 verify、也不算一次驗證次數：回覆會告訴模型自從失敗的驗證以來沒有任何改變、要去改錯誤指標的檔案，再呼叫 finish 就會照跑 verify。每個失敗的 verify 只拒絕一次；下一次 `finish` 即使沒改東西也會照跑 verify（失敗可能是偶發測試）。
 
+**保護驗收測試（選配）。** 模型如果能改測試，verify 通過就說明不了什麼。把不准改的測試列出來：
+
+```toml
+protected_tests = ["tests/acceptance/", "tests/api_contract.rs", "*.golden"]
+```
+
+用 `.gitignore` 語法，相對專案根目錄，一律用 `/`：沒有 `/` 的 pattern 比對任何深度，`!` 可排除，Windows 和 macOS 不分大小寫。不可能生效的寫法（反斜線、磁碟代號）會讓委派直接報錯。模型會被告知這份清單；編輯工具拒絕修改、刪除、搬移符合的檔案，也拒絕在符合的路徑下新建。`run_command`、`run_check` 改到的會還原並列在 `WARNING` 行，verify 和畫面檢查指令改到的也會還原；若是 verify 改的，回報會要求你自己重跑一次，因為那次結果是在被改過的內容上跑出來的。和其他受保護檔案一樣，指令執行期間別人做的修改也會被還原，被換掉的內容留在任務資料夾裡。build 產物（`node_modules`、`__pycache__`、有 `CACHEDIR.TAG` 的資料夾）不受保護。
+
+只能保護整個檔案：保護不了原始碼裡的測試模組，也擋不住從旁邊影響測試（改 build 設定、在上層新增 `conftest.py`、讓程式偵測測試環境），所以 diff 還是要看。舊版 handdown 會忽略這個設定。
+
+**`tests:` 行。** 任務改了檔案時，回報會說既有測試有沒有被改、新增了哪些測試、測試和實作是否一起寫，例如 `tests: existing tests changed: tests/api.rs; new tests: src/lib.rs (inline); tests and implementation written together`。測試檔靠資料夾和檔名判斷（加上 `protected_tests`）；Rust 檔案裡的行內 `#[cfg(test)] mod` 也算。
+
 client 啟動得比工具安裝早，導致 verify 拿到舊的 PATH 時，可以在 `.handdown.toml` 加上 `[env]`。這些環境變數只套用到 verify 指令。`${NAME}` 會換成 handdown 自己看到的值，沒有這個變數就換成空字串：
 
 ```toml

@@ -231,6 +231,8 @@ pub struct ProjectConfig {
     /// `false` = no named commands for tasks in this project; a table overrides or
     /// removes single command names.
     pub commands: CommandsConfig,
+    /// Gitignore-style patterns for acceptance tests the local model may not change.
+    pub protected_tests: Vec<String>,
 }
 
 /// `[commands]`: `false` turns named commands off, a table replaces single names.
@@ -268,8 +270,34 @@ pub struct CommandEntryFull {
 impl ProjectConfig {
     pub fn load(project_root: &Path) -> anyhow::Result<ProjectConfig> {
         let path = project_root.join(".handdown.toml");
-        let cfg: ProjectConfig = read_toml_or_default(&path)?;
+        let mut cfg: ProjectConfig = read_toml_or_default(&path)?;
         cfg.check_commands()?;
+        cfg.protected_tests = cfg
+            .protected_tests
+            .iter()
+            .filter_map(|pattern| {
+                crate::sandbox::normalize_protected_test_pattern(pattern)
+                    .map(|normalized| (pattern.clone(), normalized))
+            })
+            .map(|(original, normalized)| {
+                if normalized.contains('\\')
+                    || normalized.as_bytes().get(1) == Some(&b':')
+                {
+                    anyhow::bail!(
+                        "protected_tests pattern '{original}' must use '/' and be relative to the project root"
+                    );
+                }
+                let mut builder = ignore::gitignore::GitignoreBuilder::new("");
+                // Validate with the same glob parser, but require a complete pattern here.
+                builder.allow_unclosed_class(false);
+                builder
+                    .add_line(None, &normalized)
+                    .map_err(|e| {
+                        anyhow::anyhow!("protected_tests pattern '{original}': {e}")
+                    })?;
+                Ok(normalized)
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
         Ok(cfg)
     }
 
@@ -637,6 +665,30 @@ max_questions = 0
         assert_eq!(c.limits.max_questions, 0);
         assert_eq!(c.limits.max_check_calls, 6);
         assert_eq!(c.limits.check_timeout_secs, 300);
+    }
+
+    #[test]
+    fn protected_tests_are_normalized_and_validated() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(".handdown.toml"),
+            "protected_tests = [\"  \", \"./tests/\", \"tests/api.rs\", \"*.golden\"]\n",
+        )
+        .unwrap();
+        assert_eq!(
+            ProjectConfig::load(dir.path()).unwrap().protected_tests,
+            ["tests/", "tests/api.rs", "*.golden"]
+        );
+        for pattern in ["tests\\api.rs", "C:/tests/api.rs", "tests/{api.rs"] {
+            std::fs::write(
+                dir.path().join(".handdown.toml"),
+                format!("protected_tests = [{pattern:?}]\n"),
+            )
+            .unwrap();
+            let error = ProjectConfig::load(dir.path()).unwrap_err().to_string();
+            assert!(error.contains("protected_tests"), "{error}");
+            assert!(error.contains(pattern), "{error}");
+        }
     }
 
     #[test]

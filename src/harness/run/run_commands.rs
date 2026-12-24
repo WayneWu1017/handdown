@@ -25,7 +25,8 @@ impl Run {
         }
         let cwd = self.sb.root().to_path_buf();
         let timer = Instant::now();
-        let snapshot = Snapshot::take(&self.sb, MAX_SNAPSHOT_BYTES);
+        let snapshot = Snapshot::take(&self.sb, MAX_SNAPSHOT_BYTES)
+            .or_else(|| Snapshot::take_protected_tests(&self.sb));
         self.stats.phases.snapshot += timer.elapsed();
         let (result, changes) = self
             .snapshot_run(cmd, cwd, snapshot, limits, started, cancel, input, false)

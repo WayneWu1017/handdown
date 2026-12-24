@@ -11,7 +11,84 @@ fn change(rel: &str, diff_lines: usize) -> FileChange {
         binary: false,
         too_large: false,
         by_command: false,
+        protected: false,
+        inline_tests: None,
     }
+}
+
+#[test]
+fn tests_line_classifies_files_and_inline_rust_tests() {
+    let (d, sb) = project();
+    std::fs::create_dir_all(d.path().join("tests")).unwrap();
+    std::fs::write(d.path().join("tests/api.rs"), "old\n").unwrap();
+    std::fs::write(d.path().join("src/lib.rs"), "pub fn a() {}\n").unwrap();
+    let protected = sb.with_protected_tests(&["tests/".into()]);
+    let abs = protected.resolve("src/lib.rs").unwrap();
+    std::fs::write(&abs, "pub fn b() {}\n#[cfg(test)]\nmod tests {\n}\n").unwrap();
+    std::fs::write(d.path().join("tests/api.rs"), "changed\n").unwrap();
+    let changes = compute_changes(
+        &protected,
+        &[
+            (
+                protected.resolve("tests/api.rs").unwrap(),
+                true,
+                Some(b"old\n".to_vec()),
+            ),
+            (abs, true, Some(b"pub fn a() {}\n".to_vec())),
+        ],
+    );
+    let out = render(
+        "t1",
+        TaskStatus::Success,
+        &changes,
+        None,
+        None,
+        &stats(),
+        "",
+    );
+    assert!(out.contains("tests: existing tests changed: tests/api.rs; new tests: src/lib.rs (inline); tests and implementation written together"), "{out}");
+    std::fs::write(
+        d.path().join("src/existing.rs"),
+        "pub fn a() {}\n#[cfg(test)]\nmod tests {\n}\n",
+    )
+    .unwrap();
+    let abs = protected.resolve("src/existing.rs").unwrap();
+    std::fs::write(
+        &abs,
+        "pub fn a() {}\n#[cfg(test)]\nmod tests {\n    fn works() {}\n}\n",
+    )
+    .unwrap();
+    let changes = compute_changes(
+        &protected,
+        &[(
+            abs,
+            true,
+            Some(b"pub fn a() {}\n#[cfg(test)]\nmod tests {\n}\n".to_vec()),
+        )],
+    );
+    let out = render(
+        "t1",
+        TaskStatus::Success,
+        &changes,
+        None,
+        None,
+        &stats(),
+        "",
+    );
+    assert!(
+        out.contains("tests: existing tests changed: src/existing.rs (inline)"),
+        "{out}"
+    );
+}
+
+#[test]
+fn verify_changed_tests_warning_follows_status() {
+    let s = RunStats {
+        verify_changed_tests: true,
+        ..stats()
+    };
+    let out = render_with(&s);
+    assert!(out.contains("WARNING: verify changed protected tests while it ran; they were put back, but the verify result comes from the changed content, so run verify again yourself before accepting"), "{out}");
 }
 
 #[test]
@@ -210,6 +287,8 @@ fn render_labels_new_and_deleted() {
         binary: false,
         too_large: false,
         by_command: false,
+        protected: false,
+        inline_tests: None,
     };
     let changes = [
         mk("n.rs", ChangeKind::Created, 40, 0),
@@ -282,6 +361,8 @@ fn changed_line_is_capped_at_fifty() {
             binary: false,
             too_large: false,
             by_command: false,
+            protected: false,
+            inline_tests: None,
         })
         .collect();
     let out = render(
@@ -343,18 +424,19 @@ fn render_success_layout() {
     assert_eq!(lines[0], "task: t1");
     assert_eq!(lines[1], "status: success");
     assert_eq!(lines[2], "changed: src/foo.rs (+2 -0), src/bar.rs (+1 -0)");
-    assert_eq!(lines[3], "verify: `cargo check` passed");
+    assert_eq!(lines[3], "tests: existing tests unchanged");
+    assert_eq!(lines[4], "verify: `cargo check` passed");
     assert_eq!(
-        lines[4],
+        lines[5],
         "work: 12 model turns, 14/40 tool calls, 2/3 verify attempts, 3m12s"
     );
     // No phases were timed: the whole run shows as `other`.
-    assert_eq!(lines[5], "time: other 3m12s (100%)");
+    assert_eq!(lines[6], "time: other 3m12s (100%)");
     assert_eq!(
-        lines[6],
+        lines[7],
         "local model: iq3_s (strata), reasoning low, peak context 41.2k tokens, output 3.1k tokens (reasoning 2.0k)"
     );
-    assert_eq!(lines[7], "note: Added retry.");
+    assert_eq!(lines[8], "note: Added retry.");
 }
 
 #[test]
@@ -724,6 +806,8 @@ fn render_diff_at_the_limits() {
         binary: false,
         too_large: false,
         by_command: false,
+        protected: false,
+        inline_tests: None,
     };
     let out = render("t1", TaskStatus::Success, &[c], None, None, &stats(), "");
     assert!(out.contains("\ndiff:\n+x"));
@@ -796,6 +880,8 @@ fn render_names_files_missing_from_the_diff() {
         binary: true,
         too_large,
         by_command: false,
+        protected: false,
+        inline_tests: None,
     };
     let out = render(
         "t1",

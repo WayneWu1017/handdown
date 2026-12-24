@@ -1,6 +1,33 @@
 use super::*;
 
 #[tokio::test]
+async fn verify_restores_protected_tests_and_warns() {
+    let e = env();
+    std::fs::create_dir(e.proj.path().join("tests")).unwrap();
+    std::fs::write(e.proj.path().join("tests/api.rs"), "original\n").unwrap();
+    let verify = if cfg!(windows) {
+        "echo changed> tests\\api.rs"
+    } else {
+        "echo changed > tests/api.rs"
+    };
+    let mut inp = input(&e, Some(verify));
+    inp.protected_tests = vec!["tests/".into()];
+    let b = ScriptedBackend::new(vec![tool_turn("finish", json!({"summary": "done"}))]);
+    let out = run_input(&e, &b, inp, limits()).await.0;
+    assert_eq!(
+        std::fs::read_to_string(e.proj.path().join("tests/api.rs")).unwrap(),
+        "original\n"
+    );
+    assert!(out.stats.verify_changed_tests);
+    assert!(
+        out.report
+            .contains("WARNING: verify changed protected tests while it ran"),
+        "{}",
+        out.report
+    );
+}
+
+#[tokio::test]
 async fn a_failed_verify_names_the_kind() {
     let e = env();
     let b = ScriptedBackend::new(vec![

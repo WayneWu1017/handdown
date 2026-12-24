@@ -42,6 +42,8 @@ pub struct TaskInput {
     pub check: Option<String>,
     /// `[commands]` of the project's config; the named commands are detected once the run starts.
     pub commands: CommandsConfig,
+    /// Acceptance-test patterns from `.handdown.toml`; empty = no protected tests.
+    pub protected_tests: Vec<String>,
     /// Dependency sources the model may read through `dep:` paths; empty = none.
     pub deps: Arc<DepRoots>,
     /// The model every request of this run names.

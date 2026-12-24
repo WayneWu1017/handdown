@@ -76,9 +76,15 @@ first and update it as you finish each step.",
     p
 }
 
-/// The first user message: the task plus optional starting points.
-pub fn task_message(task: &str, files: &[String]) -> String {
+/// The first user message: the task plus optional starting points and protected tests.
+pub fn task_message(task: &str, files: &[String], protected_tests: &[String]) -> String {
     let mut m = format!("Task:\n{task}");
+    if !protected_tests.is_empty() {
+        m.push_str(&format!(
+            "\n\nProtected tests you cannot change (patterns from .handdown.toml): {}",
+            protected_tests.join(", ")
+        ));
+    }
     if !files.is_empty() {
         m.push_str("\n\nStart with these files or symbols:\n");
         for f in files {
@@ -91,6 +97,15 @@ pub fn task_message(task: &str, files: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn task_message_mentions_protected_tests() {
+        let message = task_message("change code", &[], &["tests/".into(), "*.golden".into()]);
+        assert!(message.contains(
+            "Protected tests you cannot change (patterns from .handdown.toml): tests/, *.golden"
+        ));
+        assert!(!task_message("change code", &[], &[]).contains("Protected tests"));
+    }
 
     #[test]
     fn prompt_mentions_delete_and_move() {

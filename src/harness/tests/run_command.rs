@@ -578,3 +578,33 @@ async fn a_project_that_grew_over_the_limit_runs_no_more_commands() {
     let log = std::fs::read_to_string(path(&e, "calls.log")).unwrap();
     assert_eq!(log.lines().count(), 1, "{log:?}");
 }
+
+#[tokio::test]
+async fn a_protected_test_written_by_a_command_is_restored() {
+    let e = env();
+    std::fs::create_dir(path(&e, "tests")).unwrap();
+    std::fs::write(path(&e, "tests/api.rs"), "original\n").unwrap();
+    let write = if cfg!(windows) {
+        "echo changed> tests\\api.rs"
+    } else {
+        "echo changed > tests/api.rs"
+    };
+    let mut inp = input(&e, None);
+    inp.commands = table(&[("touch", write)]);
+    inp.protected_tests = vec!["tests/".into()];
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_command", json!({"name": "touch"})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let out = run_input(&e, &b, inp, limits()).await.0;
+    assert_eq!(
+        std::fs::read_to_string(path(&e, "tests/api.rs")).unwrap(),
+        "original\n"
+    );
+    assert!(
+        out.report.contains("WARNING: protected files changed"),
+        "{}",
+        out.report
+    );
+    assert!(!out.stats.verify_changed_tests);
+}
