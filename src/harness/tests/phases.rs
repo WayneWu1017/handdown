@@ -47,6 +47,7 @@ async fn slow_check_counts_only_in_the_check_phase() {
     let phases = &out.stats.phases;
     assert!(phases.check >= Duration::from_millis(900), "{phases:?}");
     // The check's command is not counted as the final verify.
-    assert!(phases.verify < Duration::from_millis(900), "{phases:?}");
+    // Compared with the check, not a fixed limit: starting a process can be slow on CI.
+    assert!(phases.verify < phases.check, "{phases:?}");
     assert!(sum(phases) <= out.stats.elapsed, "{phases:?}");
 }

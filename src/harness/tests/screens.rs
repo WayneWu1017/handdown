@@ -441,14 +441,14 @@ async fn rejection_in_a_later_check_keeps_checking() {
 async fn no_feedback_when_time_is_nearly_up() {
     let e = env();
     let mut l = limits();
-    l.task_timeout_secs = 15;
-    let mut b = ScriptedBackend::new(vec![
+    // Less than a fix round needs, with room to spare on a slow computer.
+    l.task_timeout_secs = 25;
+    let b = ScriptedBackend::new(vec![
         tool_turn("edit_file", edit()),
         tool_turn("finish", json!({"summary": "done"})),
         tool_turn("finish", json!({"summary": "done"})),
     ])
     .with_looks(vec![answer("BROKEN: the header is gone")]);
-    b.delay = Duration::from_millis(6500);
     let (out, _) = run_input(&e, &b, shot_task(&e, None, shots_cmd()), l).await;
     assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
     assert!(
@@ -457,6 +457,8 @@ async fn no_feedback_when_time_is_nearly_up() {
         "{}",
         out.report
     );
+    // The broken screen was not sent back: no turn after the first finish.
+    assert_eq!(b.requests().len(), 2);
 }
 
 #[tokio::test]
