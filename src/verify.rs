@@ -13,6 +13,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::ProjectConfig;
 
+mod summary;
+
 #[cfg(not(windows))]
 use process_wrap::tokio::ProcessGroup;
 
@@ -134,6 +136,8 @@ pub async fn run_verify_cancellable(
     cancel: &CancellationToken,
     env: &[(String, String)],
 ) -> VerifyResult {
+    #[cfg(windows)]
+    let cmd = &*with_local_wrapper(cmd, cwd);
     let mut command = process_wrap::tokio::CommandWrap::from(shell_command(cmd));
     command
         .command_mut()
@@ -325,6 +329,31 @@ async fn drain(readers: &mut JoinSet<()>, limit: Duration) -> bool {
     .is_ok()
 }
 
+/// `cmd` with `.\` put before a leading `gradlew` / `mvnw` that `cwd` has a script for.
+/// With `NoDefaultCurrentDirectoryInExePath` set (Claude Code sets it), cmd.exe does not
+/// look in the current directory, so the bare name is not found. Only these two names are
+/// touched: the search itself stays off, so no other file in the project can be picked up.
+#[cfg(windows)]
+fn with_local_wrapper<'a>(cmd: &'a str, cwd: &Path) -> std::borrow::Cow<'a, str> {
+    let line = cmd.trim_start();
+    let end = line
+        .find(|c: char| c.is_whitespace() || "&|<>".contains(c))
+        .unwrap_or(line.len());
+    let name = line[..end].to_ascii_lowercase();
+    let scripts: &[&str] = match name.as_str() {
+        "gradlew" | "gradlew.bat" => &["gradlew.bat"],
+        "mvnw" => &["mvnw.cmd", "mvnw.bat"],
+        "mvnw.cmd" => &["mvnw.cmd"],
+        "mvnw.bat" => &["mvnw.bat"],
+        _ => return cmd.into(),
+    };
+    if scripts.iter().any(|script| cwd.join(script).is_file()) {
+        format!(".\\{line}").into()
+    } else {
+        cmd.into()
+    }
+}
+
 #[cfg(windows)]
 fn shell_command(cmd: &str) -> tokio::process::Command {
     let mut c = tokio::process::Command::new("cmd");
@@ -370,6 +399,7 @@ fn is_failure_marker(line: &str) -> bool {
         .iter()
         .any(|p| line.contains(p))
         || has_compiler_location(line)
+        || summary::is_collapse_note(line)
 }
 
 /// A `file.ext:LINE:COL:` location, how Go and others report errors without saying "error".
@@ -423,13 +453,20 @@ fn clip(line: &str) -> &str {
 /// A readable excerpt of a command's output: the failure blocks, then the end.
 ///
 /// ANSI sequences are stripped first. With at most `max_lines` lines the output is returned
-/// in full. Otherwise a quarter of `max_lines` is the end of the output, and the rest goes
+/// in full. Otherwise failing tests that share one cause are folded first
+/// ([`summary::collapse`]), then a quarter of `max_lines` is the end of the output, and the rest goes
 /// to failure blocks (a marker line with 8 lines before and after it), earliest first.
 /// Each gap becomes a `… (N lines omitted)` line, which does not count towards
 /// `max_lines`. Without any marker the last `max_lines` lines are returned.
 pub fn excerpt(output: &str, max_lines: usize) -> String {
     let stripped = strip_ansi(output);
-    let lines: Vec<&str> = stripped.lines().collect();
+    let mut lines: Vec<&str> = stripped.lines().collect();
+    let collapsed = (lines.len() > max_lines)
+        .then(|| summary::collapse(&lines))
+        .flatten();
+    if let Some(collapsed) = &collapsed {
+        lines = collapsed.iter().map(String::as_str).collect();
+    }
     let n = lines.len();
     let mut keep = vec![n <= max_lines; n];
     if n > max_lines {
@@ -483,6 +520,46 @@ mod tests {
         ProjectConfig {
             verify: verify.map(String::from),
             ..Default::default()
+        }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn bare_wrapper_runs_without_current_directory_search() {
+        let d = tempfile::tempdir().unwrap();
+        for name in ["gradlew.bat", "mvnw.cmd"] {
+            std::fs::write(d.path().join(name), "@echo wrapper-ran %*\r\n").unwrap();
+        }
+        let env = [("NoDefaultCurrentDirectoryInExePath".into(), "1".into())];
+        for cmd in [
+            "gradlew test",
+            "GradleW.bat test",
+            "  mvnw test",
+            "gradlew&echo done",
+        ] {
+            let r = run_verify(cmd, d.path(), Duration::from_secs(30), &env).await;
+            assert_eq!(r.exit_code, Some(0), "{cmd}: {}", r.tail);
+            assert!(r.tail.contains("wrapper-ran"), "{cmd}: {}", r.tail);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_a_wrapper_that_is_there_gets_the_prefix() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(with_local_wrapper("gradlew test", d.path()), "gradlew test");
+        std::fs::write(d.path().join("gradlew.bat"), "").unwrap();
+        assert_eq!(
+            with_local_wrapper("gradlew test", d.path()),
+            ".\\gradlew test"
+        );
+        for cmd in [
+            ".\\gradlew test",
+            "gradlew-x test",
+            "echo gradlew",
+            "mvnw test",
+        ] {
+            assert_eq!(with_local_wrapper(cmd, d.path()), cmd);
         }
     }
 
@@ -778,6 +855,42 @@ mod tests {
         assert!(fail < trace, "{r}");
         assert!(r.contains("… (92 lines omitted)"), "{r}");
         assert!(content_lines(&r) <= 60, "{r}");
+    }
+
+    #[test]
+    fn excerpt_folds_repeated_failures_to_show_the_distinct_one() {
+        let mut out = String::from("running 311 tests\n");
+        for i in 0..311 {
+            out.push_str(&format!("test t{i} ... FAILED\n"));
+        }
+        out.push_str("\nfailures:\n\n");
+        for i in 0..311 {
+            let value = if i < 310 { 42 } else { 7 };
+            out.push_str(&format!(
+                "---- t{i} stdout ----\nthread 't{i}' (12) panicked at src/lib.rs:10:5:\nassertion failed\n  left: {value}\n\n"
+            ));
+        }
+        out.push_str("\nfailures:\n");
+        for i in 0..311 {
+            out.push_str(&format!("    t{i}\n"));
+        }
+        out.push_str("\ntest result: FAILED. 0 passed; 311 failed\n");
+        for max in [VERIFY_DETAIL_LINES, VERIFY_REPORT_LINES] {
+            let r = excerpt(&out, max);
+            assert!(r.contains("… (310 failures with the same cause, shown once below; also: t1, t2, t3, …)\n---- t0 stdout ----"), "{r}");
+            assert!(r.contains("left: 42"), "{r}");
+            assert!(r.contains("---- t310 stdout ----"), "{r}");
+            assert!(r.contains("left: 7"), "{r}");
+            assert!(!r.contains("t1 stdout"), "{r}");
+            assert!(
+                r.ends_with("test result: FAILED. 0 passed; 311 failed"),
+                "{r}"
+            );
+            assert!(content_lines(&r) <= max, "{r}");
+        }
+        // Output that fits is returned in full, repeats and all.
+        let all = excerpt(&out, out.lines().count());
+        assert_eq!(all, out.lines().collect::<Vec<_>>().join("\n"));
     }
 
     /// `cmd /C` alone drops the first and last quote of a line that starts with one and has

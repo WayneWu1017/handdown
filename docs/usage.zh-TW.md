@@ -21,7 +21,7 @@ handdown config --gpu "NVIDIA GeForce RTX 5060 Ti" --vram-gb 16
 
 它只改全域設定檔 `[llm]` 的這四個鍵，有輸入 Exa 金鑰時再寫 `[web] exa_api_key`（見[上網搜尋](#上網搜尋選配)），有輸入 GPU 或 VRAM 時寫 `[hardware]`（在 Exa 金鑰之前問，只有 server 在遠端或偵測不到時才問）；檔案裡的註解和其他設定都保留。互動模式問 model 之前會先向 server 查一次模型清單當提示。寫完會對 `<base_url>/models` 試連一次：連不上只警告，值照樣存。`limits`、`reasoning_effort` 等其他設定要手動編輯（見下面的範例檔）。**換 server 後，已經開著的 Claude Code / Codex 要重開才會用新設定。**
 
-全域設定檔的 `[hardware]` 紀錄 server 使用的 GPU 名稱和總 VRAM（GiB）。請用 `handdown config --gpu/--vram-gb` 設定，不必手改 TOML；GPU 名稱為空或 `vram_gb = 0` 表示未知。這些值會附在每一筆新紀錄上，也用來分組 `stats --export` 的輸出。local server 可以用 `nvidia-smi` 偵測；手動設定的值優先，remote server 不會觸發偵測這台執行 CLI 的電腦的 GPU。
+全域設定檔的 `[hardware]` 紀錄 server 使用的 GPU 名稱和總 VRAM（GiB）。請用 `handdown config --gpu/--vram-gb` 設定，不必手改 TOML；GPU 名稱為空或 `vram_gb = 0` 表示未知。這些值會附在每一筆新紀錄上，也用來分組 `stats --export` 的輸出。local server 可以用 `nvidia-smi` 偵測；手動設定的值優先，remote server 不會觸發偵測這台執行 CLI 的電腦的 GPU。用 `handdown config` 把位址換到另一台電腦時（所有本機位址都算這一台），兩個值會清除；同一次指令有給新值的以指令為準。
 
 | | Windows | Linux |
 |---|---|---|
@@ -86,7 +86,7 @@ lint = ""                                                     # 關掉這個名�
 
 `finish` 之後的最後一次驗證有自己的時間上限：`[limits]` 裡的 `verify_timeout_secs`（預設 600 秒，同時受任務剩餘時間限制）。驗證卡住（例如測試死鎖）時，時間到就會被停掉，算一次失敗的嘗試，並且告訴模型這是卡住而不是一般失敗，讓它去找死鎖或永遠等不到的等待，不要再跑一次同樣的指令。
 
-verify 或 check 失敗時，給模型和報告的是輸出的摘要，不是最後幾行：先去掉 ANSI 彩色碼，失敗行（`FAIL`、`error:`、`--- FAIL`、`panicked at`、`✕` 等，前後各留 8 行）的區塊排在最前面，最後再放輸出的結尾；跳過的地方標成 `… (N lines omitted)`，每行截到 300 字元。模型拿最多 120 行，給雲端的報告拿精簡的 40 行。指令若留下在背景執行的行程，handdown 會在指令結束時把它們停掉，並在輸出的最後註明（`note: handdown stopped processes the command left running.`）。
+verify 或 check 失敗時，給模型和報告的是輸出的摘要，不是最後幾行：先去掉 ANSI 彩色碼，失敗行（`FAIL`、`error:`、`--- FAIL`、`panicked at`、`✕` 等，前後各留 8 行）的區塊排在最前面，最後再放輸出的結尾；跳過的地方標成 `… (N lines omitted)`，每行截到 300 字元。輸出長到放不下時，會先把同一原因的測試失敗（4 個以上）收合：保留第一個的全文，前面加一行寫明總數和幾個測試名稱（支援 `cargo test`、pytest、不加 `-v` 的 `go test`、Jest）。只有訊息完全相同才收合，數值不同的斷言仍分開列。模型拿最多 120 行，給雲端的報告拿精簡的 40 行。指令若留下在背景執行的行程，handdown 會在指令結束時把它們停掉，並在輸出的最後註明（`note: handdown stopped processes the command left running.`）。
 
 verify 失敗之後，如果模型再次 `finish` 而自從那次 verify 以來沒有任何成功的檔案修改（`edit_file` / `create_file` / `delete_file` / `move_file`），就不會跑 verify、也不算一次驗證次數：回覆會告訴模型自從失敗的驗證以來沒有任何改變、要去改錯誤指標的檔案，再呼叫 finish 就會照跑 verify。每個失敗的 verify 只拒絕一次；下一次 `finish` 即使沒改東西也會照跑 verify（失敗可能是偶發測試）。
 
