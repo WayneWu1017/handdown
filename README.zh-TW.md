@@ -59,6 +59,14 @@
 
 ## 安裝
 
+**讓 agent 幫你裝。** 把下面這句貼給 Claude Code、Codex 或 Antigravity，它會查你的硬體、和你討論 engine 與模型，下載任何東西前會先問你（[它照著做的指南](docs/setup-with-agent.zh-TW.md)）：
+
+```
+照 https://raw.githubusercontent.com/WayneWu1017/handdown/main/docs/setup-with-agent.zh-TW.md 幫我設定 handdown
+```
+
+**或自己動手：**
+
 不用 clone repo，也不用裝 Rust。
 
 **1. 安裝**：下載預編譯的執行檔，放進 `~/.cargo/bin`（Windows 是 `%USERPROFILE%\.cargo\bin`）並加到 PATH。
