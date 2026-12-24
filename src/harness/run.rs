@@ -54,7 +54,9 @@ pub async fn run_task(
         }
     });
     let sb = match Sandbox::new(&input.project_root) {
-        Ok(sb) => sb.with_deps(input.deps.clone()),
+        Ok(sb) => sb
+            .with_deps(input.deps.clone())
+            .with_protected_tests(&input.protected_tests),
         Err(e) => {
             return HarnessOutcome {
                 status: TaskStatus::Error,
@@ -149,9 +151,11 @@ pub async fn run_task(
         let timeout = budget.min(Duration::from_secs(limits.check_timeout_secs));
         // The judging turns inside count as screenshot time, not model time.
         let timer = Instant::now();
+        let protected = Snapshot::take_protected_tests(&run.sb);
         run.screens
             .capture_baseline(&input, run.sb.root(), timeout, &cancel, &run.progress)
             .await;
+        run.settle_protected(protected);
         run.stats.phases.screenshot += timer.elapsed();
         run.rec.mark_seen();
     }
@@ -197,6 +201,7 @@ pub async fn run_task(
         let budget = Duration::from_secs(input.timeout_secs);
         run.rec.check_outside();
         let timer = Instant::now();
+        let protected = Snapshot::take_protected_tests(&run.sb);
         let checked = run
             .screens
             .check(
@@ -210,6 +215,7 @@ pub async fn run_task(
                 &run.progress,
             )
             .await;
+        run.settle_protected(protected);
         run.stats.phases.screenshot += timer.elapsed();
         run.rec.mark_seen();
         if checked.is_none() {
@@ -458,7 +464,11 @@ impl Run {
                     input.web.is_some(),
                     !self.commands.is_empty(),
                 )),
-                ChatMessage::user(task_message(&input.task, &input.files)),
+                ChatMessage::user(task_message(
+                    &input.task,
+                    &input.files,
+                    &input.protected_tests,
+                )),
             ],
         };
         // Messages before this index are on disk; only whole batches are ever saved.
@@ -919,6 +929,7 @@ Stop exploring: make the remaining edits now and call finish.",
             // The judging turns inside count as screenshot time, not model time.
             self.rec.check_outside();
             let timer = Instant::now();
+            let protected = Snapshot::take_protected_tests(&self.sb);
             let checked = self
                 .screens
                 .check(
@@ -932,6 +943,7 @@ Stop exploring: make the remaining edits now and call finish.",
                     &self.progress,
                 )
                 .await;
+            self.settle_protected(protected);
             self.stats.phases.screenshot += timer.elapsed();
             self.rec.mark_seen();
             if checked.is_none() {
@@ -998,10 +1010,13 @@ the assumption in finish's summary"
     ) -> Option<VerifyResult> {
         self.progress.update(|p| p.phase = Phase::Verify);
         self.rec.check_outside();
+        let protected = Snapshot::take_protected_tests(&self.sb);
         let timer = Instant::now();
         let result =
             run_verify_cancellable(cmd, self.sb.root(), timeout, cancel, &input.verify_env).await;
         self.stats.phases.verify += timer.elapsed();
+        // Only the last verify counts: it is the one the report gives the result of.
+        self.stats.verify_changed_tests = self.settle_protected(protected);
         // A verify may rewrite files too (a formatter, a lock file).
         self.rec.mark_seen();
         if cancel.is_cancelled() {
@@ -1013,6 +1028,21 @@ the assumption in finish's summary"
         self.unchanged_since_failure = !result.passed;
         self.last_verify = Some(result.clone());
         Some(result)
+    }
+
+    /// Put back protected tests changed by a verify or screenshot command, without recording
+    /// anything else; true when there was something to put back.
+    fn settle_protected(&mut self, snapshot: Option<Snapshot>) -> bool {
+        let Some(snapshot) = snapshot else {
+            return false;
+        };
+        let timer = Instant::now();
+        let changes = snapshot.settle(&self.sb, &self.rec);
+        self.stats.phases.snapshot += timer.elapsed();
+        self.stats
+            .protected
+            .extend(changes.protected.iter().cloned());
+        changes != CommandChanges::default()
     }
 
     /// Append `messages[*saved..]` to the task's saved conversation. A failure is only

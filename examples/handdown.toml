@@ -9,6 +9,10 @@ verify = "cargo check && cargo test --quiet"
 # back to `verify`. Keep it fast: a full test suite belongs in `verify`.
 # check = "cargo check --message-format short"
 
+# Optional acceptance tests the local model may not change (gitignore-style
+# patterns, relative to the project root, with `/`). See docs/usage.md.
+# protected_tests = ["tests/acceptance/", "tests/api_contract.rs", "*.golden"]
+
 # Extra environment for the verify command only. `${NAME}` is replaced with the
 # value handdown itself sees (empty if unset). Useful when the MCP client was
 # started before a tool was installed, so its PATH is stale.

@@ -4,6 +4,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use crate::deps::{DepLookupError, DepRoots};
+use crate::snapshot::generated;
 
 /// handdown's own folder in the project (task state, snapshots); off limits to the model.
 pub const STATE_DIR: &str = ".handdown";
@@ -57,6 +58,10 @@ pub enum SandboxError {
     )]
     Protected(String),
     #[error(
+        "'{0}' is a protected acceptance test (protected_tests in .handdown.toml), so the local model may not change it; make the code pass it as it is, and if the test itself is wrong, say so in your finish summary or ask with ask_cloud"
+    )]
+    ProtectedTest(String),
+    #[error(
         "'{0}' would be run instead of a program of the same name by verify or check commands, so choose another file name"
     )]
     Shadow(String),
@@ -85,6 +90,8 @@ pub struct Sandbox {
     deps: Arc<DepRoots>,
     /// Command names and the extra PATH used to refuse new files that would shadow them.
     shadow: Option<ShadowGuard>,
+    /// Acceptance tests the model may not change; empty = all files are writable.
+    protected_tests: Option<ignore::gitignore::Gitignore>,
 }
 
 #[derive(Debug, Clone)]
@@ -104,12 +111,67 @@ impl Sandbox {
             root,
             deps: Arc::default(),
             shadow: None,
+            protected_tests: None,
         })
     }
 
     pub fn with_deps(mut self, deps: Arc<DepRoots>) -> Sandbox {
         self.deps = deps;
         self
+    }
+
+    /// Mark gitignore-style acceptance-test patterns as read-only to the model.
+    pub fn with_protected_tests(mut self, patterns: &[String]) -> Sandbox {
+        let patterns: Vec<String> = patterns
+            .iter()
+            .filter_map(|pattern| normalize_protected_test_pattern(pattern))
+            .collect();
+        self.protected_tests = (!patterns.is_empty()).then(|| {
+            let mut builder = ignore::gitignore::GitignoreBuilder::new("");
+            builder
+                .case_insensitive(cfg!(windows) || cfg!(target_os = "macos"))
+                .expect("case-insensitive matching is always supported");
+            for pattern in &patterns {
+                builder
+                    .add_line(None, pattern)
+                    .expect("project config already validated protected_tests");
+            }
+            builder.build().expect("validated patterns build")
+        });
+        self
+    }
+
+    /// Whether `abs` is a protected test file or directory, excluding build output.
+    pub fn is_protected_test(&self, abs: &Path) -> bool {
+        let Some(matcher) = &self.protected_tests else {
+            return false;
+        };
+        if !starts_with_root(abs, &self.root) {
+            return false;
+        }
+        let rel = self.relative(abs);
+        if rel.is_empty() {
+            return false;
+        }
+        let is_dir = abs.is_dir();
+        let rel = PathBuf::from(
+            rel.split('/')
+                .map(windows_name)
+                .collect::<Vec<_>>()
+                .join("/"),
+        );
+        // Build output is never protected, even when a pattern names it. It is looked for
+        // only after a match, because that reads a file in every parent directory.
+        matcher.matched_path_or_any_parents(rel, is_dir).is_ignore()
+            && !abs
+                .ancestors()
+                .skip(usize::from(!is_dir))
+                .take_while(|dir| *dir != self.root)
+                .any(generated)
+    }
+
+    pub fn has_protected_tests(&self) -> bool {
+        self.protected_tests.is_some()
     }
 
     /// Refuse new files that a `cmd /C` command could run instead of its real program.
@@ -282,6 +344,9 @@ impl Sandbox {
         if protected(&self.lexical(rel)?) || protected(abs) {
             return Err(SandboxError::Protected(rel.to_string()));
         }
+        if self.is_protected_test(&self.lexical(rel)?) || self.is_protected_test(abs) {
+            return Err(SandboxError::ProtectedTest(rel.to_string()));
+        }
         Ok(())
     }
 
@@ -366,6 +431,13 @@ fn split_list(value: &str, separator: char) -> Vec<String> {
         .filter(|item| !item.is_empty())
         .map(str::to_string)
         .collect()
+}
+
+/// Normalize one configured pattern: blank entries are absent and `./` is not significant.
+pub(crate) fn normalize_protected_test_pattern(pattern: &str) -> Option<String> {
+    let pattern = pattern.trim();
+    let pattern = pattern.strip_prefix("./").unwrap_or(pattern);
+    (!pattern.is_empty()).then(|| pattern.to_string())
 }
 
 /// The name Windows opens: `name::$DATA`, `name.` and `name ` are all `name`.
@@ -528,6 +600,53 @@ mod tests {
     fn is_shadow(sb: &Sandbox, rel: &str) -> bool {
         let abs = sb.root().join(rel);
         matches!(sb.check_creatable(rel, &abs), Err(SandboxError::Shadow(_)))
+    }
+
+    #[test]
+    fn protected_tests_match_and_ignore_build_output() {
+        let (d, sb) = project();
+        std::fs::create_dir_all(d.path().join("tests")).unwrap();
+        std::fs::write(d.path().join("tests/api.rs"), "original").unwrap();
+        std::fs::write(d.path().join("expected.golden"), "original").unwrap();
+        std::fs::create_dir_all(d.path().join("node_modules/tests")).unwrap();
+        std::fs::write(d.path().join("node_modules/tests/api.rs"), "generated").unwrap();
+        let sb =
+            sb.with_protected_tests(&["tests/".into(), "*.golden".into(), "!tests/api.rs".into()]);
+        assert!(!sb.is_protected_test(&d.path().join("tests/api.rs")));
+        assert!(sb.is_protected_test(&d.path().join("expected.golden")));
+        assert!(!sb.is_protected_test(&d.path().join("node_modules/tests/api.rs")));
+        assert!(!sb.is_protected_test(&d.path().join("src/a.rs")));
+        assert!(
+            !Sandbox::new(d.path())
+                .unwrap()
+                .is_protected_test(&d.path().join("tests/api.rs"))
+        );
+    }
+
+    #[test]
+    fn protected_test_directory_and_cached_directory_are_excluded() {
+        let (d, sb) = project();
+        std::fs::create_dir_all(d.path().join("tests")).unwrap();
+        let sb = sb.with_protected_tests(&["tests/".into()]);
+        assert!(sb.is_protected_test(&d.path().join("tests")));
+        std::fs::create_dir_all(d.path().join("tests/__pycache__")).unwrap();
+        assert!(!sb.is_protected_test(&d.path().join("tests/__pycache__")));
+        assert!(!sb.is_protected_test(&d.path().join("tests/__pycache__/api.rs")));
+    }
+
+    #[test]
+    fn protected_test_path_patterns_are_anchored_at_the_root() {
+        let (_d, sb) = project();
+        let sb = sb.with_protected_tests(&["tests/api_contract.rs".into(), "/accept/".into()]);
+        let protected_in_root = |rel: &str| sb.is_protected_test(&sb.root().join(rel));
+        assert!(protected_in_root("tests/api_contract.rs"));
+        assert!(protected_in_root("accept/a.rs"));
+        assert!(!protected_in_root("sub/tests/api_contract.rs"));
+        assert!(!protected_in_root("sub/accept/a.rs"));
+        assert_eq!(
+            protected_in_root("Tests/API_Contract.rs"),
+            cfg!(windows) || cfg!(target_os = "macos")
+        );
     }
 
     #[test]

@@ -47,6 +47,8 @@ pub struct Snapshot {
     exclude: Option<Vec<u8>>,
     /// False when some directory could not be listed: a file may then only look new.
     complete: bool,
+    /// True for the acceptance-test-only snapshot: settle must not inspect other files.
+    protected_only: bool,
 }
 
 /// What a command did to the files it was allowed to touch.
@@ -166,7 +168,7 @@ impl Listing {
 }
 
 /// A directory a build tool or package manager fills and can fill again.
-fn generated(dir: &Path) -> bool {
+pub(crate) fn generated(dir: &Path) -> bool {
     dir.file_name()
         .is_some_and(|n| n == "node_modules" || n == "__pycache__")
         || std::fs::read(dir.join("CACHEDIR.TAG"))
@@ -271,6 +273,60 @@ fn list(sb: &Sandbox, repo: Option<&str>) -> Listing {
             }
         }
     }
+    if sb.has_protected_tests() {
+        let protected = list_protected(sb);
+        out.complete &= protected.complete;
+        for (rel, found) in protected.files {
+            out.files.insert(rel, found);
+        }
+    }
+    out
+}
+
+/// The protected-test files only, without applying the project's ignore rules. A
+/// protected directory may itself be ignored by git, and a new file must be found too.
+fn list_protected(sb: &Sandbox) -> Listing {
+    let root = sb.root().to_path_buf();
+    let mut out = Listing {
+        complete: true,
+        ..Listing::default()
+    };
+    let filter_root = root.clone();
+    let filter_sb = sb.clone();
+    let mut builder = ignore::WalkBuilder::new(&root);
+    builder
+        .hidden(false)
+        .parents(false)
+        .ignore(false)
+        .git_ignore(false)
+        .git_global(false)
+        .git_exclude(false)
+        .filter_entry(move |entry| {
+            if entry.depth() == 0 {
+                return true;
+            }
+            let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+            !skipped(&filter_root, entry.path(), is_dir)
+                && !(is_dir && generated(entry.path()))
+                && (is_dir || filter_sb.is_protected_test(entry.path()))
+        });
+    for entry in builder.build() {
+        let Ok(entry) = entry else {
+            out.complete = false;
+            continue;
+        };
+        let Some(kind) = entry.file_type() else {
+            continue;
+        };
+        if !kind.is_file() {
+            continue;
+        }
+        let Some(rel) = relative_to(&root, entry.path()) else {
+            continue;
+        };
+        let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        out.add(sb, rel, entry.into_path(), len);
+    }
     out
 }
 
@@ -320,6 +376,34 @@ impl Snapshot {
         Self::take_in(sb, max_bytes, &root)
     }
 
+    /// The acceptance tests only, for commands whose full snapshot cannot be taken.
+    /// None when this project has no `protected_tests` patterns.
+    pub fn take_protected_tests(sb: &Sandbox) -> Option<Snapshot> {
+        if !sb.has_protected_tests() {
+            return None;
+        }
+        let listing = list_protected(sb);
+        let entries = listing
+            .files
+            .into_iter()
+            .map(|(rel, f)| Entry {
+                rel,
+                original: std::fs::read(&f.abs).ok(),
+                abs: f.abs,
+                protected: f.protected,
+            })
+            .collect();
+        Some(Snapshot {
+            entries,
+            repo: None,
+            dirs: BTreeSet::new(),
+            rules: BTreeMap::new(),
+            exclude: None,
+            complete: listing.complete,
+            protected_only: true,
+        })
+    }
+
     /// Like [`take`], but for a command whose working directory is `cwd`: when `cwd` is
     /// inside one of the independent git repositories the root's ignore rules hide, that
     /// repository's files are snapshotted too (with their own ignore rules), so what the
@@ -356,6 +440,7 @@ impl Snapshot {
             rules,
             exclude: read_exclude(sb.root()),
             complete: listing.complete,
+            protected_only: false,
         })
     }
 
@@ -380,11 +465,17 @@ impl Snapshot {
         only_task_files: bool,
     ) -> CommandChanges {
         let mut out = CommandChanges::default();
-        let after = list(sb, self.repo.as_deref());
+        let after = if self.protected_only {
+            list_protected(sb)
+        } else {
+            list(sb, self.repo.as_deref())
+        };
         // Looked at before anything is restored. When a new file may only look new (an
         // ignore rule changed, or a directory could not be listed), none is recorded or
         // deleted: it may have been there all along.
-        let unsure = !self.complete || !after.complete || self.ignore_rules_changed(sb, &after);
+        let unsure = !self.complete
+            || !after.complete
+            || (!self.protected_only && self.ignore_rules_changed(sb, &after));
         // Modified and deleted: read every snapshotted path directly; a command may have
         // made one ignored. A file whose content is unknown is left alone.
         // With `only_task_files`: whether the command may not keep its change to `abs`.

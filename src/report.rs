@@ -42,6 +42,21 @@ pub struct FileChange {
     pub too_large: bool,
     /// No editing tool wrote it: it changed while a command ran.
     pub by_command: bool,
+    /// The path is one of the project's protected acceptance tests.
+    pub protected: bool,
+    /// For a non-test Rust file, what happened to its inline test module.
+    pub inline_tests: Option<InlineTestsChange>,
+}
+
+/// The implementation and inline-test parts of a Rust file changed independently.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InlineTestsChange {
+    /// The implementation part changed.
+    pub implementation_changed: bool,
+    /// A test part existed before and changed or was removed.
+    pub existing_tests_changed: bool,
+    /// A test part was added where none existed before.
+    pub new_tests_added: bool,
 }
 
 /// The label a no-diff file gets in the `changed:` line.
@@ -155,6 +170,8 @@ pub struct RunStats {
     pub unrelated: Vec<ProtectedChange>,
     /// Files of the task that someone else changed too.
     pub mixed: Vec<String>,
+    /// The final verify changed protected tests while it ran; they were restored.
+    pub verify_changed_tests: bool,
     /// Why the run did not succeed; None for `success` and `needs_input`.
     pub failure: Option<FailureKind>,
     /// Changes made by the task's editing tools, excluding files only a command changed.
@@ -215,6 +232,7 @@ pub fn compute_changes(
             (true, true) => ChangeKind::Modified,
         };
         let rel = sb.relative(abs);
+        let protected = sb.is_protected_test(abs);
         // Binary or large content (before or after) gets no diff: it would only bloat
         // the report and could carry control characters into it.
         let binary = original
@@ -222,6 +240,10 @@ pub fn compute_changes(
             .is_some_and(|b| b.len() > MAX_DIFF_BYTES || crate::tools::looks_binary(b))
             || after_bytes.len() > MAX_DIFF_BYTES
             || crate::tools::looks_binary(&after_bytes);
+        let inline_tests =
+            (!tests_line::is_test_file(&rel, protected) && rel.ends_with(".rs") && !binary)
+                .then(|| tests_line::compare_inline_tests(&before, &after))
+                .flatten();
         if binary {
             // Why it has no diff: a NUL byte says binary, otherwise it is the size.
             let too_large = !original.as_deref().is_some_and(crate::tools::looks_binary)
@@ -235,6 +257,8 @@ pub fn compute_changes(
                 binary: true,
                 too_large,
                 by_command: false,
+                protected,
+                inline_tests: None,
             });
             continue;
         }
@@ -269,10 +293,14 @@ pub fn compute_changes(
             binary: false,
             too_large: false,
             by_command: false,
+            protected,
+            inline_tests,
         });
     }
     out
 }
+
+mod tests_line;
 
 /// The report language of a changed file, based on its extension.
 fn language_of(rel: &str) -> &'static str {
@@ -572,6 +600,9 @@ pub fn render(
     if let Some(kind) = stats.failure {
         lines.push(failure_line(kind));
     }
+    if stats.verify_changed_tests {
+        lines.push("WARNING: verify changed protected tests while it ran; they were put back, but the verify result comes from the changed content, so run verify again yourself before accepting".into());
+    }
     if let Some(r) = &stats.screens {
         screen_warning(r, &mut lines);
     }
@@ -591,6 +622,9 @@ pub fn render(
             "changed while commands ran: {list} (by a command or by someone else working \
              here; revert_task keeps these unless force=true)"
         ));
+    }
+    if let Some(line) = tests_line::tests_line(changes) {
+        lines.push(line);
     }
     if let Some(line) = protected_line(&stats.protected) {
         lines.push(line);
