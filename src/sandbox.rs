@@ -612,14 +612,14 @@ mod tests {
         std::fs::write(d.path().join("node_modules/tests/api.rs"), "generated").unwrap();
         let sb =
             sb.with_protected_tests(&["tests/".into(), "*.golden".into(), "!tests/api.rs".into()]);
-        assert!(!sb.is_protected_test(&d.path().join("tests/api.rs")));
-        assert!(sb.is_protected_test(&d.path().join("expected.golden")));
-        assert!(!sb.is_protected_test(&d.path().join("node_modules/tests/api.rs")));
-        assert!(!sb.is_protected_test(&d.path().join("src/a.rs")));
+        assert!(!sb.is_protected_test(&sb.root().join("tests/api.rs")));
+        assert!(sb.is_protected_test(&sb.root().join("expected.golden")));
+        assert!(!sb.is_protected_test(&sb.root().join("node_modules/tests/api.rs")));
+        assert!(!sb.is_protected_test(&sb.root().join("src/a.rs")));
         assert!(
             !Sandbox::new(d.path())
                 .unwrap()
-                .is_protected_test(&d.path().join("tests/api.rs"))
+                .is_protected_test(&sb.root().join("tests/api.rs"))
         );
     }
 
@@ -628,10 +628,10 @@ mod tests {
         let (d, sb) = project();
         std::fs::create_dir_all(d.path().join("tests")).unwrap();
         let sb = sb.with_protected_tests(&["tests/".into()]);
-        assert!(sb.is_protected_test(&d.path().join("tests")));
+        assert!(sb.is_protected_test(&sb.root().join("tests")));
         std::fs::create_dir_all(d.path().join("tests/__pycache__")).unwrap();
-        assert!(!sb.is_protected_test(&d.path().join("tests/__pycache__")));
-        assert!(!sb.is_protected_test(&d.path().join("tests/__pycache__/api.rs")));
+        assert!(!sb.is_protected_test(&sb.root().join("tests/__pycache__")));
+        assert!(!sb.is_protected_test(&sb.root().join("tests/__pycache__/api.rs")));
     }
 
     #[test]
