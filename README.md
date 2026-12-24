@@ -45,7 +45,7 @@ The [local model comparisons](docs/reports/en/model-comparison/README.md) ran th
 Limitations to know before you start:
 
 - **The saving above applies when you ask for delegation.** Without being asked, the cloud agent often does the work itself, and no saving has been shown for that case. It has not been measured with Codex or Antigravity, or with other local models.
-- **Small changes are cheaper to make yourself.** For roughly 40 lines or less, writing the task, waiting and reading the report costs more than the edit.
+- **Small changes are cheaper to make yourself.** For roughly 40 lines or less, or when the cloud agent has already read the code and can finish in a few steps, writing the task, waiting and reading the report costs more than the edit.
 - **Running out of tool calls is a recurring failure**, especially for multi-file wiring and interfaces with many states.
 - **Passing static checks does not mean it works.** The more behavior your verify command exercises, the more reliable the result.
 
@@ -129,7 +129,7 @@ handdown uninit            # remove everything init added
 
 When the project root has no build file (separate `backend/` and `frontend/` folders, for example), `init` looks one level down and chains one step per subfolder, such as `cd backend && cargo check && cargo test --quiet && cd ../frontend && npm test`. The chain stops at the first step that fails, so a broken backend hides the frontend; write your own command if you want something else. The [detection rules](docs/usage.md#one-command-per-project-setup-recommended) list what `init` looks for.
 
-Then use your cloud agent. To delegate reliably, say "hand this to the local model", or type `/handdown <task>` (`$handdown` in Codex). The guidance also asks the agent to delegate on its own any implementation work bigger than a small edit that tests or another command can check, but it does not always do so.
+Then use your cloud agent. To delegate reliably, say "hand this to the local model", or type `/handdown <task>` (`$handdown` in Codex). The guidance also asks the agent to delegate on its own implementation work that tests or another command can check and that needs much reading or writing, but it does not always do so.
 
 ## Safety
 

@@ -5,6 +5,17 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- The delegation guidance picks tasks by the work, not only its size: much unread code or much
+  to write goes to the local model; what the cloud agent has already read and can finish in a
+  few steps stays with it. It also covers layered front ends, non-ASCII input and `verify`
+  commands. Run `handdown init` again in a project to get the new text.
+
+### Fixed
+
+- The MCP instructions gave the default tool-call limit as 120; it is 160.
+
 ## v0.19.0 - 2026-12-24
 
 ### Added
