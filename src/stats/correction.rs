@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::stats::record::append_json;
-use crate::stats::{Delivery, RunRecord, TaskSize, TaskType};
+use crate::stats::{DelegateAgain, Delivery, RunRecord, ShortfallCause, TaskSize, TaskType};
 
 /// One JSON line of `<data>/corrections.jsonl`. Every field is optional so a reviewer can
 /// correct only what they observed.
@@ -23,6 +23,10 @@ pub struct Correction {
     pub task_type: Option<TaskType>,
     #[serde(default)]
     pub size: Option<TaskSize>,
+    #[serde(default)]
+    pub shortfall_cause: Option<ShortfallCause>,
+    #[serde(default)]
+    pub delegate_again: Option<DelegateAgain>,
 }
 
 /// `<data>/corrections.jsonl`, where reviewers' corrections are appended.
@@ -82,6 +86,8 @@ pub fn apply(records: &[RunRecord], corrections: &[Correction]) -> HashMap<Strin
                     delivery: None,
                     task_type: record.task_type,
                     size: record.size,
+                    shortfall_cause: None,
+                    delegate_again: None,
                     last_ended_at: record.ended_at,
                 },
             )
@@ -100,6 +106,12 @@ pub fn apply(records: &[RunRecord], corrections: &[Correction]) -> HashMap<Strin
         if correction.size.is_some() {
             judgement.size = correction.size;
         }
+        if correction.shortfall_cause.is_some() && correction.at >= judgement.last_ended_at {
+            judgement.shortfall_cause = correction.shortfall_cause;
+        }
+        if correction.delegate_again.is_some() && correction.at >= judgement.last_ended_at {
+            judgement.delegate_again = correction.delegate_again;
+        }
     }
     judgements
         .into_iter()
@@ -110,6 +122,8 @@ pub fn apply(records: &[RunRecord], corrections: &[Correction]) -> HashMap<Strin
                     delivery: judgement.delivery,
                     task_type: judgement.task_type,
                     size: judgement.size,
+                    shortfall_cause: judgement.shortfall_cause,
+                    delegate_again: judgement.delegate_again,
                 },
             )
         })
@@ -123,6 +137,8 @@ pub struct Judgement {
     pub delivery: Option<Delivery>,
     pub task_type: Option<TaskType>,
     pub size: Option<TaskSize>,
+    pub shortfall_cause: Option<ShortfallCause>,
+    pub delegate_again: Option<DelegateAgain>,
 }
 
 #[derive(Debug)]
@@ -130,6 +146,8 @@ struct WorkingJudgement {
     delivery: Option<Delivery>,
     task_type: Option<TaskType>,
     size: Option<TaskSize>,
+    shortfall_cause: Option<ShortfallCause>,
+    delegate_again: Option<DelegateAgain>,
     last_ended_at: u64,
 }
 
@@ -172,6 +190,7 @@ mod tests {
             language: None,
             gpu: None,
             vram_gb: None,
+            ram_gb: None,
         }
     }
 
@@ -182,6 +201,8 @@ mod tests {
             delivery,
             task_type: None,
             size: None,
+            shortfall_cause: None,
+            delegate_again: None,
         }
     }
 
@@ -195,6 +216,8 @@ mod tests {
                 delivery: Some(Delivery::Independent),
                 task_type: Some(TaskType::Tests),
                 size: Some(TaskSize::Medium),
+                shortfall_cause: Some(ShortfallCause::ModelLimit),
+                delegate_again: Some(DelegateAgain::Split),
             },
             Correction {
                 id: "t1".into(),
@@ -202,6 +225,8 @@ mod tests {
                 delivery: Some(Delivery::Assisted),
                 task_type: None,
                 size: Some(TaskSize::Large),
+                shortfall_cause: Some(ShortfallCause::Other),
+                delegate_again: None,
             },
             Correction {
                 id: "t1".into(),
@@ -209,12 +234,16 @@ mod tests {
                 delivery: None,
                 task_type: Some(TaskType::CrossFile),
                 size: None,
+                shortfall_cause: None,
+                delegate_again: None,
             },
         ];
         let got = apply(&records, &corrections);
         assert_eq!(got["t1"].delivery, Some(Delivery::Assisted));
         assert_eq!(got["t1"].task_type, Some(TaskType::CrossFile));
         assert_eq!(got["t1"].size, Some(TaskSize::Large));
+        assert_eq!(got["t1"].shortfall_cause, Some(ShortfallCause::Other));
+        assert_eq!(got["t1"].delegate_again, Some(DelegateAgain::Split));
     }
 
     #[test]
@@ -225,6 +254,39 @@ mod tests {
         assert_eq!(got["t1"].delivery, None);
         assert_eq!(got["t1"].task_type, Some(TaskType::SingleFile));
         assert_eq!(got["t1"].size, Some(TaskSize::Small));
+    }
+
+    #[test]
+    fn judgements_before_the_last_run_are_dropped() {
+        let records = vec![record("t1", 1, 10), record("t1", 2, 20)];
+        let corrections = vec![Correction {
+            id: "t1".into(),
+            at: 19,
+            delivery: None,
+            task_type: None,
+            size: None,
+            shortfall_cause: Some(ShortfallCause::TaskTooLarge),
+            delegate_again: Some(DelegateAgain::No),
+        }];
+        let got = apply(&records, &corrections);
+        assert_eq!(got["t1"].shortfall_cause, None);
+        assert_eq!(got["t1"].delegate_again, None);
+    }
+
+    #[test]
+    fn an_old_correction_line_without_the_new_fields_still_loads() {
+        let d = tempfile::tempdir().unwrap();
+        let path = corrections_path(d.path());
+        std::fs::write(
+            &path,
+            "{\"id\":\"t1\",\"at\":11,\"delivery\":\"failed\",\"task_type\":\"tests\",\"size\":\"small\"}\n",
+        )
+        .unwrap();
+        let (got, skipped) = load_corrections(&path).unwrap();
+        assert_eq!(skipped, 0);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].shortfall_cause, None);
+        assert_eq!(got[0].delegate_again, None);
     }
 
     #[test]

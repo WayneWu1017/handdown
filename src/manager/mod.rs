@@ -96,6 +96,7 @@ impl TaskManager {
             gpu: (!config.hardware.gpu.trim().is_empty())
                 .then(|| config.hardware.gpu.trim().to_string()),
             vram_gb: (config.hardware.vram_gb != 0).then_some(config.hardware.vram_gb),
+            ram_gb: (config.hardware.ram_gb != 0).then_some(config.hardware.ram_gb),
         };
         Self::new_with_hardware(backend, config, store, pool, log_dir, hardware)
     }

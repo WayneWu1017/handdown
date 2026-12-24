@@ -24,6 +24,8 @@ pub struct Config {
 pub struct HardwareConfig {
     pub gpu: String,
     pub vram_gb: u32,
+    /// System RAM of the server's computer in GiB; 0 = unknown.
+    pub ram_gb: u32,
 }
 
 /// `[web]`: the local model's search tools. Global only, so a project cannot add a key or a site.
@@ -395,6 +397,7 @@ mod tests {
         assert_eq!(c.codegraph.command, "");
         assert_eq!(c.hardware.gpu, "");
         assert_eq!(c.hardware.vram_gb, 0);
+        assert_eq!(c.hardware.ram_gb, 0);
         assert_eq!(c.llm.reasoning_effort, "medium");
     }
 

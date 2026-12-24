@@ -139,7 +139,7 @@ pub fn prompt_connection(
 /// Ask for hardware only when a remote server needs it or local detection failed.
 /// `detect` is injected so tests never depend on the real `nvidia-smi`.
 /// Enter skips one question; end of input skips the rest, and the flag says the input ended.
-/// Invalid VRAM is asked again.
+/// Invalid VRAM or RAM is asked again.
 pub fn prompt_hardware(
     current: &HardwareConfig,
     base_url: &str,
@@ -149,7 +149,7 @@ pub fn prompt_hardware(
 ) -> std::io::Result<(HardwareEdits, bool)> {
     let mut edits = HardwareEdits::default();
     let local = hardware::is_local(base_url);
-    if local && !current.gpu.trim().is_empty() && current.vram_gb != 0 {
+    if local && !current.gpu.trim().is_empty() && current.vram_gb != 0 && current.ram_gb != 0 {
         return Ok((edits, false));
     }
     // A remote server must never cause this computer's GPU to be inspected.
@@ -162,7 +162,11 @@ pub fn prompt_hardware(
         || detected
             .as_ref()
             .is_some_and(|hardware| hardware.vram_gb.is_some());
-    if local && gpu_known && vram_known {
+    let ram_known = current.ram_gb != 0
+        || detected
+            .as_ref()
+            .is_some_and(|hardware| hardware.ram_gb.is_some());
+    if local && gpu_known && vram_known && ram_known {
         return Ok((edits, false));
     }
 
@@ -193,6 +197,26 @@ pub fn prompt_hardware(
                     break;
                 }
                 Err(_) => writeln!(out, "請輸入 VRAM大小的數字，或直接按 Enter 跳過")?,
+            },
+        }
+    }
+
+    let ram_state = if current.ram_gb == 0 {
+        "未設定".to_string()
+    } else {
+        current.ram_gb.to_string()
+    };
+    let question = format!("RAM大小（GB）[ {ram_state} ]，Enter 跳過: ");
+    loop {
+        match ask(input, out, &question)? {
+            Answer::Eof => return Ok((edits, true)),
+            Answer::Empty => break,
+            Answer::Text(answer) => match answer.parse::<u32>() {
+                Ok(ram_gb) => {
+                    edits.ram_gb = Some(ram_gb);
+                    break;
+                }
+                Err(_) => writeln!(out, "請輸入 RAM大小的數字，或直接按 Enter 跳過")?,
             },
         }
     }
@@ -314,9 +338,13 @@ fn clear_stale_hardware(current: &HardwareConfig, edits: &mut HardwareEdits) -> 
         edits.vram_gb = Some(0);
         cleared.push(format!("vram_gb = {}", current.vram_gb));
     }
+    if edits.ram_gb.is_none() && current.ram_gb != 0 {
+        edits.ram_gb = Some(0);
+        cleared.push(format!("ram_gb = {}", current.ram_gb));
+    }
     (!cleared.is_empty()).then(|| {
         format!(
-            "位址換到另一台電腦，已清除原本的硬體資料（{}）；要保留請用 --gpu / --vram-gb 再設定。",
+            "位址換到另一台電腦，已清除原本的硬體資料（{}）；要保留請用 --gpu / --vram-gb / --ram-gb 再設定。",
             cleared.join("、")
         )
     })
@@ -394,6 +422,9 @@ pub fn hardware_show_text(cfg: &HardwareConfig) -> String {
     }
     if cfg.vram_gb != 0 {
         lines.push(format!("vram_gb: {}", cfg.vram_gb));
+    }
+    if cfg.ram_gb != 0 {
+        lines.push(format!("ram_gb: {}", cfg.ram_gb));
     }
     lines.join("\n")
 }
@@ -529,7 +560,7 @@ const USAGE: &str = "handdown config: 沒有給任何值，而且這裡不是終
   handdown config --server <strata|basalt|ollama|llamacpp|lmstudio|vllm|other> --base-url <URL> --model <NAME> --api-key <KEY>
                                          直接寫入給的值（可以只給其中幾個）
   handdown config --exa-key <KEY>      設定地端上網搜尋用的 Exa 金鑰（\"\" 清除）
-  handdown config --gpu <NAME> --vram-gb <N>  設定 GPU 與 VRAM（\"\" / 0 清除）
+  handdown config --gpu <NAME> --vram-gb <N> --ram-gb <N>  設定 GPU、VRAM 與 RAM（\"\" / 0 清除）
   handdown config --show               顯示目前生效的設定";
 
 /// The config as it reads with its `[llm].server` key left out and `kind` standing in for
@@ -977,6 +1008,7 @@ mod tests {
                 Some(Hardware {
                     gpu: Some("test".into()),
                     vram_gb: Some(1),
+                    ram_gb: Some(32),
                 })
             },
         )
@@ -1032,7 +1064,7 @@ mod tests {
             interactive: true,
         };
         let mut out = Vec::new();
-        let typed = "\n\n\nTest GPU\n16\n";
+        let typed = "\n\n\nTest GPU\n16\n32\n";
         let code = run_at(
             &path,
             args,
@@ -1223,26 +1255,41 @@ mod tests {
     }
 
     const REMOTE_HARDWARE: &str = "[llm]\nbase_url = \"http://192.0.2.1:9/v1\"\n\
-                                   [hardware]\ngpu = \"Remote GPU\"\nvram_gb = 48\n";
+                                   [hardware]\ngpu = \"Remote GPU\"\nvram_gb = 48\nram_gb = 32\n";
 
     #[tokio::test]
     async fn moving_to_another_machine_clears_the_hardware() {
         let none = HardwareEdits::default();
         let (c, out) = run_on(REMOTE_HARDWARE, "http://127.0.0.1:9/v1", none, "").await;
-        assert_eq!((c.hardware.gpu.as_str(), c.hardware.vram_gb), ("", 0));
-        assert!(out.contains("Remote GPU") && out.contains("48"), "{out}");
+        assert_eq!(
+            (
+                c.hardware.gpu.as_str(),
+                c.hardware.vram_gb,
+                c.hardware.ram_gb
+            ),
+            ("", 0, 0)
+        );
+        assert!(
+            out.contains("Remote GPU") && out.contains("48") && out.contains("32"),
+            "{out}"
+        );
     }
 
     #[tokio::test]
     async fn explicit_hardware_wins_over_the_clearing() {
         let given = HardwareEdits {
             gpu: Some("New GPU".into()),
-            vram_gb: None,
+            vram_gb: Some(16),
+            ram_gb: None,
         };
         let (c, _) = run_on(REMOTE_HARDWARE, "http://127.0.0.1:9/v1", given, "").await;
         assert_eq!(
-            (c.hardware.gpu.as_str(), c.hardware.vram_gb),
-            ("New GPU", 0)
+            (
+                c.hardware.gpu.as_str(),
+                c.hardware.vram_gb,
+                c.hardware.ram_gb
+            ),
+            ("New GPU", 16, 0)
         );
     }
 
@@ -1254,14 +1301,18 @@ mod tests {
         ] {
             let before = REMOTE_HARDWARE.replace("http://192.0.2.1:9/v1", old);
             let (c, _) = run_on(&before, new, HardwareEdits::default(), "").await;
-            assert_eq!(c.hardware.vram_gb, 48, "{old} -> {new}");
+            assert_eq!(
+                (c.hardware.vram_gb, c.hardware.ram_gb),
+                (48, 32),
+                "{old} -> {new}"
+            );
         }
     }
 
     #[tokio::test]
     async fn moving_machines_interactively_asks_for_the_hardware_again() {
         // type, address, model, GPU, VRAM
-        let typed = "\nhttp://192.0.2.2:9/v1\n\nNew GPU\n\n";
+        let typed = "\nhttp://192.0.2.2:9/v1\n\nNew GPU\n\n31\n";
         let (c, out) = run_on(REMOTE_HARDWARE, "", HardwareEdits::default(), typed).await;
         assert_eq!(
             (c.hardware.gpu.as_str(), c.hardware.vram_gb),
@@ -1281,8 +1332,9 @@ mod tests {
         let hardware = hardware_show_text(&HardwareConfig {
             gpu: "RTX 5060 Ti".into(),
             vram_gb: 16,
+            ram_gb: 32,
         });
-        assert_eq!(hardware, "gpu: RTX 5060 Ti\nvram_gb: 16");
+        assert_eq!(hardware, "gpu: RTX 5060 Ti\nvram_gb: 16\nram_gb: 32");
         assert!(hardware_show_text(&HardwareConfig::default()).is_empty());
     }
 
@@ -1317,6 +1369,7 @@ mod tests {
             Some(Hardware {
                 gpu: Some("detected".into()),
                 vram_gb: Some(16),
+                ram_gb: Some(32),
             }),
         );
         assert!(edits.is_empty());
@@ -1326,11 +1379,11 @@ mod tests {
         let (edits, out, calls) = hardware_prompt(
             HardwareConfig::default(),
             "https://remote.example/v1",
-            "\n\n",
+            "\n\n\n31\n",
             None,
         );
         assert!(edits.is_empty());
-        assert!(out.contains("GPU 名稱") && out.contains("VRAM大小"));
+        assert!(out.contains("GPU 名稱") && out.contains("VRAM大小") && out.contains("RAM大小"));
         assert_eq!(calls, 0, "remote detection must not be called");
 
         let (edits, out, calls) = hardware_prompt(
@@ -1349,7 +1402,7 @@ mod tests {
         let (edits, _, _) = hardware_prompt(
             HardwareConfig::default(),
             "https://remote.example/v1",
-            "\n\n",
+            "\n\n\n\n",
             None,
         );
         assert!(edits.is_empty());
@@ -1367,12 +1420,67 @@ mod tests {
         let (edits, out, _) = hardware_prompt(
             HardwareConfig::default(),
             "https://remote.example/v1",
-            "My GPU\nnot-a-number\n16\n",
+            "My GPU\nnot-a-number\n16\n32\n",
             None,
         );
         assert_eq!(edits.gpu.as_deref(), Some("My GPU"));
         assert_eq!(edits.vram_gb, Some(16));
         assert!(out.contains("請輸入 VRAM大小的數字"), "{out}");
+    }
+
+    #[test]
+    fn wizard_ram_is_asked_when_only_the_ram_is_unknown() {
+        // Configured GPU and VRAM, detection gives RAM: nothing is asked.
+        let (edits, out, calls) = hardware_prompt(
+            HardwareConfig {
+                gpu: "cfg".into(),
+                vram_gb: 16,
+                ram_gb: 0,
+            },
+            "http://127.0.0.1:47831/v1",
+            "",
+            Some(Hardware {
+                ram_gb: Some(32),
+                ..Hardware::default()
+            }),
+        );
+        assert!(edits.is_empty());
+        assert!(out.is_empty());
+        assert_eq!(calls, 1);
+
+        // Detection gives no RAM either: all three are asked again (the list is not narrowed
+        // per field), and a typed RAM wins.
+        let (edits, out, _) = hardware_prompt(
+            HardwareConfig {
+                gpu: "cfg".into(),
+                vram_gb: 16,
+                ram_gb: 0,
+            },
+            "http://127.0.0.1:47831/v1",
+            "\n\n31\n",
+            Some(Hardware {
+                ram_gb: None,
+                ..Hardware::default()
+            }),
+        );
+        assert_eq!(edits.ram_gb, Some(31));
+        assert!(out.contains("RAM大小（GB）[ 未設定 ]"), "{out}");
+        // The configured GPU and VRAM are shown as the current values.
+        assert!(out.contains("GPU 名稱 [cfg]"), "{out}");
+        assert!(out.contains("VRAM大小（GB）[ 16 ]"), "{out}");
+    }
+
+    #[test]
+    fn wizard_reasks_non_numeric_ram() {
+        let (edits, out, _) = hardware_prompt(
+            HardwareConfig::default(),
+            "https://remote.example/v1",
+            "My GPU\n16\nnot-a-number\n31\n",
+            None,
+        );
+        assert_eq!(edits.vram_gb, Some(16));
+        assert_eq!(edits.ram_gb, Some(31));
+        assert!(out.contains("請輸入 RAM大小的數字"), "{out}");
     }
 
     #[test]
