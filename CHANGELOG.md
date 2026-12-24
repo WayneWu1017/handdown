@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.19.0 - 2026-12-24
+
 ### Added
 
 - `protected_tests` in `.handdown.toml` lists acceptance tests the local model may not change;
