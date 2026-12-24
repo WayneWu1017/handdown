@@ -19,17 +19,13 @@
                               └─ 改完執行 verify 指令，失敗就讓地端模型自己修
 ```
 
-**畫面檢查（選配）。** 在專案裡給一行截圖指令，handdown 會比對任務前後的畫面，版面壞掉就交回地端修。推論伺服器要能收圖片。見[畫面檢查](docs/usage.zh-TW.md#畫面檢查選配)。
+**畫面檢查（選配）。** 在專案裡給一行截圖指令，handdown 會比對任務前後的畫面，版面壞掉就交回地端修。推論伺服器要能收圖片。見[畫面檢查](docs/optional-features.zh-TW.md#畫面檢查選配)。
 
 </details>
 
 ## 效益
 
-雲端 agent 的花費很大一部分來自「讀檔、改碼、編譯失敗、再改」的迴圈，而且每一輪都要重讀整段對話。把這個迴圈交給地端模型，雲端只需要寫任務、看報告、抽查 diff。
-
-**實際省多少？** 在七題對照實驗中，要求 Claude Code（Sonnet 5.5）把實作委派給單張 RTX 5060 Ti 上的 Qwen4-35B，合計比純雲端少用 **27.2% 的雲端加權 token**，耗時為純雲端的 **2.7 倍**。每題兩組各跑兩次，token 依 API 價格比加權。
-
-多檔案的 Python API 省了 67.4% 的雲端用量，TypeScript API 用戶端則多用了 12.0%。詳見[中文實驗報告](docs/reports/ab-experiment/README.md)與[英文實測專區](docs/benchmarks.md)。
+**實際省多少？** 七題對照實驗中，要求 Claude Code（Sonnet 5.5）委派給單張 RTX 5060 Ti 上的 Qwen4-35B，比純雲端少用 **27.2% 的雲端加權 token**，耗時 **2.7 倍**。省幅每題差很多：最多省 67.4%，也有一題多用 12.0%（[實驗報告](docs/reports/ab-experiment/README.md)、[實測專區](docs/benchmarks.md)）。
 
 35 批真實專案的實測，做到 v0.16.1 為止（[完整報告](docs/reports/field/README.md)）：
 
@@ -40,8 +36,6 @@
 | 地端累計寫出的程式碼與測試 | 約 73,900 行 |
 | 地端 prompt cache 命中率 | 50%–100%（只有少數任務低於 79%） |
 
-另外用同一批任務比較不同地端模型（[模型比較](docs/reports/model-comparison/README.md)）：在 RTX 5060 Ti 16 GB 的 Strata 上，Qwen4-35B 與 Qwen3.8-Flash-Next 最近一次都是 12/12 通過，35B 明顯比較快。
-
 使用前要知道的限制：
 
 - **上面的節省是在你要求委派時量的。** 沒要求時，雲端 agent 常常自己做，這種情況還沒有看到省。Codex、Antigravity 和其他地端模型也還沒量過。
@@ -49,7 +43,7 @@
 - **工具呼叫次數用完是反覆出現的失敗原因**，多檔接線和多狀態的介面尤其如此。
 - **只過靜態檢查不代表能用。** 驗證指令越能測到行為，結果越可靠。
 
-行數的算法和各批的問題都寫在報告裡。
+行數的算法和各批的問題寫在報告裡；不同地端模型的比較見[模型比較](docs/reports/model-comparison/README.md)。
 
 ## 需要什麼
 
@@ -89,37 +83,9 @@ irm https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-in
 handdown config
 ```
 
-它會依序詢問 server 類型、`base_url`、API key 和 model，直接按 Enter 就保留目前的值。最後一題是[上網搜尋](docs/usage.zh-TW.md#上網搜尋選配)用的 [Exa](https://exa.ai) 金鑰（選填），按 Enter 跳過。
+它會依序詢問 server 類型、`base_url`、API key 和 model，直接按 Enter 就保留目前的值。最後一題是[上網搜尋](docs/optional-features.zh-TW.md#上網搜尋選配)用的 [Exa](https://exa.ai) 金鑰（選填），按 Enter 跳過。
 
-**找不到 `handdown`？** 已經開著的視窗不會更新 PATH。Windows Terminal 或 VS Code 開「新分頁」也不夠，要把整個程式關掉再開。不想重開的話，在目前的視窗執行：
-
-```powershell
-# Windows（PowerShell）
-$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
-```
-
-```bash
-# Linux
-. "$HOME/.cargo/env"
-```
-
-**更新**：重跑第 1 步的安裝指令，或執行 `handdown-update`。
-
-**從原始碼安裝**：需要 Rust stable（Windows 要有 MSVC Build Tools），在 clone 下來的 repo 裡執行 `cargo install --path .`。
-
-## 從 llm-bridge 升級
-
-v0.10.0 以前叫 llm-bridge。不會自動搬移。
-
-1. 舊的安裝網址和 `llm-bridge-update` 拿不到新版。用上面第 1 步的指令安裝。
-2. 全域設定不會帶過來：重跑 `handdown config`，或把舊的 `config.toml` 複製到 `handdown config --show` 顯示的新位置。
-3. 每個專案：
-   - 把 `.llm-bridge.toml` 改名成 `.handdown.toml`；
-   - 截圖指令裡的 `LLM_BRIDGE_SHOTS` 改成 `HANDDOWN_SHOTS`；
-   - 執行 `llm-bridge uninit`，再執行 `handdown init`（原本用 `--local` 的照樣加）。
-4. 重開已經開著的 Claude Code、Codex、Antigravity session。重開之前它們還在跑舊版，舊版不會保護 `.handdown.toml`。
-5. llm-bridge 開始的任務，不能用 handdown 續做或還原。
-6. 確認都正常後，可以刪掉舊的 `llm-bridge` 和 `llm-bridge-update` 執行檔、舊的 `llm-bridge` 設定與資料資料夾，以及各專案的 `.llm-bridge/`。
+找不到 `handdown` 指令、要更新，或想從原始碼安裝，見[安裝與更新](docs/usage.zh-TW.md#安裝與更新)。
 
 ## 在專案裡啟用
 
@@ -131,11 +97,9 @@ handdown init --local      # 同上，但所有檔案都不進 git
 handdown uninit            # 移除 init 加過的所有東西
 ```
 
-`init` 會註冊 MCP server、在 `CLAUDE.md` / `AGENTS.md` 加上委派說明，並依專案類型偵測驗證指令（可用 `--verify "make test"` 指定）。Claude Code 和 Codex 還需要信任這個專案，細節見[單一專案設定](docs/usage.zh-TW.md#單一專案一鍵設定建議)。
+`init` 會註冊 MCP server、在 `CLAUDE.md` / `AGENTS.md` 加上委派說明，並依專案類型偵測驗證指令（可用 `--verify "make test"` 指定）。Claude Code 和 Codex 還需要信任這個專案，monorepo 的偵測規則等細節見[單一專案設定](docs/usage.zh-TW.md#單一專案一鍵設定建議)。
 
 **確認驗證指令。** 驗證指令是你和地端模型用來確認任務有沒有做好的方式，所以在第一項任務之前先確認過：開啟 `.handdown.toml`，在專案根目錄親自跑一次 `verify` 那行。它應該要在目前的專案上通過。如果失敗，或跑不出有用的結果，先在 `.handdown.toml` 修好 `verify` 再委派。如果 `init` 顯示 "No verify command detected"，就在那裡加一個。只會編譯的指令，證明力不如會跑測試的指令，所以有測試就優先用測試。
-
-如果專案根目錄沒有建置檔（例如 `backend/` 和 `frontend/` 分開的資料夾），`init` 會往下看一層，把每個子資料夾各串一個步驟，例如 `cd backend && cargo check && cargo test --quiet && cd ../frontend && npm test`。指令鏈在第一個失敗的步驟停下，所以壞掉的後端會擋住前端；想要不一樣的寫法就自己寫指令。[偵測規則](docs/usage.zh-TW.md#單一專案一鍵設定建議)有列出 `init` 會找什麼。
 
 接著使用你的雲端 agent。要確實委派，就直接說「這個交給地端模型做」，或打 `/handdown <任務>`（Codex 是 `$handdown`）。說明段落也會要求 agent 把有測試或其他指令能檢查完成與否、又要讀很多或寫很多的實作工作主動委派出去，但它不一定照做。
 
@@ -144,11 +108,13 @@ handdown uninit            # 移除 init 加過的所有東西
 - 地端模型只能讀寫專案根目錄內的檔案（另可唯讀查看相依套件原始碼），碰不到 `.git/` 和 `.handdown/`。能執行指令或指揮 agent 的檔案（`.handdown.toml`、`.mcp.json`、`.vscode/`、`.claude/`、`.codex/`、`.agents/`、`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`，[完整清單](docs/usage.zh-TW.md#地端模型能做的事)）也不能改。
 - 地端模型**沒有 shell**。handdown 只執行你設定的 `verify`、`check`，以及從專案偵測出的 format、lint、test、build [具名指令](docs/usage.zh-TW.md#設定)（`commands = false` 可關掉）。
 - 修改不會自動 commit；不滿意可以用 `revert_task` 還原。
-- 沒設 Exa 金鑰，地端模型不上網；設了之後只能搜尋和讀[信任網站](docs/usage.zh-TW.md#上網搜尋選配)。
+- 沒設 Exa 金鑰，地端模型不上網；設了之後只能搜尋和讀[信任網站](docs/optional-features.zh-TW.md#上網搜尋選配)。
 
 ## 文件
 
-- [使用說明](docs/usage.zh-TW.md)：設定、其他 server、thinking 等級、工具參數、省額度的用法、疑難排解
+- [使用說明](docs/usage.zh-TW.md)：設定、其他 server、thinking 等級、省額度的用法、安裝與疑難排解
+- [選配功能](docs/optional-features.zh-TW.md)：上網搜尋、畫面檢查、codegraph
+- [參考資料](docs/reference.zh-TW.md)：設定細節、工具、失敗原因與 stats、從 llm-bridge 升級
 - [設定檔範例](examples/)
 - [實測報告](docs/reports/README.md)
 

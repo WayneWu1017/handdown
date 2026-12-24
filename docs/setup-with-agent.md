@@ -112,13 +112,13 @@ handdown config --server <type> --base-url <URL ending in /v1> --model <name exa
 ```
 
 - **Always pass `--base-url`** with the address you just checked. Changing `--server` without it resets the address to that type's default, which may not be the port in use. Strata's install document gives port 8080, while handdown's default for `strata` is 47831.
-- **Remote server:** also record its hardware with `--gpu "<name>" --vram-gb <number>`. For a local server handdown detects NVIDIA GPUs itself; give these two flags if it cannot.
+- **Remote server:** also record its hardware with `--gpu "<name>" --vram-gb <number>`, plus `--ram-gb <number>` for its system RAM. For a local server handdown detects NVIDIA GPUs and RAM itself; give the flags only if it cannot. `--ram-gb` needs a version newer than 0.19.0; if it is rejected, run `handdown-update` or leave it out.
 - **API key.** If the server needs one, the user enters it, not you. Ask them to run `handdown config` **in a terminal of their own** (not through you: the questions need a real terminal, and the key would pass through the chat). The questions are printed in Chinese and come in this order; pressing Enter keeps the current value:
   1. server type (a number)
   2. `base_url`
   3. **API key** (nothing is shown while typing)
   4. model name
-  5. GPU and VRAM (only asked when they are unknown)
+  5. GPU, VRAM and RAM (only asked when they are unknown)
   6. Exa key for web search (optional; Enter skips it)
 - **A key left over from another server** is sent to the new one. If `--show` says `api_key: set` and the new server needs none, ask the user, then clear it with `--api-key ""`. Before you clear it, tell them it cannot be brought back for them: `--show` never prints the key, so returning to the old server means typing it in again.
 

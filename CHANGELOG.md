@@ -206,7 +206,7 @@ entries for those versions use the names of that time.
 - **Breaking:** llm-bridge is now handdown: the package, the commands, the MCP server and
   tool names, the project files and the environment variables. Nothing is migrated
   automatically; follow
-  [Upgrading from llm-bridge](https://github.com/WayneWu1017/handdown#upgrading-from-llm-bridge).
+  [Upgrading from llm-bridge](https://github.com/WayneWu1017/handdown/blob/main/docs/reference.md#upgrading-from-llm-bridge).
 - Licensed under MIT or Apache-2.0.
 
 ### Fixed
