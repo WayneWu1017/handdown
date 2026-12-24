@@ -289,6 +289,39 @@ fn merged_config(current: &LlmConfig, edits: &LlmEdits) -> LlmConfig {
     merged
 }
 
+/// Whether two addresses name the same computer. Every local address counts as this one.
+fn same_machine(a: &str, b: &str) -> bool {
+    if hardware::is_local(a) && hardware::is_local(b) {
+        return true;
+    }
+    let host = |url: &str| {
+        reqwest::Url::parse(url.trim())
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+    };
+    a == b || host(a).is_some_and(|a| Some(a) == host(b))
+}
+
+/// `[hardware]` describes the server's computer, so moving to another one clears it. A
+/// value given in the same command wins. Returns the note naming what was cleared.
+fn clear_stale_hardware(current: &HardwareConfig, edits: &mut HardwareEdits) -> Option<String> {
+    let mut cleared = Vec::new();
+    if edits.gpu.is_none() && !current.gpu.trim().is_empty() {
+        edits.gpu = Some(String::new());
+        cleared.push(format!("gpu = {}", current.gpu.trim()));
+    }
+    if edits.vram_gb.is_none() && current.vram_gb != 0 {
+        edits.vram_gb = Some(0);
+        cleared.push(format!("vram_gb = {}", current.vram_gb));
+    }
+    (!cleared.is_empty()).then(|| {
+        format!(
+            "位址換到另一台電腦，已清除原本的硬體資料（{}）；要保留請用 --gpu / --vram-gb 再設定。",
+            cleared.join("、")
+        )
+    })
+}
+
 /// The interactive questions: type, address, key, then (after asking the server which
 /// models it has) the model, and last the Exa key. Returns the model server's edits and
 /// the Exa key, if one was typed.
@@ -314,8 +347,13 @@ async fn interactive_edits(
         return Ok((edits, HardwareEdits::default(), None));
     }
     let merged = merged_config(current, &edits);
-    let (hardware, ended) =
-        prompt_hardware(&config.hardware, &merged.base_url, detect, input, out)?;
+    // Another computer: the recorded hardware is not a current value to keep.
+    let known = if same_machine(&current.base_url, &merged.base_url) {
+        config.hardware.clone()
+    } else {
+        HardwareConfig::default()
+    };
+    let (hardware, ended) = prompt_hardware(&known, &merged.base_url, detect, input, out)?;
     if ended {
         return Ok((edits, hardware, None));
     }
@@ -569,7 +607,7 @@ async fn run_at(
         return Ok(0);
     }
     let given = !args.edits.is_empty() || !args.hardware.is_empty() || args.exa_key.is_some();
-    let (mut edits, hardware_edits, exa_key) = if given {
+    let (mut edits, mut hardware_edits, exa_key) = if given {
         (args.edits, args.hardware, args.exa_key)
     } else if args.interactive {
         interactive_edits(&current, input, out, read_secret, detect).await?
@@ -589,6 +627,12 @@ async fn run_at(
             eprintln!("handdown config: {e}");
             return Ok(1);
         }
+    }
+    if let Some(url) = &edits.base_url
+        && !same_machine(&current.llm.base_url, url)
+        && let Some(note) = clear_stale_hardware(&current.hardware, &mut hardware_edits)
+    {
+        writeln!(out, "{note}")?;
     }
     let existing = match std::fs::read_to_string(path) {
         Ok(text) => Some(text),
@@ -1136,6 +1180,94 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
+    }
+
+    /// Runs `handdown config` on a file holding `before`; returns the file and the output.
+    async fn run_on(
+        before: &str,
+        base_url: &str,
+        hardware: HardwareEdits,
+        typed: &str,
+    ) -> (Config, String) {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("config.toml");
+        std::fs::write(&path, before).unwrap();
+        let interactive = !typed.is_empty();
+        let args = ConfigArgs {
+            edits: LlmEdits {
+                base_url: (!interactive).then(|| base_url.to_string()),
+                ..LlmEdits::default()
+            },
+            hardware,
+            exa_key: None,
+            show: false,
+            interactive,
+        };
+        let mut out = Vec::new();
+        let mut secret = |_: &str| Ok(String::new());
+        let code = run_at(
+            &path,
+            args,
+            &mut typed.as_bytes(),
+            &mut out,
+            &mut secret,
+            || None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(code, 0);
+        (
+            Config::load_from(&path).unwrap(),
+            String::from_utf8(out).unwrap(),
+        )
+    }
+
+    const REMOTE_HARDWARE: &str = "[llm]\nbase_url = \"http://192.0.2.1:9/v1\"\n\
+                                   [hardware]\ngpu = \"Remote GPU\"\nvram_gb = 48\n";
+
+    #[tokio::test]
+    async fn moving_to_another_machine_clears_the_hardware() {
+        let none = HardwareEdits::default();
+        let (c, out) = run_on(REMOTE_HARDWARE, "http://127.0.0.1:9/v1", none, "").await;
+        assert_eq!((c.hardware.gpu.as_str(), c.hardware.vram_gb), ("", 0));
+        assert!(out.contains("Remote GPU") && out.contains("48"), "{out}");
+    }
+
+    #[tokio::test]
+    async fn explicit_hardware_wins_over_the_clearing() {
+        let given = HardwareEdits {
+            gpu: Some("New GPU".into()),
+            vram_gb: None,
+        };
+        let (c, _) = run_on(REMOTE_HARDWARE, "http://127.0.0.1:9/v1", given, "").await;
+        assert_eq!(
+            (c.hardware.gpu.as_str(), c.hardware.vram_gb),
+            ("New GPU", 0)
+        );
+    }
+
+    #[tokio::test]
+    async fn the_same_machine_keeps_the_hardware() {
+        for (old, new) in [
+            ("http://192.0.2.1:9/v1", "http://192.0.2.1:10/v1"),
+            ("http://127.0.0.1:9/v1", "http://localhost:10/v1"),
+        ] {
+            let before = REMOTE_HARDWARE.replace("http://192.0.2.1:9/v1", old);
+            let (c, _) = run_on(&before, new, HardwareEdits::default(), "").await;
+            assert_eq!(c.hardware.vram_gb, 48, "{old} -> {new}");
+        }
+    }
+
+    #[tokio::test]
+    async fn moving_machines_interactively_asks_for_the_hardware_again() {
+        // type, address, model, GPU, VRAM
+        let typed = "\nhttp://192.0.2.2:9/v1\n\nNew GPU\n\n";
+        let (c, out) = run_on(REMOTE_HARDWARE, "", HardwareEdits::default(), typed).await;
+        assert_eq!(
+            (c.hardware.gpu.as_str(), c.hardware.vram_gb),
+            ("New GPU", 0)
+        );
+        assert!(out.contains("GPU 名稱 [未設定]"), "{out}");
     }
 
     #[test]
