@@ -59,6 +59,14 @@ The reports explain how lines are counted and what went wrong in each batch.
 
 ## Installation
 
+**Let your agent do it.** Paste this into Claude Code, Codex or Antigravity, and it checks your hardware, discusses the engine and model with you, and asks before it downloads anything ([what it follows](docs/setup-with-agent.md)):
+
+```
+Set up handdown with me by following https://raw.githubusercontent.com/WayneWu1017/handdown/main/docs/setup-with-agent.md
+```
+
+**Or do it yourself:**
+
 You do not need to clone the repository or install Rust.
 
 **1. Install.** This downloads a prebuilt binary into `~/.cargo/bin` (`%USERPROFILE%\.cargo\bin` on Windows) and adds it to your PATH.
