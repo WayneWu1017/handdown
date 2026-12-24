@@ -636,7 +636,7 @@ async fn e2e_server_texts_tell_what_to_delegate() {
     let delegate = tools.iter().find(|t| t.name == "delegate_task").unwrap();
     let description = delegate.description.as_deref().unwrap();
     assert!(
-        description.contains("bigger than a small edit"),
+        description.contains("needs much reading or writing"),
         "{description}"
     );
     assert!(

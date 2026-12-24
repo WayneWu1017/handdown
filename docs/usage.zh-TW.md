@@ -328,7 +328,7 @@ handdown uninit                            # 移除 init 加過的所有東西
   | Antigravity | `.agents/rules/handdown.md`（`trigger: always_on`，整份檔案由 init 擁有） |
 
   已經被 git 追蹤的檔案（例如專案原本就有 `.mcp.json`）exclude 擋不住，init 會警告但照常寫入。`init` 在 `--local` 和一般模式之間切換時，會自動移走另一種形式的說明，不會載入兩份；`uninit` 不需要旗標，兩種形式都清（包含 exclude 區塊）。Claude Code 的 hook 要 `handdown` 在 PATH 上。如果一般模式留下的說明已經被 commit 進 `CLAUDE.md` / `AGENTS.md`，`--local` 不會去改這些已追蹤的檔案，只會提醒你自己移除那段，否則說明會載入兩次。Codex 的專案設定會蓋過全域設定，所以如果你在 `~/.codex/config.toml` 設了自己的 `developer_instructions`，在 local 模式的專案裡它可能被專案的值取代（這點沒有實測）。
-- **主動委派：** 說明段落會告訴雲端 agent，超過小修改、又有指令能檢查完成與否的工作，就算跨很多檔案也主動交給 `delegate_task`；指令判斷不了的（需求、設計、畫面像不像設計稿、最後審查）留給自己做。段落用 `<!-- handdown:start -->` / `<!-- handdown:end -->` 包住，重跑 `init` 只會更新這一段。
+- **主動委派：** 說明段落會告訴雲端 agent，有指令能檢查完成與否、又要讀很多或寫很多的工作，就算跨很多檔案也主動交給 `delegate_task`；指令判斷不了的（需求、設計、畫面像不像設計稿、最後審查）留給自己做。段落用 `<!-- handdown:start -->` / `<!-- handdown:end -->` 包住，重跑 `init` 只會更新這一段。
 - **不破壞既有內容：** 既有設定裡的其他 server、TOML 註解、說明檔原本的文字都會保留。任何一個檔案解析失敗，就整個中止，一個檔案都不寫。`uninit` 後專案會回到 init 前的狀態，只有一個例外：JSON 檔如果原本不是 2 格縮排，會被重新排版。
 - **verify 自動偵測：** `Cargo.toml` → `cargo check && cargo test --quiet`；有 test script 的 `package.json` → `npm test`；Python → `pytest -q`；Go → `go build ./... && go test ./...`；.NET（根目錄有 solution 或 project 檔）→ `dotnet build && dotnet test`；`pom.xml` → `mvn test`；Gradle → `gradle test`（Maven、Gradle 有 wrapper 就用 wrapper）。根目錄沒有建置檔時，`init` 會往下看一層目錄，每個子資料夾用 `&&` 串成一段指令，例如 `cd backend && cargo check && cargo test --quiet && cd ../frontend && npm test`（第一段失敗後面的就不跑）。已經有 `.handdown.toml` 時不會覆蓋，要覆蓋就加 `--force`。
 - **Codex：** 要在 Codex 把這個專案設為 trusted，`.codex/config.toml` 才會生效。
@@ -503,7 +503,10 @@ export 不包含專案名稱與路徑、任務文字、task id 和時間。外�
 - 規劃（brainstorming、寫計畫）做完之後，開一個乾淨的新對話再執行計畫。雲端每一輪都要重讀整段對話，context 從 180k 掉回 30–50k，每一輪的成本就少 3、4 倍。
 - 驗收靠 verify 和 `git diff --stat` 抽檢，不必把整個檔案讀進雲端 context。報告在整個 diff 不超過 600 行且 48000 bytes 時會附 `diff:`，那就是除了 `not in the diff:` 那行列出的檔案（二進位檔或過大檔；用 `git diff --stat` 或打開檔案抽查）以外的每個檔案的完整改動。出現 `diff omitted:` 這行、或完全沒有 `diff:` 時，用 `git diff` 抽檢。
 - 單一檔案的改動給 `max_tool_calls: 30`，更大的任務就不要填。撞限的任務用 `continue_task` 接著做，不要重新委派。
-- 派大不派小。約 40 行以內的修改，雲端自己 `edit_file` 一次就好；寫規格、等待、讀報告的來回比它還貴。適合委派的是有指令能檢查完成與否的單一任務：介面已經決定好的跨檔功能、產出 300 行以上，或有大量重複測試。
+- 派大不派小。約 40 行以內的修改，雲端自己 `edit_file` 一次就好；寫規格、等待、讀報告的來回比它還貴。適合委派的是有指令能檢查完成與否、行為和介面已經決定的單一任務，而且要讀很多雲端還沒讀過的程式（例如跨檔功能），或要寫很多（300 行以上、大量重複測試）。雲端已經讀完、幾步就好的事自己做。
+- 前端大頁面可以分層委派（型別與資料、展示元件、頁面整合），每層各自驗證。[某個專案](reports/field/2026-12-21-v0.12.0-vue-primevue.md)這樣做之後，地端寫的行數保留比例比先前單筆任務高很多；那不是對照實驗。
+- 任務要改一個後面任務還依賴的介面時，任務書先寫好過渡做法。
+- 想清楚 `verify` 要測到什麼：腳本要有真的檢查得到腳本的指令，處理文字的要涵蓋非 ASCII 輸入。`verify` 在 Windows 用 `cmd /C`、其他系統用 `sh -c` 執行，shell 邏輯請寫成專案內的腳本。
 - 測試和實作放在同一個任務裡，不要拆成「先派 RED、再派實作」兩次委派，除非你一定要先看到失敗的狀態。拆開會讓來回次數加倍。
 - 地端偶爾會寫錯（位元欄位、不熟的語法），報告裡的 verify 結果和 `git diff` 抽檢還是要看，不要因為「已經委派了」就跳過。
 
