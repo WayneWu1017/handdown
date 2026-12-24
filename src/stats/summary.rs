@@ -328,6 +328,7 @@ mod tests {
             language: None,
             gpu: None,
             vram_gb: None,
+            ram_gb: None,
         }
     }
 

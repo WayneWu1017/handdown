@@ -82,6 +82,8 @@ impl TaskManager {
                 delivery: Some(crate::stats::Delivery::Failed),
                 task_type: None,
                 size: None,
+                shortfall_cause: None,
+                delegate_again: None,
             };
             if let Err(e) =
                 crate::stats::append_correction(&self.inner.store.corrections_path(), &correction)
@@ -96,11 +98,9 @@ impl TaskManager {
     pub fn report_outcome(
         &self,
         id: &str,
-        delivery: Option<crate::stats::Delivery>,
-        task_type: Option<crate::stats::TaskType>,
-        size: Option<crate::stats::TaskSize>,
+        edits: crate::stats::mark::JudgementEdits,
     ) -> Result<crate::stats::Correction, String> {
-        crate::stats::mark(&self.inner.store, id, delivery, task_type, size)
+        crate::stats::mark(&self.inner.store, id, edits)
     }
 
     /// Live progress of a task started by this process.

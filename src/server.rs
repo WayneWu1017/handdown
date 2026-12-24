@@ -13,7 +13,7 @@ use serde::Deserialize;
 use crate::llm::LlmClient;
 use crate::manager::{CancelOutcome, ContinueRequest, DelegateRequest, TaskManager};
 use crate::progress::{state_text, status_line};
-use crate::stats::{Delivery, TaskSize, TaskType};
+use crate::stats::{DelegateAgain, Delivery, ShortfallCause, TaskSize, TaskType};
 use crate::store::now_secs;
 
 pub const DEFAULT_WAIT_SECS: u64 = 45;
@@ -144,6 +144,16 @@ pub struct ReportOutcomeParams {
     /// Correct the estimated task size recorded for its runs.
     #[serde(default)]
     pub size: Option<TaskSize>,
+    /// Main reason the task was not done right the first time: unclear_task = the task was
+    /// not explained well enough; model_limit = the local model could not do it; task_too_large =
+    /// the task should have been split; verify_or_env = verification or environment problems;
+    /// other. Leave it out when the task was done right the first time.
+    #[serde(default)]
+    pub shortfall_cause: Option<ShortfallCause>,
+    /// Whether you would delegate a similar task again: yes; split = split it smaller first;
+    /// no.
+    #[serde(default)]
+    pub delegate_again: Option<DelegateAgain>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -292,16 +302,20 @@ impl HanddownServer {
     }
 
     #[tool(
-        description = "After reviewing a delegated task, record how it turned out. independent = passed the needed verification and neither the cloud agent nor the user changed the code; assisted = the local work survived into the final result but was fixed, completed or integrated by someone else; partial = usable code, but still unfinished or not passing; failed = reverted, abandoned or rewritten. At least one of delivery, task_type or size is required."
+        description = "After reviewing a delegated task, record how it turned out. independent = passed the needed verification and neither the cloud agent nor the user changed the code; assisted = the local work survived into the final result but was fixed, completed or integrated by someone else; partial = usable code, but still unfinished or not passing; failed = reverted, abandoned or rewritten. Do not change task_type or size because of how the task turned out. At least one of delivery, task_type, size, shortfall_cause or delegate_again is required."
     )]
     async fn report_outcome(
         &self,
         Parameters(p): Parameters<ReportOutcomeParams>,
     ) -> Result<CallToolResult, ErrorData> {
-        match self
-            .manager
-            .report_outcome(&p.task_id, p.delivery, p.task_type, p.size)
-        {
+        let edits = crate::stats::mark::JudgementEdits {
+            delivery: p.delivery,
+            task_type: p.task_type,
+            size: p.size,
+            shortfall_cause: p.shortfall_cause,
+            delegate_again: p.delegate_again,
+        };
+        match self.manager.report_outcome(&p.task_id, edits) {
             Ok(correction) => {
                 let mut fields = Vec::new();
                 if let Some(value) = correction.delivery {
@@ -312,6 +326,12 @@ impl HanddownServer {
                 }
                 if let Some(value) = correction.size {
                     fields.push(format!("size={}", value.as_str()));
+                }
+                if let Some(value) = correction.shortfall_cause {
+                    fields.push(format!("shortfall_cause={}", value.as_str()));
+                }
+                if let Some(value) = correction.delegate_again {
+                    fields.push(format!("delegate_again={}", value.as_str()));
                 }
                 ok(format!(
                     "task: {}\nrecorded: {}",

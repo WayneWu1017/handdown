@@ -1,21 +1,37 @@
 //! Recording what a reviewer observed after a delegated task finished.
 
-use crate::stats::{Correction, Delivery, RunRecord, TaskSize, TaskType, append_correction, load};
+use crate::stats::{
+    Correction, DelegateAgain, Delivery, RunRecord, ShortfallCause, TaskSize, TaskType,
+    append_correction, load,
+};
 use crate::store::{TaskStore, is_stale, now_secs};
+
+/// The five optional values of one `mark` / `report_outcome` call; at least one is required.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct JudgementEdits {
+    pub delivery: Option<Delivery>,
+    pub task_type: Option<TaskType>,
+    pub size: Option<TaskSize>,
+    pub shortfall_cause: Option<ShortfallCause>,
+    pub delegate_again: Option<DelegateAgain>,
+}
+
+impl JudgementEdits {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
 
 /// Validate and append one correction. The task must have a run record and must not still be
 /// running with a fresh heartbeat. The state is read from the project in that record, not from
 /// the global task index, so deleting the project does not make an already recorded task
 /// unmarkable.
-pub fn mark(
-    store: &TaskStore,
-    id: &str,
-    delivery: Option<Delivery>,
-    task_type: Option<TaskType>,
-    size: Option<TaskSize>,
-) -> Result<Correction, String> {
-    if delivery.is_none() && task_type.is_none() && size.is_none() {
-        return Err("at least one of delivery, task_type or size is required".into());
+pub fn mark(store: &TaskStore, id: &str, edits: JudgementEdits) -> Result<Correction, String> {
+    if edits.is_empty() {
+        return Err(
+            "at least one of delivery, task_type, size, shortfall_cause or delegate_again is required"
+                .into(),
+        );
     }
     let (records, _) = load(&store.stats_path()).map_err(|e| e.to_string())?;
     let last = latest(records.iter().filter(|record| record.id == id))
@@ -34,9 +50,11 @@ pub fn mark(
     let correction = Correction {
         id: id.to_string(),
         at: now_secs(),
-        delivery,
-        task_type,
-        size,
+        delivery: edits.delivery,
+        task_type: edits.task_type,
+        size: edits.size,
+        shortfall_cause: edits.shortfall_cause,
+        delegate_again: edits.delegate_again,
     };
     append_correction(&store.corrections_path(), &correction)
         .map_err(|e| format!("cannot write the correction for task '{id}': {e}"))?;
@@ -119,14 +137,26 @@ mod tests {
     #[test]
     fn mark_needs_at_least_one_field() {
         let (_data, _project, store) = setup();
-        let err = mark(&store, "t1", None, None, None).unwrap_err();
+        let err = mark(&store, "t1", JudgementEdits::default()).unwrap_err();
         assert!(err.contains("at least one"), "{err}");
+        assert!(
+            err.contains("shortfall_cause") && err.contains("delegate_again"),
+            "{err}"
+        );
     }
 
     #[test]
     fn mark_unknown_id_fails() {
         let (_data, _project, store) = setup();
-        let err = mark(&store, "unknown", Some(Delivery::Failed), None, None).unwrap_err();
+        let err = mark(
+            &store,
+            "unknown",
+            JudgementEdits {
+                delivery: Some(Delivery::Failed),
+                ..JudgementEdits::default()
+            },
+        )
+        .unwrap_err();
         assert!(
             err.contains("no record") && err.contains("stats.jsonl"),
             "{err}"
@@ -145,7 +175,15 @@ mod tests {
         store
             .save(&state("t1", project.path(), TaskStatus::Running, now))
             .unwrap();
-        let err = mark(&store, "t1", Some(Delivery::Failed), None, None).unwrap_err();
+        let err = mark(
+            &store,
+            "t1",
+            JudgementEdits {
+                delivery: Some(Delivery::Failed),
+                ..JudgementEdits::default()
+            },
+        )
+        .unwrap_err();
         assert!(err.contains("still running"), "{err}");
     }
 
@@ -164,8 +202,20 @@ mod tests {
         let root = project.path().to_path_buf();
         drop(project);
         assert!(!root.exists());
-        let correction = mark(&store, "t1", Some(Delivery::Independent), None, None).unwrap();
+        let correction = mark(
+            &store,
+            "t1",
+            JudgementEdits {
+                delivery: Some(Delivery::Independent),
+                shortfall_cause: Some(ShortfallCause::ModelLimit),
+                delegate_again: Some(DelegateAgain::Split),
+                ..JudgementEdits::default()
+            },
+        )
+        .unwrap();
         assert_eq!(correction.delivery, Some(Delivery::Independent));
+        assert_eq!(correction.shortfall_cause, Some(ShortfallCause::ModelLimit));
+        assert_eq!(correction.delegate_again, Some(DelegateAgain::Split));
     }
 
     #[test]
@@ -185,6 +235,16 @@ mod tests {
                 now.saturating_sub(3600),
             ))
             .unwrap();
-        assert!(mark(&store, "t1", Some(Delivery::Partial), None, None).is_ok());
+        assert!(
+            mark(
+                &store,
+                "t1",
+                JudgementEdits {
+                    delivery: Some(Delivery::Partial),
+                    ..JudgementEdits::default()
+                }
+            )
+            .is_ok()
+        );
     }
 }

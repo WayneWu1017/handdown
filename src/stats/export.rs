@@ -10,12 +10,12 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::stats::{Correction, Delivery, RunRecord};
+use crate::stats::{Correction, DelegateAgain, Delivery, RunRecord, ShortfallCause};
 use crate::store::TaskStatus;
 
 /// The explanation stored next to the export, so a reader knows what `verify` and `delivery`
 /// mean without having the records or the reviewer's notes beside them.
-pub const NOTE: &str = "verify is the result at the time of the task and ignores later cloud edits; delivery was reported afterwards, unconfirmed means nobody reported it.";
+pub const NOTE: &str = "verify is the result at the time of the task and ignores later cloud edits; delivery was reported afterwards, unconfirmed means nobody reported it; shortfall_cause and delegate_again were reported afterwards too, unreported means nobody reported it.";
 
 /// The JSON document written by `handdown stats --export`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -35,6 +35,7 @@ pub struct Group {
     pub server: String,
     pub gpu: Option<String>,
     pub vram_gb: Option<u32>,
+    pub ram_gb: Option<u32>,
     pub model: String,
     pub reasoning: Option<String>,
     pub context_window: Option<u64>,
@@ -46,6 +47,8 @@ pub struct Group {
     pub continued: usize,
     pub verify: VerifyCounts,
     pub delivery: DeliveryCounts,
+    pub shortfall_cause: ShortfallCauseCounts,
+    pub delegate_again: DelegateAgainCounts,
     pub median: Median,
 }
 
@@ -68,6 +71,27 @@ pub struct DeliveryCounts {
     pub partial: usize,
     pub failed: usize,
     pub unconfirmed: usize,
+}
+
+/// Shortfall causes. All keys are present, including zero counts; `unreported` counts tasks
+/// with no (or a stale) judgement, including ones done right the first time.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ShortfallCauseCounts {
+    pub unclear_task: usize,
+    pub model_limit: usize,
+    pub task_too_large: usize,
+    pub verify_or_env: usize,
+    pub other: usize,
+    pub unreported: usize,
+}
+
+/// Would-delegate-again outcomes. All keys are present, including zero counts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct DelegateAgainCounts {
+    pub yes: usize,
+    pub split: usize,
+    pub no: usize,
+    pub unreported: usize,
 }
 
 /// Nearest-rank medians over the tasks in a group. An optional value is `null` when no task in
@@ -94,6 +118,7 @@ struct GroupKey {
     server: String,
     gpu: Option<String>,
     vram_gb: Option<u32>,
+    ram_gb: Option<u32>,
     model: String,
     reasoning: Option<String>,
     context_window: Option<u64>,
@@ -109,6 +134,7 @@ impl GroupKey {
             server: self.server,
             gpu: self.gpu,
             vram_gb: self.vram_gb,
+            ram_gb: self.ram_gb,
             model: self.model,
             reasoning: self.reasoning,
             context_window: self.context_window,
@@ -120,6 +146,8 @@ impl GroupKey {
             continued: group.continued,
             verify: group.verify,
             delivery: group.delivery,
+            shortfall_cause: group.shortfall_cause,
+            delegate_again: group.delegate_again,
             median,
         }
     }
@@ -145,6 +173,8 @@ struct GroupAccumulator {
     continued: usize,
     verify: VerifyCounts,
     delivery: DeliveryCounts,
+    shortfall_cause: ShortfallCauseCounts,
+    delegate_again: DelegateAgainCounts,
     values: Vec<TaskValues>,
 }
 
@@ -256,6 +286,7 @@ pub fn export(
             server: server_run.server.clone().unwrap_or_default(),
             gpu: server_run.gpu.clone(),
             vram_gb: server_run.vram_gb,
+            ram_gb: server_run.ram_gb,
             model,
             reasoning: server_run.reasoning.clone(),
             context_window: server_run.context_window,
@@ -294,6 +325,20 @@ pub fn export(
             Some(Delivery::Failed) => group.delivery.failed += 1,
             None => group.delivery.unconfirmed += 1,
         }
+        match judgement.shortfall_cause {
+            Some(ShortfallCause::UnclearTask) => group.shortfall_cause.unclear_task += 1,
+            Some(ShortfallCause::ModelLimit) => group.shortfall_cause.model_limit += 1,
+            Some(ShortfallCause::TaskTooLarge) => group.shortfall_cause.task_too_large += 1,
+            Some(ShortfallCause::VerifyOrEnv) => group.shortfall_cause.verify_or_env += 1,
+            Some(ShortfallCause::Other) => group.shortfall_cause.other += 1,
+            None => group.shortfall_cause.unreported += 1,
+        }
+        match judgement.delegate_again {
+            Some(DelegateAgain::Yes) => group.delegate_again.yes += 1,
+            Some(DelegateAgain::Split) => group.delegate_again.split += 1,
+            Some(DelegateAgain::No) => group.delegate_again.no += 1,
+            None => group.delegate_again.unreported += 1,
+        }
         group.values.push(task_values(&task.runs, &task.last));
     }
 
@@ -302,7 +347,7 @@ pub fn export(
         .map(|(key, group)| key.into_group(group))
         .collect();
     Export {
-        format: 1,
+        format: 2,
         note: NOTE.to_string(),
         groups,
         skipped,
@@ -393,6 +438,7 @@ pub fn render_export(export: &Export) -> String {
         "server",
         "gpu",
         "vram_gb",
+        "ram_gb",
         "model",
         "reasoning",
         "context_window",
@@ -436,6 +482,9 @@ pub fn render_export(export: &Export) -> String {
             group
                 .vram_gb
                 .map_or_else(|| "null".to_string(), |v| v.to_string()),
+            group
+                .ram_gb
+                .map_or_else(|| "null".to_string(), |v| v.to_string()),
             group.model.clone(),
             group
                 .reasoning
@@ -458,7 +507,7 @@ pub fn render_export(export: &Export) -> String {
         ]);
     }
     // Every column is as wide as its longest cell, so the rows can be checked by eye.
-    let widths: [usize; 13] = std::array::from_fn(|column| {
+    let widths: [usize; 14] = std::array::from_fn(|column| {
         rows.iter()
             .map(|row| row[column].chars().count())
             .max()
@@ -520,6 +569,7 @@ mod tests {
             language: Some("rust".into()),
             gpu: Some("NVIDIA GeForce RTX 5060 Ti".into()),
             vram_gb: Some(16),
+            ram_gb: Some(31),
         }
     }
 
@@ -633,5 +683,87 @@ mod tests {
         assert!(!json.contains("private"));
         assert!(!json.contains("123456"));
         assert!(!json.contains("skipped"));
+    }
+
+    #[test]
+    fn ram_gb_is_in_the_group_and_the_table() {
+        let result = exported(&[rec("t1", 1, 100, 1000, TaskStatus::Success)]);
+        assert_eq!(result.format, 2);
+        assert_eq!(result.groups[0].ram_gb, Some(31));
+        let text = render_export(&result);
+        let header = text.lines().next().unwrap();
+        assert!(
+            header.contains("vram_gb") && header.contains("ram_gb"),
+            "{header}"
+        );
+        let vram_at = header.find("vram_gb").unwrap();
+        let ram_at = header.find("ram_gb").unwrap();
+        assert!(vram_at < ram_at, "{header}");
+        let value_row = text.lines().nth(1).unwrap();
+        assert!(value_row.contains("31"), "{value_row}");
+    }
+
+    #[test]
+    fn shortfall_cause_and_delegate_again_are_aggregated() {
+        let records = vec![
+            rec("t1", 1, 100, 1000, TaskStatus::Success),
+            rec("t2", 1, 100, 1000, TaskStatus::Success),
+            rec("t3", 1, 100, 1000, TaskStatus::Success),
+        ];
+        let corrections = vec![
+            Correction {
+                id: "t1".into(),
+                at: 101,
+                delivery: None,
+                task_type: None,
+                size: None,
+                shortfall_cause: Some(ShortfallCause::ModelLimit),
+                delegate_again: Some(DelegateAgain::Split),
+            },
+            Correction {
+                id: "t2".into(),
+                at: 102,
+                delivery: None,
+                task_type: None,
+                size: None,
+                shortfall_cause: Some(ShortfallCause::Other),
+                delegate_again: Some(DelegateAgain::No),
+            },
+            // A correction older than the last run is stale and counts as unreported.
+            Correction {
+                id: "t3".into(),
+                at: 50,
+                delivery: None,
+                task_type: None,
+                size: None,
+                shortfall_cause: Some(ShortfallCause::TaskTooLarge),
+                delegate_again: Some(DelegateAgain::Yes),
+            },
+        ];
+        let result = export(&records, &corrections, None, None);
+        let group = &result.groups[0];
+        assert_eq!(group.shortfall_cause.model_limit, 1);
+        assert_eq!(group.shortfall_cause.other, 1);
+        assert_eq!(group.shortfall_cause.unreported, 1);
+        assert_eq!(group.shortfall_cause.unclear_task, 0);
+        assert_eq!(group.delegate_again.split, 1);
+        assert_eq!(group.delegate_again.no, 1);
+        assert_eq!(group.delegate_again.unreported, 1);
+
+        // All keys are present in the JSON, zero counts included; the counts are not a table
+        // column.
+        let json = serde_json::to_string(group).unwrap();
+        for key in [
+            "unclear_task",
+            "model_limit",
+            "task_too_large",
+            "verify_or_env",
+            "other",
+            "unreported",
+        ] {
+            assert!(json.contains(&format!("\"{key}\"")), "{json}");
+        }
+        let text = render_export(&result);
+        assert!(!text.contains("unreported"), "{text}");
     }
 }

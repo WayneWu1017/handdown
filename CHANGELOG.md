@@ -5,6 +5,21 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Added
+
+- `[hardware] ram_gb` records the inference machine's system RAM in GiB (`handdown config
+  --ram-gb`, `--show`, and asked for in interactive `handdown config`). A local server
+  detects it when unset (Windows `GlobalMemoryStatusEx`, Linux `/proc/meminfo`, rounded to
+  the nearest GiB); a remote server only uses the configured value. The run record gains
+  `ram_gb` (record `v` stays 1); old records load as unknown.
+- `report_outcome` and `handdown stats mark` take two more after-the-fact judgements:
+  `shortfall_cause` (why the task was not done right the first time) and `delegate_again`
+  (whether a similar task would be delegated again). At least one of the five fields is
+  required. They never change `task_type` or `size`.
+- The export (`format` 2) gains a `ram_gb` group key and table column, and per group two
+  count objects, `shortfall_cause` and `delegate_again` (JSON only), each with an
+  `unreported` count.
+
 ## v0.19.0 - 2026-12-24
 
 ### Added

@@ -77,6 +77,9 @@ enum Command {
         /// Total VRAM in GiB for [hardware]. Use --vram-gb 0 to clear it.
         #[arg(long)]
         vram_gb: Option<u32>,
+        /// System RAM in GiB for [hardware]. Use --ram-gb 0 to clear it.
+        #[arg(long)]
+        ram_gb: Option<u32>,
         /// Print the current settings (the API key only as set / not set).
         #[arg(long)]
         show: bool,
@@ -142,21 +145,34 @@ enum StatsCommand {
         /// How the final result came about.
         #[arg(
             long,
-            required_unless_present_any = ["task_type", "size"]
+            required_unless_present_any = ["task_type", "size", "shortfall_cause", "delegate_again"]
         )]
         delivery: Option<handdown::stats::Delivery>,
         /// Correct the task type recorded for its runs.
         #[arg(
             long = "type",
-            required_unless_present_any = ["delivery", "size"]
+            required_unless_present_any = ["delivery", "size", "shortfall_cause", "delegate_again"]
         )]
         task_type: Option<handdown::stats::TaskType>,
         /// Correct the estimated task size recorded for its runs.
         #[arg(
             long,
-            required_unless_present_any = ["delivery", "task_type"]
+            required_unless_present_any = ["delivery", "task_type", "shortfall_cause", "delegate_again"]
         )]
         size: Option<handdown::stats::TaskSize>,
+        /// Main reason the task was not done right the first time: unclear_task,
+        /// model_limit, task_too_large, verify_or_env or other.
+        #[arg(
+            long,
+            required_unless_present_any = ["delivery", "task_type", "size", "delegate_again"]
+        )]
+        shortfall_cause: Option<handdown::stats::ShortfallCause>,
+        /// Whether you would delegate a similar task again: yes, split or no.
+        #[arg(
+            long,
+            required_unless_present_any = ["delivery", "task_type", "size", "shortfall_cause"]
+        )]
+        delegate_again: Option<handdown::stats::DelegateAgain>,
     },
 }
 
@@ -228,6 +244,7 @@ fn main() -> anyhow::Result<()> {
             exa_key,
             gpu,
             vram_gb,
+            ram_gb,
             show,
         }) => run_config(
             server,
@@ -235,7 +252,11 @@ fn main() -> anyhow::Result<()> {
             model,
             api_key,
             exa_key,
-            HardwareEdits { gpu, vram_gb },
+            HardwareEdits {
+                gpu,
+                vram_gb,
+                ram_gb,
+            },
             show,
         ),
         Some(Command::Guidance) => {
@@ -259,9 +280,20 @@ fn main() -> anyhow::Result<()> {
                 delivery,
                 task_type,
                 size,
+                shortfall_cause,
+                delegate_again,
             }) = command
             {
-                run_mark(task_id, delivery, task_type, size)
+                run_mark(
+                    task_id,
+                    handdown::stats::mark::JudgementEdits {
+                        delivery,
+                        task_type,
+                        size,
+                        shortfall_cause,
+                        delegate_again,
+                    },
+                )
             } else {
                 run_stats(last, project, json, tasks, export);
                 Ok(())
@@ -356,15 +388,10 @@ fn run_wait(task_ids: Vec<String>, timeout_secs: Option<u64>) -> anyhow::Result<
     }
 }
 
-fn run_mark(
-    task_id: String,
-    delivery: Option<handdown::stats::Delivery>,
-    task_type: Option<handdown::stats::TaskType>,
-    size: Option<handdown::stats::TaskSize>,
-) -> anyhow::Result<()> {
+fn run_mark(task_id: String, edits: handdown::stats::mark::JudgementEdits) -> anyhow::Result<()> {
     let data_dir = config::data_dir();
     let store = handdown::store::TaskStore::new(&data_dir)?;
-    match handdown::stats::mark(&store, &task_id, delivery, task_type, size) {
+    match handdown::stats::mark(&store, &task_id, edits) {
         Ok(correction) => {
             let mut fields = Vec::new();
             if let Some(value) = correction.delivery {
@@ -375,6 +402,12 @@ fn run_mark(
             }
             if let Some(value) = correction.size {
                 fields.push(format!("size={}", value.as_str()));
+            }
+            if let Some(value) = correction.shortfall_cause {
+                fields.push(format!("shortfall_cause={}", value.as_str()));
+            }
+            if let Some(value) = correction.delegate_again {
+                fields.push(format!("delegate_again={}", value.as_str()));
             }
             println!("marked {task_id}: {}", fields.join(", "));
             Ok(())
@@ -686,5 +719,54 @@ mod tests {
         assert!(with.contains("handdown config"), "{with}");
         assert!(without.contains("No config file yet"), "{without}");
         assert!(!with.contains("No config file yet"), "{with}");
+    }
+
+    #[test]
+    fn config_parses_ram_gb() {
+        let cli = Cli::try_parse_from(["handdown", "config", "--ram-gb", "31"]).unwrap();
+        match cli.command {
+            Some(Command::Config { ram_gb, .. }) => assert_eq!(ram_gb, Some(31)),
+            _ => panic!("expected config"),
+        }
+    }
+
+    #[test]
+    fn stats_mark_parses_the_new_flags() {
+        let cli = Cli::try_parse_from([
+            "handdown",
+            "stats",
+            "mark",
+            "t1",
+            "--shortfall-cause",
+            "model_limit",
+            "--delegate-again",
+            "split",
+        ])
+        .unwrap();
+        match cli.command {
+            Some(Command::Stats {
+                command:
+                    Some(StatsCommand::Mark {
+                        task_id,
+                        shortfall_cause,
+                        delegate_again,
+                        ..
+                    }),
+                ..
+            }) => {
+                assert_eq!(task_id, "t1");
+                assert_eq!(
+                    shortfall_cause,
+                    Some(handdown::stats::ShortfallCause::ModelLimit)
+                );
+                assert_eq!(delegate_again, Some(handdown::stats::DelegateAgain::Split));
+            }
+            _ => panic!("expected stats mark"),
+        }
+    }
+
+    #[test]
+    fn stats_mark_still_needs_one_field() {
+        assert!(Cli::try_parse_from(["handdown", "stats", "mark", "t1"]).is_err());
     }
 }
