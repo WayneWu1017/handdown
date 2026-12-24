@@ -40,6 +40,80 @@ impl std::str::FromStr for Delivery {
     }
 }
 
+/// Why the task was not done right the first time, as judged by its reviewer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ShortfallCause {
+    UnclearTask,
+    ModelLimit,
+    TaskTooLarge,
+    VerifyOrEnv,
+    Other,
+}
+
+impl ShortfallCause {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ShortfallCause::UnclearTask => "unclear_task",
+            ShortfallCause::ModelLimit => "model_limit",
+            ShortfallCause::TaskTooLarge => "task_too_large",
+            ShortfallCause::VerifyOrEnv => "verify_or_env",
+            ShortfallCause::Other => "other",
+        }
+    }
+}
+
+impl std::str::FromStr for ShortfallCause {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "unclear_task" => Ok(ShortfallCause::UnclearTask),
+            "model_limit" => Ok(ShortfallCause::ModelLimit),
+            "task_too_large" => Ok(ShortfallCause::TaskTooLarge),
+            "verify_or_env" => Ok(ShortfallCause::VerifyOrEnv),
+            "other" => Ok(ShortfallCause::Other),
+            _ => Err(format!(
+                "unknown shortfall cause {s:?}; use unclear_task, model_limit, task_too_large, verify_or_env or other"
+            )),
+        }
+    }
+}
+
+/// Whether a similar task would be delegated again, as judged by its reviewer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DelegateAgain {
+    Yes,
+    Split,
+    No,
+}
+
+impl DelegateAgain {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DelegateAgain::Yes => "yes",
+            DelegateAgain::Split => "split",
+            DelegateAgain::No => "no",
+        }
+    }
+}
+
+impl std::str::FromStr for DelegateAgain {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "yes" => Ok(DelegateAgain::Yes),
+            "split" => Ok(DelegateAgain::Split),
+            "no" => Ok(DelegateAgain::No),
+            _ => Err(format!(
+                "unknown delegate_again {s:?}; use yes, split or no"
+            )),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskType {

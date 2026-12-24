@@ -17,4 +17,4 @@ pub use failure::{FailureKind, failure_line};
 pub use mark::{latest, mark};
 pub use record::{PhasesMs, RunRecord, append, load, stats_path};
 pub use summary::{Summary, parse_last, render_text, summarize};
-pub use task_kind::{Delivery, TaskSize, TaskType};
+pub use task_kind::{DelegateAgain, Delivery, ShortfallCause, TaskSize, TaskType};

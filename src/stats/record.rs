@@ -77,6 +77,9 @@ pub struct RunRecord {
     /// Total VRAM in GiB, rounded, when known.
     #[serde(default)]
     pub vram_gb: Option<u32>,
+    /// System RAM of the inference machine in GiB, rounded, when known.
+    #[serde(default)]
+    pub ram_gb: Option<u32>,
 }
 
 impl RunRecord {
@@ -147,6 +150,7 @@ impl RunRecord {
             language: stats.language.map(String::from),
             gpu: hardware.gpu.clone(),
             vram_gb: hardware.vram_gb,
+            ram_gb: hardware.ram_gb,
         }
     }
 }
@@ -268,6 +272,7 @@ mod tests {
             &crate::hardware::Hardware {
                 gpu: Some("RTX 5060 Ti".into()),
                 vram_gb: Some(16),
+                ram_gb: Some(31),
             },
         )
     }
@@ -290,6 +295,7 @@ mod tests {
         assert_eq!(r.language.as_deref(), Some("rust"));
         assert_eq!(r.gpu.as_deref(), Some("RTX 5060 Ti"));
         assert_eq!(r.vram_gb, Some(16));
+        assert_eq!(r.ram_gb, Some(31));
     }
 
     #[test]
@@ -337,6 +343,7 @@ mod tests {
         assert_eq!(r.language, None);
         assert_eq!(r.gpu, None);
         assert_eq!(r.vram_gb, None);
+        assert_eq!(r.ram_gb, None);
     }
 
     #[test]

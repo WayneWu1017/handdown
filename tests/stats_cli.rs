@@ -280,6 +280,8 @@ fn tasks_are_newest_first_and_show_delivery() {
             delivery: Some(Delivery::Assisted),
             task_type: None,
             size: None,
+            shortfall_cause: None,
+            delegate_again: None,
         },
     )
     .unwrap();
@@ -337,7 +339,7 @@ fn export_writes_the_default_file_and_prints_the_table() {
     let (header, row) = (table.next().unwrap(), table.next().unwrap());
     assert_eq!(
         header.split_whitespace().collect::<Vec<_>>().join(" "),
-        "server gpu vram_gb model reasoning context_window task_type size language tasks \
+        "server gpu vram_gb ram_gb model reasoning context_window task_type size language tasks \
          continued verify delivery"
     );
     assert!(row.starts_with("llamacpp"), "{stdout}");
@@ -352,7 +354,7 @@ fn export_writes_the_default_file_and_prints_the_table() {
     assert!(stdout.contains("handdown-export.json"), "{stdout}");
     let json: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&export_path).unwrap()).unwrap();
-    assert_eq!(json["format"], 1);
+    assert_eq!(json["format"], 2);
     assert_eq!(json["groups"][0]["tasks"], 1);
     assert!(json["groups"][0].get("skipped").is_none());
     assert!(json.get("skipped").is_none());

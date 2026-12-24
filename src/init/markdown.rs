@@ -31,7 +31,7 @@ pub fn guidance() -> String {
         "- On `gave_up` or `verify_failed`, read the report. If the diff heads the right way, call `continue_task` with the task id (add an `instruction` if it needs steering) instead of starting over: it keeps the files already changed and what the local model already read. It also works for a small follow-up after `success`.",
         "- On `needs_input` the local model has paused with a `question`. Answer with `continue_task`, putting the answer in `instruction`. Answer it yourself when the answer follows from what the user asked, the code or decisions already made; otherwise ask the user first.",
         "- If the change is wrong, call `revert_task`, then fix it yourself or delegate again with a sharper task.",
-        "- After reviewing a delegated task, call `report_outcome` with its delivery: independent = passed the needed verification and neither the cloud agent nor the user changed the code; assisted = the local work survived into the final result but was fixed, completed or integrated by someone else; partial = usable code, but still unfinished or not passing; failed = reverted, abandoned or rewritten.",
+        "- After reviewing a delegated task, call `report_outcome` with its delivery: independent = passed the needed verification and neither the cloud agent nor the user changed the code; assisted = the local work survived into the final result but was fixed, completed or integrated by someone else; partial = usable code, but still unfinished or not passing; failed = reverted, abandoned or rewritten. Pass `delegate_again` too (would you delegate a similar task again: yes / split = split it smaller first / no) and, unless it was done right the first time, `shortfall_cause` (unclear_task / model_limit / task_too_large / verify_or_env / other).",
     ]
     .join("\n")
 }
@@ -240,6 +240,23 @@ mod tests {
             "not in the diff:",
             "diff omitted:",
             "600 lines and 48000 bytes or less",
+        ] {
+            assert!(g.contains(word), "{word}");
+        }
+    }
+
+    #[test]
+    fn guidance_mentions_the_report_outcome_judgements() {
+        let g = guidance();
+        for word in [
+            "shortfall_cause",
+            "unclear_task",
+            "model_limit",
+            "task_too_large",
+            "verify_or_env",
+            "delegate_again",
+            "split = split it smaller first",
+            "unless it was done right the first time",
         ] {
             assert!(g.contains(word), "{word}");
         }

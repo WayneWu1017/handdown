@@ -20,11 +20,12 @@ pub struct LlmEdits {
 pub struct HardwareEdits {
     pub gpu: Option<String>,
     pub vram_gb: Option<u32>,
+    pub ram_gb: Option<u32>,
 }
 
 impl HardwareEdits {
     pub fn is_empty(&self) -> bool {
-        self.gpu.is_none() && self.vram_gb.is_none()
+        self.gpu.is_none() && self.vram_gb.is_none() && self.ram_gb.is_none()
     }
 }
 
@@ -94,7 +95,7 @@ pub fn apply_llm_edits(existing: Option<&str>, edits: &LlmEdits) -> Result<Strin
 }
 
 /// Write `[hardware]` while keeping the rest of the file and its comments.
-/// An empty GPU and zero VRAM are written as explicit unset values.
+/// An empty GPU and zero VRAM / RAM are written as explicit unset values.
 pub fn apply_hardware_edits(
     existing: Option<&str>,
     edits: &HardwareEdits,
@@ -114,13 +115,21 @@ pub fn apply_hardware_edits(
         set_str(table, "gpu", gpu.trim());
     }
     if let Some(vram_gb) = edits.vram_gb {
-        let mut new = toml_edit::Value::from(i64::from(vram_gb));
-        if let Some(Item::Value(old)) = table.get("vram_gb") {
-            *new.decor_mut() = old.decor().clone();
-        }
-        table.insert("vram_gb", Item::Value(new));
+        set_u64(table, "vram_gb", u64::from(vram_gb));
+    }
+    if let Some(ram_gb) = edits.ram_gb {
+        set_u64(table, "ram_gb", u64::from(ram_gb));
     }
     Ok(format!("{bom}{}", keep_eol(body, doc.to_string())))
+}
+
+/// Set an integer key; an existing value keeps its surrounding whitespace and comment.
+fn set_u64(table: &mut dyn TableLike, key: &str, value: u64) {
+    let mut new = toml_edit::Value::from(value as i64);
+    if let Some(Item::Value(old)) = table.get(key) {
+        *new.decor_mut() = old.decor().clone();
+    }
+    table.insert(key, Item::Value(new));
 }
 
 /// Write `[web] exa_api_key` (trimmed; blank clears it), leaving the rest as it is.
@@ -190,6 +199,7 @@ mod tests {
             &HardwareEdits {
                 gpu: Some("  RTX 5060 Ti  ".into()),
                 vram_gb: Some(16),
+                ram_gb: Some(31),
             },
         )
         .unwrap();
@@ -197,16 +207,19 @@ mod tests {
         assert!(out.contains("model = \"x\" # keep"), "{out}");
         assert!(out.contains("gpu = \"RTX 5060 Ti\" # gpu comment"), "{out}");
         assert!(out.contains("vram_gb = 16"), "{out}");
+        assert!(out.contains("ram_gb = 31"), "{out}");
         let cleared = apply_hardware_edits(
             Some(&out),
             &HardwareEdits {
                 gpu: Some(String::new()),
                 vram_gb: Some(0),
+                ram_gb: Some(0),
             },
         )
         .unwrap();
         assert!(cleared.contains("gpu = \"\""), "{cleared}");
         assert!(cleared.contains("vram_gb = 0"), "{cleared}");
+        assert!(cleared.contains("ram_gb = 0"), "{cleared}");
     }
 
     #[test]

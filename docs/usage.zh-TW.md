@@ -15,13 +15,13 @@ handdown config --base-url http://100.64.0.5:47831/v1 --model iq3_s --api-key KE
                                         # 帶旗標就不問，只寫給的值（腳本用）；--api-key "" 清除
                                         # 注意：api key 寫在指令列會留在 shell 歷史裡；自己用就走上面的互動模式（輸入時不回顯）
 handdown config --show                # 顯示目前生效的值和設定檔位置（api key 只顯示有沒有設定），以及實際會送哪些推理欄位
-handdown config --gpu "NVIDIA GeForce RTX 5060 Ti" --vram-gb 16
-                                      # 把 GPU 名稱和總 VRAM（GiB）寫到 [hardware]；--gpu "" 或 --vram-gb 0 可清除一項
+handdown config --gpu "NVIDIA GeForce RTX 5060 Ti" --vram-gb 16 --ram-gb 32
+                                      # 把 GPU 名稱、總 VRAM 和系統 RAM（GiB）寫到 [hardware]；--gpu "" 或 --vram-gb 0 / --ram-gb 0 可清除一項
 ```
 
-它只改全域設定檔 `[llm]` 的這四個鍵，有輸入 Exa 金鑰時再寫 `[web] exa_api_key`（見[上網搜尋](#上網搜尋選配)），有輸入 GPU 或 VRAM 時寫 `[hardware]`（在 Exa 金鑰之前問，只有 server 在遠端或偵測不到時才問）；檔案裡的註解和其他設定都保留。互動模式問 model 之前會先向 server 查一次模型清單當提示。寫完會對 `<base_url>/models` 試連一次：連不上只警告，值照樣存。`limits`、`reasoning_effort` 等其他設定要手動編輯（見下面的範例檔）。**換 server 後，已經開著的 Claude Code / Codex 要重開才會用新設定。**
+它只改全域設定檔 `[llm]` 的這四個鍵，有輸入 Exa 金鑰時再寫 `[web] exa_api_key`（見[上網搜尋](#上網搜尋選配)），有輸入 GPU、VRAM 或 RAM 時寫 `[hardware]`（在 Exa 金鑰之前問，只有 server 在遠端或偵測不到時才問）；檔案裡的註解和其他設定都保留。互動模式問 model 之前會先向 server 查一次模型清單當提示。寫完會對 `<base_url>/models` 試連一次：連不上只警告，值照樣存。`limits`、`reasoning_effort` 等其他設定要手動編輯（見下面的範例檔）。**換 server 後，已經開著的 Claude Code / Codex 要重開才會用新設定。**
 
-全域設定檔的 `[hardware]` 紀錄 server 使用的 GPU 名稱和總 VRAM（GiB）。請用 `handdown config --gpu/--vram-gb` 設定，不必手改 TOML；GPU 名稱為空或 `vram_gb = 0` 表示未知。這些值會附在每一筆新紀錄上，也用來分組 `stats --export` 的輸出。local server 可以用 `nvidia-smi` 偵測；手動設定的值優先，remote server 不會觸發偵測這台執行 CLI 的電腦的 GPU。用 `handdown config` 把位址換到另一台電腦時（所有本機位址都算這一台），兩個值會清除；同一次指令有給新值的以指令為準。
+全域設定檔的 `[hardware]` 紀錄 server 使用的 GPU 名稱、總 VRAM 和系統 RAM（GiB）。請用 `handdown config --gpu/--vram-gb/--ram-gb` 設定，不必手改 TOML；GPU 名稱為空、`vram_gb = 0` 或 `ram_gb = 0` 表示未知。這些值會附在每一筆新紀錄上，也用來分組 `stats --export` 的輸出。local server 可以用 `nvidia-smi` 偵測 GPU 與 VRAM，RAM 則從系統偵測（Windows `GlobalMemoryStatusEx`、Linux `/proc/meminfo`，其他系統為未知），四捨五入到 GiB、不往上湊成 2 的次方；RAM 偵測不依賴 nvidia-smi 是否成功。手動設定的值優先，remote server 不會觸發偵測這台執行 CLI 的電腦的 GPU（它的 RAM 永遠只用設定值）。用 `handdown config` 把位址換到另一台電腦時（所有本機位址都算這一台），三個值會清除；同一次指令有給新值的以指令為準。
 
 | | Windows | Linux |
 |---|---|---|
@@ -381,7 +381,7 @@ tool_timeout_sec = 120
 | `cancel_task` | 中止任務，最多等 10 秒讓它收尾，已經做的修改會保留。任務已經結束時會回傳它實際的狀態 |
 | `revert_task` | 還原任務改過的檔案。任務結束後又被別人改過的檔案會跳過，只在指令執行期間變動的檔案會保留；加 `force=true` 才一併處理 |
 | `handdown_status` | 檢查 Strata 連不連得上，列出執行中的任務和各自的進度，以及這個 session 裡等你回答（`needs_input`）的任務 |
-| `report_outcome` | 檢視已委派任務後，紀錄結果。參數有 `task_id`；`delivery`（`independent`/`assisted`/`partial`/`failed`）、`task_type` 和 `size` 至少要給一項。delivery 描述最終結果如何產生，type 和 size 可修正先前的分類。修正另存到 `corrections.jsonl`，`stats --tasks` 和 `stats --export` 會使用 |
+| `report_outcome` | 檢視已委派任務後，紀錄結果。參數有 `task_id`；`delivery`（`independent`/`assisted`/`partial`/`failed`）、`task_type`、`size`、`shortfall_cause`（`unclear_task`/`model_limit`/`task_too_large`/`verify_or_env`/`other`，任務沒有第一次就做對的主要原因；第一次就做對就不用填）和 `delegate_again`（`yes`/`split`＝先拆小再委派/`no`，會不會再委派類似任務）至少要給一項。delivery 描述最終結果如何產生，type 和 size 可修正先前的分類，但不應因為結果好壞而改。修正另存到 `corrections.jsonl`，`stats --tasks` 和 `stats --export` 會使用 |
 
 任務還在跑的時候，回傳的文字會附上進度：
 
@@ -452,7 +452,7 @@ note: parse_percent now returns Result ...
 | `cancelled` | 任務被取消 | 叫 continue_task 恢復，或 revert_task 復原 |
 | `other` | 以上都不是（例如被中斷） | 讀下面的說明 |
 
-**每一輪都會留下來。** 每一輪結束時，handdown 會往 `<data>/stats.jsonl` 附加一行數字，並把這一輪的報告存成任務資料夾（`<專案>/.handdown/tasks/<task_id>/`）裡的 `report-<輪次>.txt`。紀錄裡只有數字與識別資訊：handdown 版號、任務 id 與專案路徑、是這個任務的第幾輪、開始與結束時間、最終狀態與失敗種類、模型名稱、輪數、工具呼叫次數、驗證次數、各階段花的時間，以及 prompt / cached token 數。較新的紀錄還會有 server、推理等級、context window、peak context、completion tokens、最大工具呼叫次數、任務類型與大小、異動檔案數、新增與刪除行數、語言，以及 `[hardware]` 的 GPU 和 VRAM。**不含任務文字、程式碼、指令內容或指令輸出。** 程序被殺掉的那一輪不記；舊任務不回填；紀錄寫不進去（例如資料目錄唯讀）不會影響任務結果。程序被殺留下的半行會直接跳過，不會混進下一筆。
+**每一輪都會留下來。** 每一輪結束時，handdown 會往 `<data>/stats.jsonl` 附加一行數字，並把這一輪的報告存成任務資料夾（`<專案>/.handdown/tasks/<task_id>/`）裡的 `report-<輪次>.txt`。紀錄裡只有數字與識別資訊：handdown 版號、任務 id 與專案路徑、是這個任務的第幾輪、開始與結束時間、最終狀態與失敗種類、模型名稱、輪數、工具呼叫次數、驗證次數、各階段花的時間，以及 prompt / cached token 數。較新的紀錄還會有 server、推理等級、context window、peak context、completion tokens、最大工具呼叫次數、任務類型與大小、異動檔案數、新增與刪除行數、語言，以及 `[hardware]` 的 GPU、VRAM 和系統 RAM。**不含任務文字、程式碼、指令內容或指令輸出。** 程序被殺掉的那一輪不記；舊任務不回填；紀錄寫不進去（例如資料目錄唯讀）不會影響任務結果。程序被殺留下的半行會直接跳過，不會混進下一筆。
 
 `handdown stats` 把這些紀錄彙總起來：
 
@@ -464,6 +464,8 @@ handdown stats --json            # 同樣的數字，印成 JSON
 handdown stats --tasks           # 按最新任務排序，附狀態、delivery 和專案
 handdown stats mark TASK_ID --delivery independent --type cross_file --size medium
                                  # 用命令列記下相同的審查者判斷
+handdown stats mark TASK_ID --shortfall-cause model_limit --delegate-again split
+                                 # 兩個事後回報的判斷；五個欄位至少要給一項
 handdown stats --export          # 在目前目錄寫出 handdown-export.json
 handdown stats --export results.json
                                  # 指定檔案；已有檔案會被覆蓋
@@ -486,11 +488,11 @@ skipped 2 unreadable lines
 - 失敗次數以任務最後一輪計算，多到少排；`time per task` 是每個任務所有輪次的總時間（median 與 P90 用 nearest rank）；`time:` 只列四捨五入後 ≥1% 的階段、多到少排，格式同報告的 `time:`；`prompt cache hit` 只計算伺服器有回報 cache 資訊的那幾輪。
 - `skipped` 是讀不出來的行數。
 
-`stats --tasks` 以最新任務為先，列出狀態、delivery 和專案。`stats mark` 和 `report_outcome` 工具一樣，把 delivery、任務類型和大小的修正記到 `<data>/corrections.jsonl`；使用最新的修正，不改不變的 run 紀錄。
+`stats --tasks` 以最新任務為先，列出狀態、delivery 和專案。`stats mark` 和 `report_outcome` 工具一樣，把 delivery、任務類型、大小、shortfall cause 和 delegate again 的判斷記到 `<data>/corrections.jsonl`；使用最新的修正，不改不變的 run 紀錄。早於任務最後一輪的判斷和 delivery 一樣視為過期。
 
 `stats --export [FILE]` 寫出分組 JSON，並把相同的 groups 印成終端機表格（只有次數，沒有百分比），最後印出 skipped 任務數和檔案路徑。沒給 `FILE` 時，覆蓋目前目錄的 `handdown-export.json`。`--last` 和 `--project` 與 summary 選擇相同的任務；`--export` 不能和 `--json` 或 `--tasks` 一起使用。
 
-每個 group 由 `server`、`gpu`、`vram_gb`、`model`、`reasoning`、`context_window`、`task_type`、`size` 和 `language` 來識別。它包含排序後去重的 `handdown_versions`（不含 build hash）、`tasks`、`continued`、verify 次數（`success`、`unverified`，失敗種類只列非零者），所有五個 delivery 次數（`independent`、`assisted`、`partial`、`failed`、`unconfirmed`），以及 `secs`、`turns`、`tool_calls`、`max_tool_calls`、`peak_context`、`completion_tokens`、`files` 和 `lines`（新增 + 刪除）的 nearest-rank medians。缺少的值是 `null`；未知的任務類型和大小是 `unspecified`。同 task id 的 runs 會合併：秒數、輪數、工具呼叫次數和 completion tokens 相加，files 和 lines 取最後一輪，`max_tool_calls` 取最後一輪，`peak_context` 取所有輪次的最大值。檔案的 `note` 說明 verify 是任務當時的結果，delivery 則是事後回報。
+匯出格式為 2（從 `ram_gb` 和兩個判斷次數物件開始）。每個 group 由 `server`、`gpu`、`vram_gb`、`ram_gb`、`model`、`reasoning`、`context_window`、`task_type`、`size` 和 `language` 來識別。它包含排序後去重的 `handdown_versions`（不含 build hash）、`tasks`、`continued`、verify 次數（`success`、`unverified`，失敗種類只列非零者），所有五個 delivery 次數（`independent`、`assisted`、`partial`、`failed`、`unconfirmed`），以及只在 JSON 裡、所有鍵都會出現的兩個事後判斷次數物件：`shortfall_cause`（`unclear_task`、`model_limit`、`task_too_large`、`verify_or_env`、`other`）和 `delegate_again`（`yes`、`split`、`no`），各自另有 `unreported` 計算沒有（或已過期）判斷的任務，以及 `secs`、`turns`、`tool_calls`、`max_tool_calls`、`peak_context`、`completion_tokens`、`files` 和 `lines`（新增 + 刪除）的 nearest-rank medians。缺少的值是 `null`；未知的任務類型和大小是 `unspecified`。同 task id 的 runs 會合併：秒數、輪數、工具呼叫次數和 completion tokens 相加，files 和 lines 取最後一輪，`max_tool_calls` 取最後一輪，`peak_context` 取所有輪次的最大值。檔案的 `note` 說明 verify 是任務當時的結果，delivery、shortfall_cause 和 delegate_again 則是事後回報。
 
 export 不包含專案名稱與路徑、任務文字、task id 和時間。外觀像路徑的 model 名稱會縮短成最後一個元件（`D:\m\x.gguf`、`/home/a/x.gguf`、`~/m/x`、`x.gguf`），`Qwen/Qwen3-32B` 這類 id 會保留。沒有任何一輪含 `server` 的舊紀錄任務，以及最後狀態是 `needs_input` 的任務會被略過並計入 skipped；skipped 次數只印在終端機，不寫進 JSON。沒有可 export 的內容時不寫檔案，命令會說明原因。group 排序固定。
 
