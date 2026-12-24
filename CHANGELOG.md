@@ -5,6 +5,13 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- When verify or check output is too long to show in full and four or more tests fail for the
+  same cause, the excerpt shows the first failure, how many there are and a few test names,
+  and leaves more room for the other failures. Recognised: `cargo test`, pytest, `go test`
+  without `-v`, and Jest. Other output is excerpted as before.
+
 ### Fixed
 
 - On Windows, a verify or check command that starts with `gradlew` or `mvnw` now runs when
