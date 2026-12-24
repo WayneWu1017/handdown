@@ -134,6 +134,8 @@ pub async fn run_verify_cancellable(
     cancel: &CancellationToken,
     env: &[(String, String)],
 ) -> VerifyResult {
+    #[cfg(windows)]
+    let cmd = &*with_local_wrapper(cmd, cwd);
     let mut command = process_wrap::tokio::CommandWrap::from(shell_command(cmd));
     command
         .command_mut()
@@ -325,6 +327,31 @@ async fn drain(readers: &mut JoinSet<()>, limit: Duration) -> bool {
     .is_ok()
 }
 
+/// `cmd` with `.\` put before a leading `gradlew` / `mvnw` that `cwd` has a script for.
+/// With `NoDefaultCurrentDirectoryInExePath` set (Claude Code sets it), cmd.exe does not
+/// look in the current directory, so the bare name is not found. Only these two names are
+/// touched: the search itself stays off, so no other file in the project can be picked up.
+#[cfg(windows)]
+fn with_local_wrapper<'a>(cmd: &'a str, cwd: &Path) -> std::borrow::Cow<'a, str> {
+    let line = cmd.trim_start();
+    let end = line
+        .find(|c: char| c.is_whitespace() || "&|<>".contains(c))
+        .unwrap_or(line.len());
+    let name = line[..end].to_ascii_lowercase();
+    let scripts: &[&str] = match name.as_str() {
+        "gradlew" | "gradlew.bat" => &["gradlew.bat"],
+        "mvnw" => &["mvnw.cmd", "mvnw.bat"],
+        "mvnw.cmd" => &["mvnw.cmd"],
+        "mvnw.bat" => &["mvnw.bat"],
+        _ => return cmd.into(),
+    };
+    if scripts.iter().any(|script| cwd.join(script).is_file()) {
+        format!(".\\{line}").into()
+    } else {
+        cmd.into()
+    }
+}
+
 #[cfg(windows)]
 fn shell_command(cmd: &str) -> tokio::process::Command {
     let mut c = tokio::process::Command::new("cmd");
@@ -483,6 +510,46 @@ mod tests {
         ProjectConfig {
             verify: verify.map(String::from),
             ..Default::default()
+        }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn bare_wrapper_runs_without_current_directory_search() {
+        let d = tempfile::tempdir().unwrap();
+        for name in ["gradlew.bat", "mvnw.cmd"] {
+            std::fs::write(d.path().join(name), "@echo wrapper-ran %*\r\n").unwrap();
+        }
+        let env = [("NoDefaultCurrentDirectoryInExePath".into(), "1".into())];
+        for cmd in [
+            "gradlew test",
+            "GradleW.bat test",
+            "  mvnw test",
+            "gradlew&echo done",
+        ] {
+            let r = run_verify(cmd, d.path(), Duration::from_secs(30), &env).await;
+            assert_eq!(r.exit_code, Some(0), "{cmd}: {}", r.tail);
+            assert!(r.tail.contains("wrapper-ran"), "{cmd}: {}", r.tail);
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_a_wrapper_that_is_there_gets_the_prefix() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(with_local_wrapper("gradlew test", d.path()), "gradlew test");
+        std::fs::write(d.path().join("gradlew.bat"), "").unwrap();
+        assert_eq!(
+            with_local_wrapper("gradlew test", d.path()),
+            ".\\gradlew test"
+        );
+        for cmd in [
+            ".\\gradlew test",
+            "gradlew-x test",
+            "echo gradlew",
+            "mvnw test",
+        ] {
+            assert_eq!(with_local_wrapper(cmd, d.path()), cmd);
         }
     }
 

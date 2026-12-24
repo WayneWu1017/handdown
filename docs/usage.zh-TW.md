@@ -21,7 +21,7 @@ handdown config --gpu "NVIDIA GeForce RTX 5060 Ti" --vram-gb 16
 
 它只改全域設定檔 `[llm]` 的這四個鍵，有輸入 Exa 金鑰時再寫 `[web] exa_api_key`（見[上網搜尋](#上網搜尋選配)），有輸入 GPU 或 VRAM 時寫 `[hardware]`（在 Exa 金鑰之前問，只有 server 在遠端或偵測不到時才問）；檔案裡的註解和其他設定都保留。互動模式問 model 之前會先向 server 查一次模型清單當提示。寫完會對 `<base_url>/models` 試連一次：連不上只警告，值照樣存。`limits`、`reasoning_effort` 等其他設定要手動編輯（見下面的範例檔）。**換 server 後，已經開著的 Claude Code / Codex 要重開才會用新設定。**
 
-全域設定檔的 `[hardware]` 紀錄 server 使用的 GPU 名稱和總 VRAM（GiB）。請用 `handdown config --gpu/--vram-gb` 設定，不必手改 TOML；GPU 名稱為空或 `vram_gb = 0` 表示未知。這些值會附在每一筆新紀錄上，也用來分組 `stats --export` 的輸出。local server 可以用 `nvidia-smi` 偵測；手動設定的值優先，remote server 不會觸發偵測這台執行 CLI 的電腦的 GPU。
+全域設定檔的 `[hardware]` 紀錄 server 使用的 GPU 名稱和總 VRAM（GiB）。請用 `handdown config --gpu/--vram-gb` 設定，不必手改 TOML；GPU 名稱為空或 `vram_gb = 0` 表示未知。這些值會附在每一筆新紀錄上，也用來分組 `stats --export` 的輸出。local server 可以用 `nvidia-smi` 偵測；手動設定的值優先，remote server 不會觸發偵測這台執行 CLI 的電腦的 GPU。用 `handdown config` 把位址換到另一台電腦時（所有本機位址都算這一台），兩個值會清除；同一次指令有給新值的以指令為準。
 
 | | Windows | Linux |
 |---|---|---|

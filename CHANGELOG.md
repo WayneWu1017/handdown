@@ -5,6 +5,14 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Fixed
+
+- On Windows, a verify or check command that starts with `gradlew` or `mvnw` now runs when
+  `NoDefaultCurrentDirectoryInExePath` is set (as it is under Claude Code).
+- `handdown config` clears the recorded GPU and VRAM when the server address moves to another
+  computer, so a remote server's values no longer override detection after you switch back.
+  Values given with `--gpu` / `--vram-gb` in the same command are kept.
+
 ## v0.18.0 - 2026-12-23
 
 ### Added
