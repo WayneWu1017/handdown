@@ -66,6 +66,25 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual(total("delivery", "unconfirmed"), 3)
         self.assertEqual(total("delivery", "failed"), 0)
 
+    def test_size_follows_the_delegate_task_definition(self):
+        for lines, files, size in (
+            (401, None, "large"), (400, 7, "large"), (400, 6, "medium"), (101, None, "medium"),
+            (101, 2, "medium"), (100, 2, "small"), (100, 3, "medium"), (100, None, "unspecified"),
+            (0, 1, "unspecified"), (None, 9, "unspecified"),
+        ):
+            with self.subTest(lines=lines, files=files):
+                self.assertEqual(cfr.task_size(lines, files), size)
+
+    def test_rows_are_grouped_by_size_using_the_file_counts(self):
+        groups = convert_report(REPORT, NAME, {"任務 2": 2})["groups"]
+        self.assertEqual({(x["task_type"], x["size"]) for x in groups},
+                         {("cross_file", "medium"), ("data_script", "small"),
+                          ("ui", "unspecified"), ("tests", "unspecified")})
+
+    def test_a_file_count_for_a_missing_row_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "Task 9"):
+            convert_report(REPORT, NAME, {"Task 9": 2})
+
     def test_header_values(self):
         g = convert_report(REPORT, "2026-01-02-v0.9.0-x.md")["groups"][0]
         self.assertEqual((g["gpu"], g["vram_gb"], g["ram_gb"], g["server"], g["model"]),
@@ -119,6 +138,8 @@ class ConvertTests(unittest.TestCase):
             field = root / "docs/reports/field"
             field.mkdir(parents=True)
             (field / NAME).write_text(REPORT, encoding="utf-8")
+            (root / cfr.FILE_COUNTS).parent.mkdir(parents=True)
+            (root / cfr.FILE_COUNTS).write_text("{}", encoding="utf-8")
             saved_root, saved_out = cfr.REPO_ROOT, cfr.SUBMISSION_DIR
             cfr.REPO_ROOT, cfr.SUBMISSION_DIR = root, out
             try:

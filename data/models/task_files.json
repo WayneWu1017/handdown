@@ -1,0 +1,38 @@
+{
+  "2026-12-02-v0.1.0-rust-tauri-svelte": {
+    "Task 1": 6
+  },
+  "2026-12-04-v0.1.0-rust-tauri-windows-service": {
+    "Task 7": 2,
+    "Task 10": 2
+  },
+  "2026-12-10-v0.4.0-rust-tauri-vanilla": {
+    "1 設定欄位與指令腳本": 3,
+    "9 說明文件": 2,
+    "12 啟動載入與後端指令": 3
+  },
+  "2026-12-11-v0.5.1-rust-tauri-svelte": {
+    "Task 1": 1,
+    "Task 4": 2
+  },
+  "2026-12-12-v0.6.0-rust-tokio-mcp": {
+    "Task 6": 3,
+    "Task 9": 4
+  },
+  "2026-12-16-v0.12.0-vue-aspnetcore": {
+    "Task 1": 1
+  },
+  "2026-12-17-v0.12.0-vue-aspnetcore": {
+    "Task 1": 5
+  },
+  "2026-12-18-v0.12.0-dotnet-vue": {
+    "Task 3": 10
+  },
+  "2026-12-20-v0.12.1-rust-tokio-mcp": {
+    "Task 2": 5
+  },
+  "2026-12-22-v0.14.0-rust-tokio-mcp": {
+    "Task 4": 8,
+    "Task 7": 2
+  }
+}

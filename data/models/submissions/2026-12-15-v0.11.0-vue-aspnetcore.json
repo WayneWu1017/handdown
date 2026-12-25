@@ -11,7 +11,7 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "cross_file",
-      "size": "unspecified",
+      "size": "large",
       "language": null,
       "handdown_versions": [
         "0.11.0"
@@ -62,7 +62,7 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "tests",
-      "size": "unspecified",
+      "size": "medium",
       "language": null,
       "handdown_versions": [
         "0.11.0"
@@ -113,7 +113,7 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "ui",
-      "size": "unspecified",
+      "size": "large",
       "language": null,
       "handdown_versions": [
         "0.11.0"

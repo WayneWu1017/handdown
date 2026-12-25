@@ -11,7 +11,7 @@
       "reasoning": "high",
       "context_window": null,
       "task_type": "ui",
-      "size": "unspecified",
+      "size": "large",
       "language": null,
       "handdown_versions": [
         "0.8.0"
