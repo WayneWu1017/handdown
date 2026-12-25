@@ -132,6 +132,7 @@ impl StreamAccumulator {
                 content: (!self.content.is_empty()).then_some(self.content),
                 tool_calls: (!tool_calls.is_empty()).then_some(tool_calls),
                 tool_call_id: None,
+                asks_cloud: false,
             },
             prompt_tokens: self.prompt_tokens,
             completion_tokens: self.completion_tokens,

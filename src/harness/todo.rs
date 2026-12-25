@@ -275,6 +275,7 @@ mod tests {
                 },
             }]),
             tool_call_id: None,
+            asks_cloud: false,
         }
     }
 

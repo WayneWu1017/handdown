@@ -314,8 +314,6 @@ pub(super) struct Run {
     screens: Screens,
 }
 
-/// The tool result of an accepted `ask_cloud` call. Saved conversations are read back by this
-/// exact text (`questions_in`, `awaits_answer`): changing it forgets the questions of old tasks.
 /// The least time left for screen problems to be worth sending back to the model.
 /// Added to the feedback when the verify command ran out of time instead of failing.
 const VERIFY_TIMEOUT_HINT: &str = "\nThe command did not fail; it hung until it was stopped. In a test run \
@@ -324,7 +322,13 @@ Look for locks held across a wait, threads or tasks that are never joined or sig
 never closed, then fix that instead of running the same command again.";
 
 const MIN_FIX_ROUND: Duration = Duration::from_secs(30);
+/// The tool result the model sees for an accepted `ask_cloud` call. Saved conversations mark
+/// that message with `asks_cloud`, so this wording is free to change.
 const QUESTION_SENT: &str =
+    "Question sent. The task pauses now; the answer arrives in the next message.";
+/// What `QUESTION_SENT` said up to v0.20.0, when a saved question was told by its text
+/// alone. Never change it: tasks paused by those versions have nothing else to go by.
+const LEGACY_QUESTION_SENT: &str =
     "Question sent. The task pauses now; the answer arrives in the next message.";
 const MAX_QUESTION_CHARS: usize = 1000;
 
@@ -334,15 +338,45 @@ pub(crate) fn awaits_answer(history: &[ChatMessage]) -> bool {
         .iter()
         .rev()
         .take_while(|m| m.role == "tool")
-        .any(|m| m.content.as_deref() == Some(QUESTION_SENT))
+        .any(is_question)
+}
+
+/// Whether a saved message is the result of an accepted question.
+fn is_question(m: &ChatMessage) -> bool {
+    m.role == "tool" && (m.asks_cloud || m.content.as_deref() == Some(LEGACY_QUESTION_SENT))
 }
 
 /// How many questions a saved conversation has had accepted.
 fn questions_in(history: &[ChatMessage]) -> u32 {
-    history
-        .iter()
-        .filter(|m| m.role == "tool" && m.content.as_deref() == Some(QUESTION_SENT))
-        .count() as u32
+    history.iter().filter(|m| is_question(m)).count() as u32
+}
+
+#[cfg(test)]
+mod question_tests {
+    use super::*;
+
+    /// A tool result as a version without `asks_cloud` saved it.
+    const SAVED_BY_V0_20: &str = r#"{"role":"tool","content":"Question sent. The task pauses now; the answer arrives in the next message.","tool_call_id":"c1"}"#;
+
+    #[test]
+    fn a_question_saved_before_the_flag_is_still_known() {
+        let history = [serde_json::from_str::<ChatMessage>(SAVED_BY_V0_20).unwrap()];
+        assert!(!history[0].asks_cloud);
+        assert!(awaits_answer(&history));
+        assert_eq!(questions_in(&history), 1);
+    }
+
+    #[test]
+    fn a_flagged_question_is_known_whatever_it_says() {
+        let mut question = ChatMessage::tool_result("c1", "some later wording");
+        question.asks_cloud = true;
+        let history = [question, ChatMessage::tool_result("c2", "ok")];
+        assert!(awaits_answer(&history));
+        assert_eq!(questions_in(&history), 1);
+        let answered = [history[0].clone(), ChatMessage::user("yes")];
+        assert!(!awaits_answer(&answered));
+        assert_eq!(questions_in(&answered), 1);
+    }
 }
 
 /// How long the "what is left" turn may take; the task's own time budget is not used for it.
@@ -697,7 +731,10 @@ impl Run {
                     "arguments": call.function.arguments,
                     "result": result.chars().take(500).collect::<String>(),
                 }));
-                messages.push(ChatMessage::tool_result(&call.id, result));
+                let asks_cloud = call.function.name == "ask_cloud" && result == QUESTION_SENT;
+                let mut reply = ChatMessage::tool_result(&call.id, result);
+                reply.asks_cloud = asks_cloud;
+                messages.push(reply);
             }
             if let Some(name) = repeats.filter(|_| self.pending_question.is_none()) {
                 // Appended only after every tool result of the batch, never inserted.

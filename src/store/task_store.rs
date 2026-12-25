@@ -173,7 +173,11 @@ impl TaskStore {
         }
         let mut text = String::new();
         for m in msgs {
-            text.push_str(&serde_json::to_string(m)?);
+            let mut line = serde_json::to_value(m)?;
+            if m.asks_cloud {
+                line["asks_cloud"] = true.into();
+            }
+            text.push_str(&line.to_string());
             text.push('\n');
         }
         let mut f = std::fs::OpenOptions::new()

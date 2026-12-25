@@ -30,6 +30,12 @@ async fn a_question_pauses_the_task_without_verify() {
     }
     assert_eq!(b.requests().len(), 2);
     assert_consistent(&saved(&e));
+    // The mark is in the saved conversation, and not in what a model server is sent.
+    let marked: Vec<_> = saved(&e).into_iter().filter(|m| m.asks_cloud).collect();
+    assert_eq!(marked.len(), 1);
+    assert_eq!(marked[0].role, "tool");
+    let sent = serde_json::to_string(&marked[0]).unwrap();
+    assert!(!sent.contains("asks_cloud"), "{sent}");
 }
 
 #[tokio::test]

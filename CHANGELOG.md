@@ -5,6 +5,11 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- A saved `ask_cloud` question is now marked in the conversation instead of being recognised
+  by its wording; tasks paused by earlier versions are still recognised.
+
 ## v0.20.0 - 2026-12-25
 
 ### Added
