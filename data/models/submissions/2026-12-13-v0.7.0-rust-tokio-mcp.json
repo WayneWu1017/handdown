@@ -11,23 +11,22 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "cross_file",
-      "size": "unspecified",
+      "size": "large",
       "language": null,
       "handdown_versions": [
         "0.7.0"
       ],
-      "tasks": 3,
+      "tasks": 1,
       "continued": 0,
       "verify": {
-        "success": 1,
-        "verify_failed": 2
+        "verify_failed": 1
       },
       "delivery": {
         "independent": 0,
         "assisted": 0,
         "partial": 0,
         "failed": 0,
-        "unconfirmed": 3
+        "unconfirmed": 1
       },
       "shortfall_cause": {
         "unclear_task": 0,
@@ -35,23 +34,23 @@
         "task_too_large": 0,
         "verify_or_env": 0,
         "other": 0,
-        "unreported": 3
+        "unreported": 1
       },
       "delegate_again": {
         "yes": 0,
         "split": 0,
         "no": 0,
-        "unreported": 3
+        "unreported": 1
       },
       "median": {
-        "secs": 131,
-        "turns": 56,
-        "tool_calls": 71,
+        "secs": 451,
+        "turns": 146,
+        "tool_calls": 183,
         "max_tool_calls": null,
-        "peak_context": 80100,
-        "completion_tokens": 12900,
+        "peak_context": 167400,
+        "completion_tokens": 70700,
         "files": null,
-        "lines": 225
+        "lines": 917
       }
     },
     {
@@ -62,8 +61,8 @@
       "model": "qwen4-nvfp4",
       "reasoning": null,
       "context_window": null,
-      "task_type": "single_file",
-      "size": "unspecified",
+      "task_type": "cross_file",
+      "size": "medium",
       "language": null,
       "handdown_versions": [
         "0.7.0"
@@ -71,7 +70,8 @@
       "tasks": 2,
       "continued": 0,
       "verify": {
-        "verify_failed": 2
+        "success": 1,
+        "verify_failed": 1
       },
       "delivery": {
         "independent": 0,
@@ -95,12 +95,114 @@
         "unreported": 2
       },
       "median": {
+        "secs": 113,
+        "turns": 23,
+        "tool_calls": 38,
+        "max_tool_calls": null,
+        "peak_context": 32600,
+        "completion_tokens": 9900,
+        "files": null,
+        "lines": 204
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "single_file",
+      "size": "large",
+      "language": null,
+      "handdown_versions": [
+        "0.7.0"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "verify_failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 1
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 1
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      },
+      "median": {
         "secs": 101,
+        "turns": 47,
+        "tool_calls": 58,
+        "max_tool_calls": null,
+        "peak_context": 49900,
+        "completion_tokens": 14400,
+        "files": null,
+        "lines": 450
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "single_file",
+      "size": "medium",
+      "language": null,
+      "handdown_versions": [
+        "0.7.0"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "verify_failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 1
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 1
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      },
+      "median": {
+        "secs": 155,
         "turns": 30,
         "tool_calls": 35,
         "max_tool_calls": null,
         "peak_context": 36500,
-        "completion_tokens": 14400,
+        "completion_tokens": 19800,
         "files": null,
         "lines": 272
       }

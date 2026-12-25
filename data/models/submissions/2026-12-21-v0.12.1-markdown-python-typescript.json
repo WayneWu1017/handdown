@@ -11,7 +11,7 @@
       "reasoning": "medium",
       "context_window": 262144,
       "task_type": "data_script",
-      "size": "unspecified",
+      "size": "large",
       "language": null,
       "handdown_versions": [
         "0.12.1"
@@ -62,7 +62,7 @@
       "reasoning": "medium",
       "context_window": 262144,
       "task_type": "tests",
-      "size": "unspecified",
+      "size": "medium",
       "language": null,
       "handdown_versions": [
         "0.12.1"

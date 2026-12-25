@@ -10,6 +10,10 @@ Only reports whose filename version is at most v0.19 (or `old`) are converted;
 newer field reports are exported directly and must not be converted. `--check`
 compares with the files on disk and fails on drift, missing files or stray
 field-report submissions.
+
+Sizes follow delegate_task's definition, applied to the finished line count of
+the report row. data/models/task_files.json gives the number of files a row
+touched, for the rows where the report does not and the size depends on it.
 """
 import argparse
 import json
@@ -28,6 +32,7 @@ from export_benchmarks import (
 )
 
 SUBMISSION_DIR = Path("data/models/submissions")
+FILE_COUNTS = Path("data/models/task_files.json")
 
 NOTE = ("Converted from a field report; verify is the native status in the report, "
         "delivery is its delivery classification.")
@@ -185,6 +190,20 @@ def _lines(cell: str) -> int | None:
     return int(match.group(1).replace(",", "")) + int(match.group(2).replace(",", "")) if match else None
 
 
+def task_size(lines: int | None, files: int | None) -> str:
+    """delegate_task's size definition. A row without a line count (or with none
+    changed), or a short one whose file count is unknown, stays unspecified."""
+    if not lines:
+        return "unspecified"
+    if lines > 400 or (files or 0) >= 7:
+        return "large"
+    if lines > 100:
+        return "medium"
+    if files is None:
+        return "unspecified"
+    return "small" if files <= 2 else "medium"
+
+
 def _median(values: list[int | None]) -> int | None:
     present = [value for value in values if value is not None]
     return statistics.median_low(present) if present else None
@@ -219,7 +238,7 @@ def _group_key(group: dict) -> tuple:
     )
 
 
-def convert_report(text: str, name: str) -> dict:
+def convert_report(text: str, name: str, file_counts: dict[str, int] | None = None) -> dict:
     header = _header(text, name)
     versions = _filename_version(name)
     lines = text.split("\n")
@@ -227,6 +246,7 @@ def convert_report(text: str, name: str) -> dict:
         header_i = _find_table(lines, lambda c: c[:2] == ["任務", "任務類型"])
     except ValueError:
         raise ValueError(f"{name}: no task table found") from None
+    unused = dict(file_counts or {})
     records = []
     for cells in _rows_after_table(lines, header_i):
         label = cells[0].strip().strip("*").strip()
@@ -236,17 +256,20 @@ def convert_report(text: str, name: str) -> dict:
             raise ValueError(f"{name}: unrecognized task row label '{cells[0]}'")
         record = _group_row(cells, name)
         if record is not None:
+            record["size"] = task_size(record["lines"], unused.pop(label, None))
             records.append(record)
     if not records:
         raise ValueError(f"{name}: the task table has no rows")
     summary = _field_summary_counts(text, name)
     if "委派任務數" in summary and summary["委派任務數"] != len(records):
         raise ValueError(f"{name}: the summary counts {summary['委派任務數']} tasks, not {len(records)}")
-    grouped: dict[str, list[dict]] = {}
+    if unused:
+        raise ValueError(f"{name}: {FILE_COUNTS} names rows that are not in the report: {', '.join(unused)}")
+    grouped: dict[tuple[str, str], list[dict]] = {}
     for record in records:
-        grouped.setdefault(record["task_type"], []).append(record)
+        grouped.setdefault((record["task_type"], record["size"]), []).append(record)
     groups = []
-    for task_type, rows in grouped.items():
+    for (task_type, size), rows in grouped.items():
         tasks = len(rows)
         verify: dict[str, int] = {}
         for record in rows:
@@ -257,7 +280,7 @@ def convert_report(text: str, name: str) -> dict:
         groups.append({
             **header,
             "task_type": task_type,
-            "size": "unspecified",
+            "size": size,
             "language": None,
             "handdown_versions": versions,
             "tasks": tasks,
@@ -302,10 +325,15 @@ def main(argv: list[str]) -> int:
     out_dir = root / SUBMISSION_DIR
     try:
         rendered = {}
-        for name in _discover(root):
+        file_counts = json.loads((root / FILE_COUNTS).read_text(encoding="utf-8"))
+        names = _discover(root)
+        if unknown := set(file_counts) - {Path(name).stem for name in names}:
+            raise ValueError(f"{FILE_COUNTS}: no such converted report: {', '.join(sorted(unknown))}")
+        for name in names:
             stem = Path(name).stem
             rendered[f"{stem}.json"] = dump(
-                convert_report((root / FIELD_DIR / name).read_text(encoding="utf-8"), name))
+                convert_report((root / FIELD_DIR / name).read_text(encoding="utf-8"), name,
+                               file_counts.get(stem)))
     except (OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

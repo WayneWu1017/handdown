@@ -11,7 +11,7 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "cross_file",
-      "size": "unspecified",
+      "size": "medium",
       "language": null,
       "handdown_versions": [
         "0.1.0"
@@ -62,7 +62,7 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "refactor_fix",
-      "size": "unspecified",
+      "size": "medium",
       "language": null,
       "handdown_versions": [
         "0.1.0"
@@ -113,7 +113,7 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "single_file",
-      "size": "unspecified",
+      "size": "large",
       "language": null,
       "handdown_versions": [
         "0.1.0"
@@ -165,23 +165,22 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "ui",
-      "size": "unspecified",
+      "size": "large",
       "language": null,
       "handdown_versions": [
         "0.1.0"
       ],
-      "tasks": 3,
+      "tasks": 1,
       "continued": 0,
       "verify": {
-        "other": 1,
-        "success": 2
+        "success": 1
       },
       "delivery": {
         "independent": 0,
         "assisted": 0,
         "partial": 0,
         "failed": 0,
-        "unconfirmed": 3
+        "unconfirmed": 1
       },
       "shortfall_cause": {
         "unclear_task": 0,
@@ -189,23 +188,75 @@
         "task_too_large": 0,
         "verify_or_env": 0,
         "other": 0,
-        "unreported": 3
+        "unreported": 1
       },
       "delegate_again": {
         "yes": 0,
         "split": 0,
         "no": 0,
-        "unreported": 3
+        "unreported": 1
       },
       "median": {
         "secs": 284,
-        "turns": 16,
-        "tool_calls": 25,
+        "turns": 25,
+        "tool_calls": 30,
         "max_tool_calls": null,
         "peak_context": 29800,
         "completion_tokens": 17700,
         "files": null,
-        "lines": 302
+        "lines": 496
+      }
+    },
+    {
+      "server": "strata",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "flash-next-iq3s",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "ui",
+      "size": "medium",
+      "language": null,
+      "handdown_versions": [
+        "0.1.0"
+      ],
+      "tasks": 2,
+      "continued": 0,
+      "verify": {
+        "other": 1,
+        "success": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 2
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 2
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 2
+      },
+      "median": {
+        "secs": 152,
+        "turns": 12,
+        "tool_calls": 20,
+        "max_tool_calls": null,
+        "peak_context": 25900,
+        "completion_tokens": 9600,
+        "files": null,
+        "lines": 141
       }
     }
   ],

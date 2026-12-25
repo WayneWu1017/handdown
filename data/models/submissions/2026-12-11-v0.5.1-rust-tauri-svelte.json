@@ -11,7 +11,7 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "cross_file",
-      "size": "unspecified",
+      "size": "medium",
       "language": null,
       "handdown_versions": [
         "0.5.1"
@@ -62,7 +62,7 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "single_file",
-      "size": "unspecified",
+      "size": "small",
       "language": null,
       "handdown_versions": [
         "0.5.1"
@@ -113,22 +113,22 @@
       "reasoning": null,
       "context_window": null,
       "task_type": "ui",
-      "size": "unspecified",
+      "size": "large",
       "language": null,
       "handdown_versions": [
         "0.5.1"
       ],
-      "tasks": 3,
+      "tasks": 1,
       "continued": 0,
       "verify": {
-        "success": 3
+        "success": 1
       },
       "delivery": {
         "independent": 0,
         "assisted": 0,
         "partial": 0,
         "failed": 0,
-        "unconfirmed": 3
+        "unconfirmed": 1
       },
       "shortfall_cause": {
         "unclear_task": 0,
@@ -136,13 +136,115 @@
         "task_too_large": 0,
         "verify_or_env": 0,
         "other": 0,
-        "unreported": 3
+        "unreported": 1
       },
       "delegate_again": {
         "yes": 0,
         "split": 0,
         "no": 0,
-        "unreported": 3
+        "unreported": 1
+      },
+      "median": {
+        "secs": 126,
+        "turns": 20,
+        "tool_calls": 25,
+        "max_tool_calls": null,
+        "peak_context": 64400,
+        "completion_tokens": 13500,
+        "files": null,
+        "lines": 422
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "ui",
+      "size": "medium",
+      "language": null,
+      "handdown_versions": [
+        "0.5.1"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "success": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 1
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 1
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      },
+      "median": {
+        "secs": 27,
+        "turns": 7,
+        "tool_calls": 11,
+        "max_tool_calls": null,
+        "peak_context": 23200,
+        "completion_tokens": 4800,
+        "files": null,
+        "lines": 125
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "ui",
+      "size": "small",
+      "language": null,
+      "handdown_versions": [
+        "0.5.1"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "success": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 1
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 1
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
       },
       "median": {
         "secs": 56,
@@ -152,7 +254,7 @@
         "peak_context": 26600,
         "completion_tokens": 8700,
         "files": null,
-        "lines": 125
+        "lines": 56
       }
     }
   ],
