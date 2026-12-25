@@ -1,9 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 const EN_ROUTES = [
   '/',
   '/start/',
   '/docs/',
+  '/docs/reference/',
+  '/docs/optional-features/',
   '/benchmarks/',
   '/benchmarks/paired/',
   '/benchmarks/models/',
@@ -13,6 +16,8 @@ const ZH_ROUTES = [
   '/zh-tw/',
   '/zh-tw/start/',
   '/zh-tw/docs/',
+  '/zh-tw/docs/reference/',
+  '/zh-tw/docs/optional-features/',
   '/zh-tw/benchmarks/',
   '/zh-tw/benchmarks/paired/',
   '/zh-tw/benchmarks/models/',
@@ -146,7 +151,7 @@ test.describe('metadata', () => {
     expect(text).toContain('Sitemap: https://handdown.dev/sitemap.xml');
   });
 
-  test('sitemap lists exactly the 14 public routes', async ({ page }) => {
+  test('sitemap lists exactly the 18 public routes', async ({ page }) => {
     const response = await page.goto('/sitemap.xml');
     expect(response?.status()).toBe(200);
     const xml = await response?.text();
@@ -156,6 +161,8 @@ test.describe('metadata', () => {
         'https://handdown.dev/',
         'https://handdown.dev/start/',
         'https://handdown.dev/docs/',
+        'https://handdown.dev/docs/reference/',
+        'https://handdown.dev/docs/optional-features/',
         'https://handdown.dev/benchmarks/',
         'https://handdown.dev/benchmarks/paired/',
         'https://handdown.dev/benchmarks/models/',
@@ -163,6 +170,8 @@ test.describe('metadata', () => {
         'https://handdown.dev/zh-tw/',
         'https://handdown.dev/zh-tw/start/',
         'https://handdown.dev/zh-tw/docs/',
+        'https://handdown.dev/zh-tw/docs/reference/',
+        'https://handdown.dev/zh-tw/docs/optional-features/',
         'https://handdown.dev/zh-tw/benchmarks/',
         'https://handdown.dev/zh-tw/benchmarks/paired/',
         'https://handdown.dev/zh-tw/benchmarks/models/',
@@ -211,6 +220,15 @@ test.describe('navigation', () => {
     await expect(page).toHaveURL(/\/zh-tw\/start\/(\?.*)?$/);
     await page.locator('header').getByRole('link', { name: 'EN', exact: true }).click();
     await expect(page).toHaveURL(/\/start\/(\?.*)?$/);
+  });
+
+  test('language switch on a doc sub-page keeps the doc page', async ({ page }) => {
+    await page.goto('/docs/optional-features/');
+    await page.locator('header').getByRole('link', { name: '繁中', exact: true }).click();
+    await expect(page).toHaveURL(/\/zh-tw\/docs\/optional-features\/$/);
+    await expect(page.locator('h1')).toHaveText('選配功能');
+    await page.locator('header').getByRole('link', { name: 'EN', exact: true }).click();
+    await expect(page).toHaveURL(/\/docs\/optional-features\/$/);
   });
 
   test('footer links', async ({ page }) => {
@@ -391,6 +409,81 @@ test.describe('install pages', () => {
     await expect(page.locator('[aria-live]').first()).toContainText('已複製到剪貼簿');
   });
 
+  const AGENT_SENTENCES = {
+    en: 'Set up handdown with me by following https://raw.githubusercontent.com/WayneWu1017/handdown/main/docs/setup-with-agent.md',
+    'zh-tw': '照 https://raw.githubusercontent.com/WayneWu1017/handdown/main/docs/setup-with-agent.zh-TW.md 幫我設定 handdown',
+  };
+
+  test('the agent setup box shows the exact sentence, guides and copy button in both locales', async ({
+    page,
+    context,
+  }) => {
+    await context.addInitScript(() => {
+      let value = '';
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text: string) => { value = text; },
+          readText: async () => value,
+        },
+      });
+    });
+    await page.goto('/start/');
+    const box = page.locator('.agent-box');
+    await expect(box.locator('.cmd__code')).toHaveText(AGENT_SENTENCES.en);
+    const guide = box.getByRole('link', { name: /Read the agent setup guide/ });
+    await expect(guide).toHaveAttribute(
+      'href',
+      'https://github.com/WayneWu1017/handdown/blob/main/docs/setup-with-agent.md',
+    );
+    await expect(guide).toHaveAttribute('target', '_blank');
+    await expect(guide).toHaveAttribute('rel', 'noopener');
+    // The manual steps have their own lead-in below the box.
+    await expect(page.getByText('Or do it yourself:', { exact: true })).toBeVisible();
+    await expect(box.locator('.cmd__copy')).toBeVisible();
+    await box.locator('.cmd__copy').click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(AGENT_SENTENCES.en);
+
+    await page.goto('/zh-tw/start/');
+    const zhBox = page.locator('.agent-box');
+    await expect(zhBox.locator('.cmd__code')).toHaveText(AGENT_SENTENCES['zh-tw']);
+    const zhGuide = zhBox.getByRole('link', { name: /agent 設定指引/ });
+    await expect(zhGuide).toHaveAttribute(
+      'href',
+      'https://github.com/WayneWu1017/handdown/blob/main/docs/setup-with-agent.zh-TW.md',
+    );
+    await expect(zhGuide).toHaveAttribute('target', '_blank');
+    await expect(zhGuide).toHaveAttribute('rel', 'noopener');
+    await expect(page.getByText('或自己做：', { exact: true })).toBeVisible();
+    await zhBox.locator('.cmd__copy').click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(AGENT_SENTENCES['zh-tw']);
+
+    // The prompt button must not collide with the command copy buttons the
+    // installer tests pick up as "copy command" / "複製指令".
+    await page.goto('/start/');
+    await expect(page.getByRole('button', { name: /copy command/i })).toHaveCount(4);
+    await page.goto('/zh-tw/start/');
+    await expect(page.getByRole('button', { name: /複製指令/ })).toHaveCount(4);
+  });
+
+  test('the agent sentence matches the README install sentence', () => {
+    const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
+    const readmeZh = readFileSync(new URL('../../README.zh-TW.md', import.meta.url), 'utf8');
+    expect(readme).toContain(AGENT_SENTENCES.en);
+    expect(readmeZh).toContain(AGENT_SENTENCES['zh-tw']);
+  });
+
+  test('the agent prompt stays readable without JavaScript', async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ javaScriptEnabled: false, baseURL });
+    for (const [path, sentence] of [
+      ['/start/', AGENT_SENTENCES.en],
+      ['/zh-tw/start/', AGENT_SENTENCES['zh-tw']],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.locator('.agent-box .cmd__code')).toHaveText(sentence);
+    }
+    await page.close();
+  });
+
   test('copy reports failure in an aria-live region when the clipboard is unavailable', async ({
     page,
   }) => {
@@ -448,40 +541,190 @@ test.describe('docs pages', () => {
     {
       path: '/docs/',
       anchor: 'connecting-other-servers',
+      page: 'Usage guide',
       source: 'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.md',
+      sourceLabel: 'View source on GitHub',
+    },
+    {
+      path: '/docs/reference/',
+      anchor: 'tools-offered-to-the-cloud-agent',
+      page: 'Reference',
+      source: 'https://github.com/WayneWu1017/handdown/blob/main/docs/reference.md',
+      sourceLabel: 'View source on GitHub',
+    },
+    {
+      path: '/docs/optional-features/',
+      anchor: 'web-search-optional',
+      page: 'Optional features',
+      source: 'https://github.com/WayneWu1017/handdown/blob/main/docs/optional-features.md',
       sourceLabel: 'View source on GitHub',
     },
     {
       path: '/zh-tw/docs/',
       anchor: '接其他-server',
+      page: '使用說明',
       source: 'https://github.com/WayneWu1017/handdown/blob/main/docs/usage.zh-TW.md',
+      sourceLabel: '在 GitHub 查看原始檔',
+    },
+    {
+      path: '/zh-tw/docs/reference/',
+      anchor: '提供給雲端-agent-的工具',
+      page: '參考資料',
+      source: 'https://github.com/WayneWu1017/handdown/blob/main/docs/reference.zh-TW.md',
+      sourceLabel: '在 GitHub 查看原始檔',
+    },
+    {
+      path: '/zh-tw/docs/optional-features/',
+      anchor: '上網搜尋選配',
+      page: '選配功能',
+      source: 'https://github.com/WayneWu1017/handdown/blob/main/docs/optional-features.zh-TW.md',
       sourceLabel: '在 GitHub 查看原始檔',
     },
   ];
 
-  for (const { path, anchor, source, sourceLabel } of cases) {
-    test(`${path} renders the hosted guide`, async ({ page }) => {
-      const response = await page.goto(path);
+  for (const { path, anchor, page, source, sourceLabel } of cases) {
+    const zh = path.startsWith('/zh-tw');
+    test(`${path} renders the hosted doc page`, async ({ page: p }) => {
+      const response = await p.goto(path);
       expect(response?.status()).toBe(200);
-      await expect(page.locator('h1')).toHaveCount(1);
-      await expect(page.locator(`h2#${anchor}`)).toBeVisible();
-      const sourceLink = page.getByRole('link', { name: new RegExp(sourceLabel) });
+      await expect(p.locator('h1')).toHaveCount(1);
+      await expect(p.locator('h1')).toHaveText(page);
+      await expect(p.locator(`h2#${anchor}`)).toBeVisible();
+      const sourceLink = p.getByRole('link', { name: new RegExp(sourceLabel) });
       await expect(sourceLink).toHaveAttribute('href', source);
       await expect(sourceLink).toHaveAttribute('target', '_blank');
       await expect(sourceLink).toHaveAttribute('rel', 'noopener');
 
-      const hrefs = await page.locator('article a').evaluateAll((links) =>
+      const hrefs = await p.locator('article a').evaluateAll((links) =>
         links.map((link) => link.getAttribute('href') ?? ''),
       );
       for (const href of hrefs) {
         expect(href.startsWith('../'), `unrewritten parent link: ${href}`).toBe(false);
         expect(href.startsWith('reports/'), `unrewritten report link: ${href}`).toBe(false);
-        expect(href === 'usage.md' || href === 'usage.zh-TW.md', `unrewritten guide link: ${href}`).toBe(
-          false,
-        );
+        // Every sibling doc markdown link becomes a site path, keeping its anchor.
+        const docLink = href.match(/^(usage|reference|optional-features)(\.zh-TW)?\.md(#.*)?$/);
+        expect(docLink, `unrewritten doc link: ${href}`).toBeNull();
+        // Internal links keep the page's own language (GitHub links may mention either).
+        expect(
+          href.startsWith('/zh-tw/') && !zh,
+          `wrong-language doc link on ${path}: ${href}`,
+        ).toBe(false);
       }
+      // The language switcher line never reaches the page.
+      await expect(p.locator('article').getByText(zh ? 'English' : '繁體中文', { exact: true })).toHaveCount(0);
     });
   }
+
+  const navCases = [
+    { path: '/docs/', current: 'Usage', currentHref: '/docs/', other: 'Reference', otherHref: '/docs/reference/' },
+    {
+      path: '/docs/reference/',
+      current: 'Reference',
+      currentHref: '/docs/reference/',
+      other: 'Usage',
+      otherHref: '/docs/',
+    },
+    {
+      path: '/docs/optional-features/',
+      current: 'Optional features',
+      currentHref: '/docs/optional-features/',
+      other: 'Usage',
+      otherHref: '/docs/',
+    },
+    {
+      path: '/zh-tw/docs/',
+      current: '使用說明',
+      currentHref: '/zh-tw/docs/',
+      other: '參考資料',
+      otherHref: '/zh-tw/docs/reference/',
+    },
+    {
+      path: '/zh-tw/docs/reference/',
+      current: '參考資料',
+      currentHref: '/zh-tw/docs/reference/',
+      other: '使用說明',
+      otherHref: '/zh-tw/docs/',
+    },
+    {
+      path: '/zh-tw/docs/optional-features/',
+      current: '選配功能',
+      currentHref: '/zh-tw/docs/optional-features/',
+      other: '使用說明',
+      otherHref: '/zh-tw/docs/',
+    },
+  ];
+
+  for (const { path, current, currentHref, other, otherHref } of navCases) {
+    test(`${path} shows the doc navigation with the current page marked`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.goto(path);
+      const nav = page.locator('.docs-tabs');
+      await expect(nav).toBeVisible();
+      await expect(nav.getByRole('link')).toHaveCount(3);
+      const currentLink = nav.getByRole('link', { name: current, exact: true });
+      await expect(currentLink).toHaveAttribute('aria-current', 'page');
+      await expect(currentLink).toHaveAttribute('href', currentHref);
+      // Navigating with the tabs keeps the language.
+      await nav.getByRole('link', { name: other, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(otherHref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
+      // Phone width: no horizontal overflow from the tab row.
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, 'page must not overflow horizontally').toBeLessThanOrEqual(1);
+    });
+  }
+
+  test('every internal anchor on the six doc pages exists on the target page', async ({ page }) => {
+    const docPaths = [
+      '/docs/',
+      '/docs/reference/',
+      '/docs/optional-features/',
+      '/zh-tw/docs/',
+      '/zh-tw/docs/reference/',
+      '/zh-tw/docs/optional-features/',
+    ];
+    let checked = 0;
+    let checkedChineseCrossPage = false;
+    for (const path of docPaths) {
+      await page.goto(path);
+      const hrefs = await page.locator('article a').evaluateAll((links) =>
+        links.map((link) => link.getAttribute('href') ?? ''),
+      );
+      // Same-page anchors first: checking a cross-page link navigates away.
+      for (const href of hrefs) {
+        if (!href.startsWith('#')) continue;
+        const id = decodeURIComponent(href.slice(1));
+        expect(
+          await page.locator(`[id="${id.replace(/"/g, '\\"')}"]`).count(),
+          `missing same-page anchor ${id} on ${path}`,
+        ).toBeGreaterThan(0);
+        checked += 1;
+      }
+      for (const href of hrefs) {
+        // Only internal links (site path) can be checked here;
+        // absolute URLs point outside the site.
+        if (!href.startsWith('/')) continue;
+        const hashAt = href.indexOf('#');
+        const target = hashAt === -1 ? href : href.slice(0, hashAt);
+        const id = hashAt === -1 ? '' : decodeURIComponent(href.slice(hashAt + 1));
+        expect(docPaths, `internal link target is not a doc page on ${path}: ${href}`).toContain(target);
+        if (id) {
+          await page.goto(target);
+          expect(
+            await page.locator(`[id="${id.replace(/"/g, '\\"')}"]`).count(),
+            `missing anchor ${id} at ${target} (link from ${path})`,
+          ).toBeGreaterThan(0);
+          if (path.startsWith('/zh-tw') && target !== path) checkedChineseCrossPage = true;
+          checked += 1;
+        }
+      }
+    }
+    // The usage zh-TW page links 設定細節 on the reference page and 上網搜尋選配
+    // on the optional-features page, percent-encoded; both are checked above.
+    expect(checkedChineseCrossPage).toBe(true);
+    expect(checked).toBeGreaterThanOrEqual(6);
+  });
 });
 
 test.describe('token savings guide', () => {

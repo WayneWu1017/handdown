@@ -1,52 +1,100 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { renderUsageDoc } from '../data/docs';
-import type { Lang } from '../data/i18n';
+import { renderDoc } from '../data/docs';
+import { docsUrl, type DocPage, type Lang } from '../data/i18n';
 
 interface Props {
   lang: Lang;
+  page?: DocPage;
 }
 
-const { lang } = Astro.props;
+const { lang, page = 'usage' } = Astro.props;
 const zh = lang === 'zh-tw';
-const doc = await renderUsageDoc(lang);
+const doc = await renderDoc(lang, page);
 
+// Title, description, h1 and lead per doc page, so each page describes itself.
 const copy = zh
-  ? {
-      title: 'handdown 使用說明 — 設定、server 與工具',
-      description: 'handdown 的完整設定指南：連接地端模型、設定驗證指令、接其他 server，以及提供給雲端 agent 的工具。',
-      eyebrow: 'HANDDOWN   /   使用文件',
-      h1: '使用說明',
-      lead: '設定、server、client 和工具的完整說明，協助你把程式任務委派給地端模型。',
-      source: '在 GitHub 查看原始檔',
-      toc: '本頁內容',
-    }
-  : {
-      title: 'handdown usage guide — Configuration, servers and tools',
-      description: 'The complete handdown usage guide: connect a local model, configure verification, connect other servers, and use the tools for cloud agents.',
-      eyebrow: 'HANDDOWN   /   DOCUMENTATION',
-      h1: 'Usage guide',
-      lead: 'The complete configuration, server, client and tool guide for delegating coding tasks to a local model.',
-      source: 'View source on GitHub',
-      toc: 'On this page',
-    };
+  ? ({
+      usage: {
+        title: 'handdown 使用說明 — 設定、委派與日常使用',
+        description:
+          'handdown 設定、接其他模型 server、每個專案的啟用方式與日常委派用法；細節與工具清單見參考資料。',
+        h1: '使用說明',
+        lead: '設定 handdown、連接其他模型 server、在每個專案啟用，以及把程式任務委派給地端模型時的日常用法。',
+      },
+      reference: {
+        title: 'handdown 參考資料 — 設定細節、工具、等待結果與 stats',
+        description:
+          'handdown 的設定細節、提供給雲端 agent 的工具、等待委派結果、失敗原因與 stats、全域接 client，以及從 llm-bridge 升級。',
+        h1: '參考資料',
+        lead: '設定細節、提供給雲端 agent 的工具、等待委派結果、失敗原因與 stats、接上 client，以及從 llm-bridge 升級。需要時再查。',
+      },
+      'optional-features': {
+        title: 'handdown 選配功能 — 上網搜尋、畫面檢查、codegraph',
+        description:
+          'handdown 的選配功能：用 Exa 金鑰的上網搜尋、前端任務的畫面檢查，以及 codegraph 程式碼查詢；都是選配。',
+        h1: '選配功能',
+        lead: '用 Exa 金鑰的上網搜尋、前端任務的畫面檢查，以及 codegraph 程式碼查詢。這些都不是開始使用的必要條件。',
+      },
+    } as const)[page]
+  : ({
+      usage: {
+        title: 'handdown usage guide — Configuration, delegation and everyday use',
+        description:
+          'Configure handdown, connect other model servers, set up each project with one command, and use it day to day for delegating coding tasks.',
+        h1: 'Usage guide',
+        lead: 'Configuration, connecting other servers, per-project setup and everyday use — what you usually need to delegate coding tasks to a local model.',
+      },
+      reference: {
+        title: 'handdown reference — Configuration details, tools, failures and stats',
+        description:
+          'handdown reference: configuration details, the tools offered to the cloud agent, waiting for results, failures and stats, client setup and upgrading.',
+        h1: 'Reference',
+        lead: 'Configuration details, the tools offered to the cloud agent, waiting for results, failures and stats, connecting clients globally, and upgrading from llm-bridge.',
+      },
+      'optional-features': {
+        title: 'handdown optional features — Web search, screenshot check, codegraph',
+        description:
+          'handdown optional features: web search with an Exa key, the screenshot check for front-end work, and codegraph code queries. None is required.',
+        h1: 'Optional features',
+        lead: 'Web search with an Exa key, a screenshot check for front-end work, and codegraph code queries. None of these is needed to get started.',
+      },
+    } as const)[page];
+
+const eyebrow = zh ? 'HANDDOWN   /   使用文件' : 'HANDDOWN   /   DOCUMENTATION';
+const source = zh ? '在 GitHub 查看原始檔' : 'View source on GitHub';
+const toc = zh ? '本頁內容' : 'On this page';
+const navLabel = zh ? '文件頁面' : 'Documentation pages';
+
+const tabs = [
+  { page: 'usage' as const, label: zh ? '使用說明' : 'Usage' },
+  { page: 'reference' as const, label: zh ? '參考資料' : 'Reference' },
+  { page: 'optional-features' as const, label: zh ? '選配功能' : 'Optional features' },
+];
 ---
 
 <Layout zh={zh} title={copy.title} description={copy.description}>
   <section class="docs-page">
     <div class="wrap">
       <header class="docs-header">
-        <p class="eyebrow">{copy.eyebrow}</p>
+        <p class="eyebrow">{eyebrow}</p>
         <h1>{copy.h1}</h1>
         <p class="docs-lead">{copy.lead}</p>
         <a class="docs-source" href={doc.sourceUrl} target="_blank" rel="noopener">
-          {copy.source}
+          {source}
           <span aria-hidden="true">↗</span>
         </a>
+        <nav class="docs-tabs" aria-label={navLabel}>
+          {tabs.map((tab) => (
+            <a href={docsUrl(lang, tab.page)} aria-current={tab.page === page ? 'page' : undefined}>
+              {tab.label}
+            </a>
+          ))}
+        </nav>
       </header>
       <div class="docs-layout">
-        <aside class="docs-toc" aria-label={copy.toc}>
-          <p class="docs-toc-title">{copy.toc}</p>
+        <aside class="docs-toc" aria-label={toc}>
+          <p class="docs-toc-title">{toc}</p>
           <nav>
             <ul>
               {doc.headings.map((heading) => (
@@ -98,6 +146,43 @@ const copy = zh
   .docs-source:hover {
     text-decoration: underline;
     text-underline-offset: 4px;
+  }
+
+  .docs-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 24px;
+    max-width: 100%;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .docs-tabs a {
+    min-width: 0;
+    padding: 10px 14px;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+
+  .docs-tabs a:hover {
+    color: var(--text);
+  }
+
+  .docs-tabs a[aria-current='page'] {
+    color: var(--text);
+    border-bottom-color: var(--orange);
+  }
+
+  @media (max-width: 479px) {
+    .docs-tabs a {
+      flex: 1 1 auto;
+      padding: 9px 10px;
+      text-align: center;
+    }
   }
 
   .docs-layout {

@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { docsUrl, type Lang } from '../data/i18n';
+import { REPO, docsUrl, type Lang } from '../data/i18n';
 
 interface Props {
   lang: Lang;
@@ -8,6 +8,12 @@ interface Props {
 
 const { lang } = Astro.props;
 const zh = lang === 'zh-tw';
+
+// The exact sentence users paste into their agent; must match README(.zh-TW).md (a test compares them).
+const AGENT_PROMPT = zh
+  ? '照 https://raw.githubusercontent.com/WayneWu1017/handdown/main/docs/setup-with-agent.zh-TW.md 幫我設定 handdown'
+  : 'Set up handdown with me by following https://raw.githubusercontent.com/WayneWu1017/handdown/main/docs/setup-with-agent.md';
+const AGENT_GUIDE = `${REPO}/blob/main/docs/setup-with-agent${zh ? '.zh-TW' : ''}.md`;
 
 const INSTALL = {
   windows: 'irm https://github.com/WayneWu1017/handdown/releases/latest/download/handdown-installer.ps1 | iex',
@@ -31,6 +37,12 @@ const t = zh
       reqServer: 'Strata 或 Basalt',
       reqOther: '其他模型伺服器',
       guide: '閱讀完整設定指南',
+      agentHeading: '交給 AI agent 做',
+      agentIntro:
+        '把下面這句話貼給 Claude Code、Codex 或 Antigravity，它會檢查你的硬體、和你討論要用的引擎與模型，下載任何東西之前一定先問你。',
+      agentGuide: '查看 agent 設定指引',
+      manualLead: '或自己做：',
+      copyPrompt: '複製這句話',
       steps: [
         {
           title: '安裝 handdown',
@@ -72,6 +84,12 @@ const t = zh
       reqServer: 'Strata or Basalt',
       reqOther: 'Other model servers',
       guide: 'Read the configuration guide',
+      agentHeading: 'Ask your AI agent to install it',
+      agentIntro:
+        'Paste the sentence below into Claude Code, Codex or Antigravity: it checks your hardware, discusses the engine and model with you, and asks before it downloads anything.',
+      agentGuide: 'Read the agent setup guide',
+      manualLead: 'Or do it yourself:',
+      copyPrompt: 'Copy prompt',
       steps: [
         {
           title: 'Install handdown',
@@ -111,6 +129,23 @@ const stepNums = ['01', '02', '03', '04'];
       </p>
       <h1 class="start__h1">{t.h1}</h1>
       <p class="start__lead">{t.lead}</p>
+      <section class="agent-box" aria-labelledby="agent-heading">
+        <h2 class="agent-box__title" id="agent-heading">{t.agentHeading}</h2>
+        <p class="agent-box__intro">{t.agentIntro}</p>
+        <div class="cmd agent-box__cmd" data-step="agent">
+          <div class="cmd__variants">
+            <code class="cmd__code">{AGENT_PROMPT}</code>
+          </div>
+          <button hidden class="cmd__copy" type="button" data-copy aria-label={t.copyPrompt}>
+            <img src="/copy.svg" alt="" width="21" height="21" />
+          </button>
+        </div>
+        <a class="text-link agent-box__guide" href={AGENT_GUIDE} target="_blank" rel="noopener">
+          {t.agentGuide}
+          <img src="/more.svg" alt="" width="18" height="18" />
+        </a>
+      </section>
+      <p class="manual-lead">{t.manualLead}</p>
       <div class="os-switch" hidden role="group" aria-label={zh ? '作業系統' : 'Operating system'}>
         {['windows', 'linux'].map(os => (
           <button type="button" class="os-switch__option" data-os={os} aria-pressed={os === 'windows' ? 'true' : 'false'}>
@@ -249,6 +284,40 @@ const stepNums = ['01', '02', '03', '04'];
     color: var(--muted);
     max-width: 58em;
     margin: 0 0 40px;
+  }
+
+  .agent-box {
+    margin: 0 0 28px;
+    padding: clamp(20px, 3vw, 28px);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .agent-box__title {
+    margin: 0 0 10px;
+    font-size: 22px;
+    line-height: 1.3;
+  }
+
+  .agent-box__intro {
+    margin: 0 0 16px;
+    font-size: 16px;
+    line-height: 25px;
+    color: var(--muted);
+  }
+
+  .agent-box__cmd {
+    margin-bottom: 16px;
+  }
+
+  .agent-box__guide {
+    font-size: 15px;
+  }
+
+  .manual-lead {
+    margin: 0 0 14px;
+    font-weight: 600;
   }
 
   .os-switch {

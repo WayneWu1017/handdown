@@ -4,6 +4,11 @@ on:
   pull_request:
     paths:
       - 'website/**'
+      - 'docs/usage*.md'
+      - 'docs/reference*.md'
+      - 'docs/optional-features*.md'
+      - 'README.md'
+      - 'README.zh-TW.md'
       - 'docs/reports/**'
       - 'docs/benchmarks/**'
       - 'scripts/**'
@@ -12,6 +17,11 @@ on:
     branches: [main]
     paths:
       - 'website/**'
+      - 'docs/usage*.md'
+      - 'docs/reference*.md'
+      - 'docs/optional-features*.md'
+      - 'README.md'
+      - 'README.zh-TW.md'
       - 'docs/reports/**'
       - 'docs/benchmarks/**'
       - 'scripts/**'
@@ -104,7 +114,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for page in / /start/ /docs/ /benchmarks/ /benchmarks/paired/ /guides/reduce-claude-code-token-usage/ /zh-tw/ /zh-tw/start/ /zh-tw/docs/ /zh-tw/benchmarks/ /zh-tw/benchmarks/paired/ /zh-tw/guides/reduce-claude-code-token-usage/ /sitemap.xml /robots.txt; do
+          for page in / /start/ /docs/ /docs/reference/ /docs/optional-features/ /benchmarks/ /benchmarks/paired/ /guides/reduce-claude-code-token-usage/ /zh-tw/ /zh-tw/start/ /zh-tw/docs/ /zh-tw/docs/reference/ /zh-tw/docs/optional-features/ /zh-tw/benchmarks/ /zh-tw/benchmarks/paired/ /zh-tw/guides/reduce-claude-code-token-usage/ /sitemap.xml /robots.txt; do
             curl -fsS --retry 3 --max-time 20 "https://$WEBSITE_CDN_HOST$page" -o /dev/null
           done
           curl -fsS "https://$WEBSITE_CDN_HOST/benchmarks/" -o english.html
