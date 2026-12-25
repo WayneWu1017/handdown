@@ -23,3 +23,8 @@ jobs:
       - name: Version script tests
         if: runner.os == 'Linux'
         run: python3 -m unittest discover -s scripts
+      - name: Model database is up to date
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/convert_field_reports.py --check
+          python3 scripts/aggregate_models.py --check

@@ -1,0 +1,59 @@
+{
+  "format": 2,
+  "note": "Converted from a field report; verify is the native status in the report, delivery is its delivery classification.",
+  "groups": [
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "model": "qwen4-nvfp4",
+      "reasoning": "medium",
+      "context_window": null,
+      "task_type": "data_script",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.12.0"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "success": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 1
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      },
+      "median": {
+        "secs": 31,
+        "turns": 21,
+        "tool_calls": 33,
+        "max_tool_calls": null,
+        "peak_context": 18100,
+        "completion_tokens": 8300,
+        "files": null,
+        "lines": 94
+      }
+    }
+  ],
+  "source": "field_report",
+  "report": "docs/reports/field/2026-12-17-v0.12.0-vue-aspnetcore.md"
+}

@@ -1,0 +1,11 @@
+{
+  "flash-next-iq2xs": "Qwen3.8-Flash-Next-IQ2_XS",
+  "flash-next-iq3s": "Qwen3.8-Flash-Next-IQ3_S",
+  "flash-next-iq3xxs": "Qwen3.8-Flash-Next-UD-IQ3_XXS",
+  "flash-next-gsq": "Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S",
+  "mistral-5-nano-preview-mxfp4": "Mistral-5-Nano-Preview-MXFP4",
+  "muse-glimmer-nvfp4": "Muse-Glimmer-1.5-30B-NVFP4",
+  "qwen4-gsq-iq3s": "Qwen4-35B-A3B-GSQ-RCO-IQ3_S",
+  "qwen4-nvfp4": "Qwen4-35B-A3B-NVFP4",
+  "qwen4-q4kxl": "Qwen4-35B-A3B-UD-Q4_K_XL"
+}

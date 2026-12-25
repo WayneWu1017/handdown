@@ -1,0 +1,215 @@
+{
+  "format": 2,
+  "note": "Converted from a field report; verify is the native status in the report, delivery is its delivery classification.",
+  "groups": [
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.4.0"
+      ],
+      "tasks": 8,
+      "continued": 0,
+      "verify": {
+        "other": 2,
+        "success": 6
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 8
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 8
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 8
+      },
+      "median": {
+        "secs": 61,
+        "turns": 25,
+        "tool_calls": 32,
+        "max_tool_calls": null,
+        "peak_context": 37900,
+        "completion_tokens": 7300,
+        "files": null,
+        "lines": 151
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "data_script",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.4.0"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "success": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 1
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 1
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      },
+      "median": {
+        "secs": 35,
+        "turns": 16,
+        "tool_calls": 19,
+        "max_tool_calls": null,
+        "peak_context": 12100,
+        "completion_tokens": 6300,
+        "files": null,
+        "lines": 51
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "single_file",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.4.0"
+      ],
+      "tasks": 6,
+      "continued": 0,
+      "verify": {
+        "other": 3,
+        "success": 3
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 6
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 6
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 6
+      },
+      "median": {
+        "secs": 80,
+        "turns": 29,
+        "tool_calls": 40,
+        "max_tool_calls": null,
+        "peak_context": 41200,
+        "completion_tokens": 13200,
+        "files": null,
+        "lines": 478
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "ui",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.4.0"
+      ],
+      "tasks": 5,
+      "continued": 0,
+      "verify": {
+        "other": 2,
+        "success": 3
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 5
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 5
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 5
+      },
+      "median": {
+        "secs": 108,
+        "turns": 29,
+        "tool_calls": 40,
+        "max_tool_calls": null,
+        "peak_context": 65700,
+        "completion_tokens": 14200,
+        "files": null,
+        "lines": 312
+      }
+    }
+  ],
+  "source": "field_report",
+  "report": "docs/reports/field/2026-12-10-v0.4.0-rust-tauri-vanilla.md"
+}

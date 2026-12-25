@@ -1,0 +1,59 @@
+{
+  "format": 2,
+  "note": "Converted from a field report; verify is the native status in the report, delivery is its delivery classification.",
+  "groups": [
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "mistral-5-nano-preview-mxfp4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.16.1"
+      ],
+      "tasks": 2,
+      "continued": 0,
+      "verify": {
+        "success": 2
+      },
+      "delivery": {
+        "independent": 1,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 2
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 2
+      },
+      "median": {
+        "secs": 709,
+        "turns": 32,
+        "tool_calls": 86,
+        "max_tool_calls": null,
+        "peak_context": 93400,
+        "completion_tokens": 28800,
+        "files": null,
+        "lines": 508
+      }
+    }
+  ],
+  "source": "field_report",
+  "report": "docs/reports/field/2026-12-22-v0.16.1-astro-typescript.md"
+}

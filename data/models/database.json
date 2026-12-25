@@ -1,0 +1,988 @@
+{
+  "format": 1,
+  "results": [
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Mistral-5-Nano-Preview-MXFP4",
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "submissions": 2,
+      "tasks": 5,
+      "cancelled": 0,
+      "verify": {
+        "success": 4,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 1,
+        "assisted": 4,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 5
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Mistral-5-Nano-Preview-MXFP4",
+      "task_type": "data_script",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 1,
+      "cancelled": 0,
+      "verify": {
+        "success": 0,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "submissions": 4,
+      "tasks": 7,
+      "cancelled": 0,
+      "verify": {
+        "success": 4,
+        "unverified": 0,
+        "failed": 3
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 7
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 7
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "task_type": "data_script",
+      "size": "unspecified",
+      "submissions": 3,
+      "tasks": 3,
+      "cancelled": 0,
+      "verify": {
+        "success": 2,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 2
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 3
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "task_type": "refactor_fix",
+      "size": "unspecified",
+      "submissions": 2,
+      "tasks": 2,
+      "cancelled": 0,
+      "verify": {
+        "success": 1,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 2
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 2
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "task_type": "single_file",
+      "size": "unspecified",
+      "submissions": 5,
+      "tasks": 8,
+      "cancelled": 0,
+      "verify": {
+        "success": 6,
+        "unverified": 0,
+        "failed": 2
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 8
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 8
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "task_type": "tests",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 5,
+      "cancelled": 0,
+      "verify": {
+        "success": 5,
+        "unverified": 0,
+        "failed": 0
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 5
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 5
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "task_type": "ui",
+      "size": "unspecified",
+      "submissions": 4,
+      "tasks": 6,
+      "cancelled": 1,
+      "verify": {
+        "success": 5,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 7
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 7
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen4-35B-A3B-GSQ-RCO-IQ3_S",
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 2,
+      "cancelled": 0,
+      "verify": {
+        "success": 2,
+        "unverified": 0,
+        "failed": 0
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 2
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 2
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen4-35B-A3B-GSQ-RCO-IQ3_S",
+      "task_type": "single_file",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 9,
+      "cancelled": 0,
+      "verify": {
+        "success": 9,
+        "unverified": 0,
+        "failed": 0
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 9
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 9
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen4-35B-A3B-GSQ-RCO-IQ3_S",
+      "task_type": "ui",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 3,
+      "cancelled": 0,
+      "verify": {
+        "success": 2,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 3
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 3
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "submissions": 13,
+      "tasks": 41,
+      "cancelled": 0,
+      "verify": {
+        "success": 28,
+        "unverified": 0,
+        "failed": 13
+      },
+      "delivery": {
+        "independent": 5,
+        "assisted": 17,
+        "partial": 0,
+        "failed": 1,
+        "unconfirmed": 18
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 41
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "data_script",
+      "size": "unspecified",
+      "submissions": 6,
+      "tasks": 9,
+      "cancelled": 0,
+      "verify": {
+        "success": 8,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 1,
+        "assisted": 6,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 2
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 9
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "refactor_fix",
+      "size": "unspecified",
+      "submissions": 3,
+      "tasks": 4,
+      "cancelled": 0,
+      "verify": {
+        "success": 0,
+        "unverified": 0,
+        "failed": 4
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 3,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 1
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 4
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "single_file",
+      "size": "unspecified",
+      "submissions": 8,
+      "tasks": 22,
+      "cancelled": 0,
+      "verify": {
+        "success": 12,
+        "unverified": 0,
+        "failed": 10
+      },
+      "delivery": {
+        "independent": 4,
+        "assisted": 3,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 15
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 22
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "tests",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 1,
+      "cancelled": 0,
+      "verify": {
+        "success": 0,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "ui",
+      "size": "unspecified",
+      "submissions": 7,
+      "tasks": 18,
+      "cancelled": 0,
+      "verify": {
+        "success": 15,
+        "unverified": 0,
+        "failed": 3
+      },
+      "delivery": {
+        "independent": 3,
+        "assisted": 5,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 10
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 18
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "model": "Muse-Glimmer-1.5-30B-NVFP4",
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "submissions": 2,
+      "tasks": 5,
+      "cancelled": 0,
+      "verify": {
+        "success": 4,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 5,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 5
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "model": "Muse-Glimmer-1.5-30B-NVFP4",
+      "task_type": "ui",
+      "size": "unspecified",
+      "submissions": 2,
+      "tasks": 4,
+      "cancelled": 0,
+      "verify": {
+        "success": 4,
+        "unverified": 0,
+        "failed": 0
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 4,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 4
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 2,
+      "cancelled": 0,
+      "verify": {
+        "success": 2,
+        "unverified": 0,
+        "failed": 0
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 2
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 2
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "task_type": "data_script",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 1,
+      "cancelled": 0,
+      "verify": {
+        "success": 1,
+        "unverified": 0,
+        "failed": 0
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 0,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 1
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "submissions": 7,
+      "tasks": 13,
+      "cancelled": 0,
+      "verify": {
+        "success": 6,
+        "unverified": 0,
+        "failed": 7
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 12,
+        "partial": 1,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 13
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "data_script",
+      "size": "unspecified",
+      "submissions": 3,
+      "tasks": 3,
+      "cancelled": 0,
+      "verify": {
+        "success": 3,
+        "unverified": 0,
+        "failed": 0
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 3,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 3
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "refactor_fix",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 1,
+      "cancelled": 0,
+      "verify": {
+        "success": 1,
+        "unverified": 0,
+        "failed": 0
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "single_file",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 1,
+      "cancelled": 0,
+      "verify": {
+        "success": 0,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "tests",
+      "size": "unspecified",
+      "submissions": 1,
+      "tasks": 1,
+      "cancelled": 0,
+      "verify": {
+        "success": 0,
+        "unverified": 0,
+        "failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "task_type": "ui",
+      "size": "unspecified",
+      "submissions": 7,
+      "tasks": 9,
+      "cancelled": 1,
+      "verify": {
+        "success": 7,
+        "unverified": 0,
+        "failed": 2
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 10,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 10
+      }
+    }
+  ],
+  "setups": [
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "server": "basalt",
+      "model": "Mistral-5-Nano-Preview-MXFP4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "submissions": 2,
+      "tasks": 6,
+      "secs": {
+        "min": 709,
+        "max": 1556
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "server": "basalt",
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "reasoning": null,
+      "context_window": null,
+      "submissions": 7,
+      "tasks": 63,
+      "secs": {
+        "min": 21,
+        "max": 429
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "server": "basalt",
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "reasoning": "medium",
+      "context_window": null,
+      "submissions": 2,
+      "tasks": 8,
+      "secs": {
+        "min": 33,
+        "max": 186
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "server": "basalt",
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "submissions": 5,
+      "tasks": 24,
+      "secs": {
+        "min": 16,
+        "max": 1964
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "server": "strata",
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "reasoning": null,
+      "context_window": null,
+      "submissions": 3,
+      "tasks": 20,
+      "secs": {
+        "min": 74,
+        "max": 428
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "server": "strata",
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "reasoning": "low",
+      "context_window": null,
+      "submissions": 1,
+      "tasks": 7,
+      "secs": {
+        "min": 53,
+        "max": 141
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "server": "strata",
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "reasoning": "medium",
+      "context_window": null,
+      "submissions": 2,
+      "tasks": 4,
+      "secs": {
+        "min": 119,
+        "max": 682
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "server": "strata",
+      "model": "Qwen4-35B-A3B-GSQ-RCO-IQ3_S",
+      "reasoning": "medium",
+      "context_window": null,
+      "submissions": 1,
+      "tasks": 14,
+      "secs": {
+        "min": 52,
+        "max": 97
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "server": "basalt",
+      "model": "Muse-Glimmer-1.5-30B-NVFP4",
+      "reasoning": null,
+      "context_window": 262144,
+      "submissions": 1,
+      "tasks": 7,
+      "secs": {
+        "min": 295,
+        "max": 685
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "server": "basalt",
+      "model": "Muse-Glimmer-1.5-30B-NVFP4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "submissions": 1,
+      "tasks": 2,
+      "secs": {
+        "min": 277,
+        "max": 360
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "server": "basalt",
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "reasoning": null,
+      "context_window": null,
+      "submissions": 2,
+      "tasks": 10,
+      "secs": {
+        "min": 88,
+        "max": 420
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "server": "basalt",
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "reasoning": "high",
+      "context_window": null,
+      "submissions": 1,
+      "tasks": 1,
+      "secs": {
+        "min": 270,
+        "max": 270
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "server": "basalt",
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "reasoning": "medium",
+      "context_window": null,
+      "submissions": 4,
+      "tasks": 9,
+      "secs": {
+        "min": 18,
+        "max": 599
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "server": "basalt",
+      "model": "Qwen4-35B-A3B-NVFP4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "submissions": 2,
+      "tasks": 8,
+      "secs": {
+        "min": 83,
+        "max": 444
+      }
+    },
+    {
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "server": "strata",
+      "model": "Qwen3.8-Flash-Next-IQ3_S",
+      "reasoning": null,
+      "context_window": null,
+      "submissions": 1,
+      "tasks": 3,
+      "secs": {
+        "min": 2,
+        "max": 945
+      }
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "format": 2,
+  "note": "Converted from a field report; verify is the native status in the report, delivery is its delivery classification.",
+  "groups": [
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "task_type": "data_script",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.12.1"
+      ],
+      "tasks": 4,
+      "continued": 0,
+      "verify": {
+        "success": 4
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 4,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 4
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 4
+      },
+      "median": {
+        "secs": 92,
+        "turns": 10,
+        "tool_calls": 12,
+        "max_tool_calls": null,
+        "peak_context": 47700,
+        "completion_tokens": 21800,
+        "files": null,
+        "lines": 483
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "task_type": "tests",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.12.1"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "verify_failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
+        "unreported": 1
+      },
+      "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
+        "unreported": 1
+      },
+      "median": {
+        "secs": 547,
+        "turns": 115,
+        "tool_calls": 135,
+        "max_tool_calls": null,
+        "peak_context": 213900,
+        "completion_tokens": 44600,
+        "files": null,
+        "lines": 303
+      }
+    }
+  ],
+  "source": "field_report",
+  "report": "docs/reports/field/2026-12-21-v0.12.1-markdown-python-typescript.md"
+}
