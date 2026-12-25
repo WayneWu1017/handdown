@@ -13,7 +13,7 @@ use serde::Deserialize;
 use crate::llm::LlmClient;
 use crate::manager::{CancelOutcome, ContinueRequest, DelegateRequest, TaskManager};
 use crate::progress::{state_text, status_line};
-use crate::stats::{DelegateAgain, Delivery, ShortfallCause, TaskSize, TaskType};
+use crate::stats::{self, DelegateAgain, Delivery, ShortfallCause, TaskSize, TaskType};
 use crate::store::now_secs;
 
 pub const DEFAULT_WAIT_SECS: u64 = 45;
@@ -376,8 +376,20 @@ impl HanddownServer {
             )
         };
         let llm = self.manager.llm_config();
+        let hardware = self.manager.hardware();
+        // The records never fail the status call: unreadable local records skip the local
+        // values, and the rest of the output stands.
+        let local = local_export()
+            .map(|(records, corrections)| stats::export(&records, &corrections, None, None))
+            .ok();
+        let records = stats::render_status(
+            local.as_ref(),
+            hardware.gpu.as_deref(),
+            hardware.vram_gb,
+            &llm.model,
+        );
         ok(format!(
-            "handdown: {}\nlocal model: {}\n{}\ndefault model: {}\n{}\n{}\n{reach}\n{tasks}",
+            "handdown: {}\nlocal model: {}\n{}\ndefault model: {}\n{}\n{}\n{reach}\n{tasks}\n{records}",
             crate::version::build_id(),
             self.llm.base_url(),
             llm.sends_line(),
@@ -464,6 +476,15 @@ longer without spending a turn every {MAX_WAIT_SECS}s, run `handdown wait <task_
 
 pub fn effective_wait(wait_secs: Option<u64>) -> u64 {
     wait_secs.unwrap_or(DEFAULT_WAIT_SECS).min(MAX_WAIT_SECS)
+}
+
+/// The local run records and corrections, best-effort: a missing file is empty, and an
+/// unreadable one is an error the caller turns into "no local records".
+fn local_export() -> anyhow::Result<(Vec<stats::RunRecord>, Vec<stats::Correction>)> {
+    let data_dir = crate::config::data_dir();
+    let (records, _) = stats::load(&stats::stats_path(&data_dir))?;
+    let (corrections, _) = stats::load_corrections(&stats::corrections_path(&data_dir))?;
+    Ok((records, corrections))
 }
 
 #[cfg(test)]

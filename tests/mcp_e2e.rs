@@ -324,6 +324,19 @@ async fn e2e_handdown_status_reports_model() {
     assert!(t.contains("web search: off (no Exa key)"), "{t}");
 }
 
+/// The harness has no GPU configured, so the records block says the GPU is unknown and the
+/// call still succeeds.
+#[tokio::test]
+async fn e2e_handdown_status_shows_the_records_block() {
+    let h = start().await;
+    let t = text(&call(&h, "handdown_status", json!({})).await);
+    // The machine may or may not have a detectable GPU; either way the block is there.
+    assert!(
+        t.contains("records: unknown GPU (see handdown models)") || t.contains("records for "),
+        "{t}"
+    );
+}
+
 #[tokio::test]
 async fn e2e_handdown_status_shows_what_is_sent() {
     let h = start().await;

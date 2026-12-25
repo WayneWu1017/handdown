@@ -134,6 +134,16 @@ enum Command {
         #[command(subcommand)]
         command: Option<StatsCommand>,
     },
+    /// The tested records of the models on this computer's GPU: public submissions from
+    /// other users next to this computer's own runs. Nothing is sent or fetched.
+    Models {
+        /// List every GPU instead of only this computer's.
+        #[arg(long)]
+        all: bool,
+        /// Split every task type into one entry per size.
+        #[arg(long)]
+        by_size: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -299,6 +309,7 @@ fn main() -> anyhow::Result<()> {
                 Ok(())
             }
         }
+        Some(Command::Models { all, by_size }) => run_models(all, by_size),
     }
 }
 
@@ -570,6 +581,44 @@ fn print_tasks(
             delivery_width = delivery_width,
         );
     }
+}
+
+/// `handdown models`: the tested records for this computer's GPU, public and local side by
+/// side. The local records are read best-effort: unreadable ones are shown as skipped tasks.
+fn run_models(all: bool, by_size: bool) -> anyhow::Result<()> {
+    let config = Config::load()?;
+    let hardware = handdown::hardware::resolve(
+        &config.hardware,
+        &config.llm.base_url,
+        handdown::hardware::detect,
+    );
+    let data_dir = config::data_dir();
+    // Missing or unreadable records are not an error: the public half still shows.
+    let local = match load_local_export(&data_dir) {
+        Ok(export) => export,
+        Err(e) => {
+            eprintln!("handdown models: {e}; local records skipped");
+            handdown::stats::export(&[], &[], None, None)
+        }
+    };
+    print!(
+        "{}",
+        handdown::stats::render_models(
+            &local,
+            hardware.gpu.as_deref(),
+            hardware.vram_gb,
+            handdown::stats::ModelsOptions { all, by_size },
+        )
+    );
+    Ok(())
+}
+
+/// The grouped export of this computer's records, the same groups `stats --export` writes.
+fn load_local_export(data_dir: &std::path::Path) -> anyhow::Result<handdown::stats::Export> {
+    let (records, _) = handdown::stats::load(&handdown::stats::stats_path(data_dir))?;
+    let (corrections, _) =
+        handdown::stats::load_corrections(&handdown::stats::corrections_path(data_dir))?;
+    Ok(handdown::stats::export(&records, &corrections, None, None))
 }
 
 /// Format Unix seconds as a UTC calendar date and time without adding a date dependency.
