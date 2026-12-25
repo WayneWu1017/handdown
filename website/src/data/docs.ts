@@ -36,6 +36,8 @@ function withoutRepositoryHeader(markdown: string): string {
 function rewriteHref(href: string): string {
   if (href === 'usage.zh-TW.md') return '/zh-tw/docs/';
   if (href === 'usage.md') return '/docs/';
+  // Sibling guides have no page here; link to them on GitHub.
+  if (/^[\w-]+(\.zh-TW)?\.md(#|$)/.test(href)) return `${REPO}/blob/main/docs/${href}`;
   if (href.startsWith('../')) return `${REPO}/blob/main/${href.slice(3)}`;
   if (href.startsWith('reports/')) return `${REPO}/blob/main/docs/${href}`;
   return href;

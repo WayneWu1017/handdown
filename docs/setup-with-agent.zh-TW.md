@@ -112,13 +112,13 @@ handdown config --server <類型> --base-url <以 /v1 結尾的位址> --model <
 ```
 
 - **一定要帶 `--base-url`**，用你剛才確認過的位址。只改 `--server` 會把位址重設成該類型的預設值，可能不是實際在用的埠。Strata 的安裝文件寫的是 8080，handdown 的 `strata` 預設是 47831。
-- **遠端 server：** 另外用 `--gpu "<名稱>" --vram-gb <數字>` 記下它的硬體。本機 server 的話 handdown 會自己偵測 NVIDIA GPU；偵測不到才需要給這兩個參數。
+- **遠端 server：** 另外用 `--gpu "<名稱>" --vram-gb <數字>` 記下它的硬體，系統 RAM 用 `--ram-gb <數字>`。本機 server 的話 handdown 會自己偵測 NVIDIA GPU 和 RAM；偵測不到才需要給這些參數。`--ram-gb` 要比 0.19.0 新的版本才有；不認得就執行 `handdown-update`，或先不帶。
 - **API key。** server 需要的話由使用者輸入，不是你。請使用者**在自己的終端機**執行 `handdown config`（不要透過你執行：問答需要真的終端機，而且金鑰會經過對話）。問題依序如下，直接按 Enter 保留目前的值：
   1. server 類型（輸入編號）
   2. `base_url`
   3. **API key**（輸入時畫面不顯示）
   4. 模型名稱
-  5. GPU 和 VRAM（不知道時才問）
+  5. GPU、VRAM 和 RAM（不知道時才問）
   6. 上網搜尋用的 Exa 金鑰（選填，按 Enter 跳過）
 - **上一個 server 留下的金鑰**會送給新的 server。如果 `--show` 顯示 `api_key: set` 而新 server 不需要，問過使用者後用 `--api-key ""` 清掉。清之前要告訴他們，這把金鑰沒辦法幫他們復原：`--show` 不會顯示金鑰，要改回原本的 server 得自己重新輸入。
 
