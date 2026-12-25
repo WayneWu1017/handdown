@@ -274,6 +274,7 @@ fn tool_call_msg(id: &str) -> ChatMessage {
             },
         }]),
         tool_call_id: None,
+        asks_cloud: false,
     }
 }
 

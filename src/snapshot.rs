@@ -16,6 +16,10 @@ pub const MAX_SNAPSHOT_BYTES: u64 = 100 * 1024 * 1024;
 /// The agent directories a nested checkout (`.claude/worktrees/<w>/.git`) lives in.
 const AGENT_DIRS: [&str; 3] = [".claude", ".codex", ".agents"];
 
+/// The lock a cloud client rewrites by itself while a command runs; the one file under an
+/// agent directory that a snapshot leaves alone. (The file tools still refuse it.)
+const CLIENT_LOCK: &str = ".claude/scheduled_tasks.lock";
+
 /// How a valid `CACHEDIR.TAG` begins (https://bford.info/cachedir/).
 const CACHE_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
 
@@ -330,8 +334,8 @@ fn list_protected(sb: &Sandbox) -> Listing {
     out
 }
 
-/// Never looked at: `.git`, the root's `.handdown`, and a nested checkout under an agent
-/// directory (another checkout's files).
+/// Never looked at: `.git`, the root's `.handdown`, the root's [`CLIENT_LOCK`], and a nested
+/// checkout under an agent directory (another checkout's files).
 fn skipped(root: &Path, path: &Path, is_dir: bool) -> bool {
     let Some(name) = path.file_name() else {
         return false;
@@ -342,7 +346,7 @@ fn skipped(root: &Path, path: &Path, is_dir: bool) -> bool {
     let Some(rel) = relative_to(root, path) else {
         return false;
     };
-    if crate::sandbox::is_state_dir_name(&rel) {
+    if crate::sandbox::is_state_dir_name(&rel) || (!is_dir && key(&rel) == key(CLIENT_LOCK)) {
         return true;
     }
     is_dir
@@ -1067,6 +1071,54 @@ mod tests {
         assert!(out.failed.is_empty(), "{out:?}");
         assert_eq!(read(root, "CLAUDE.md"), "rules\n");
         assert_eq!(read(root, ".claude/settings.json"), "{}\n");
+    }
+
+    #[test]
+    fn only_the_client_lock_under_claude_is_left_alone() {
+        // Everything that stays protected, next to the one file that does not.
+        const KEPT: [&str; 5] = [
+            ".claude/other.lock",
+            ".claude/settings.json",
+            ".claude/sub/scheduled_tasks.lock",
+            ".codex/scheduled_tasks.lock",
+            "sub/.claude/scheduled_tasks.lock",
+        ];
+        let lock = ".claude/scheduled_tasks.lock";
+        // Rewritten, deleted, and newly created by the command.
+        for (before, after) in [
+            (Some("old\n"), Some("new\n")),
+            (Some("old\n"), None),
+            (None, Some("new\n")),
+        ] {
+            let (_d, _data, sb, _store, rec) = env();
+            let root = sb.root();
+            for rel in KEPT {
+                std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+                std::fs::write(root.join(rel), "old\n").unwrap();
+            }
+            if let Some(text) = before {
+                std::fs::write(root.join(lock), text).unwrap();
+            }
+
+            let out = run(&sb, &rec, |root| {
+                for rel in KEPT {
+                    std::fs::write(root.join(rel), "new\n").unwrap();
+                }
+                match after {
+                    Some(text) => std::fs::write(root.join(lock), text).unwrap(),
+                    None => std::fs::remove_file(root.join(lock)).unwrap(),
+                }
+            });
+
+            assert_eq!(out.restored, KEPT.map(String::from).to_vec(), "{out:?}");
+            assert!(out.protected.iter().all(|p| p.rel != lock), "{out:?}");
+            assert!(out.changed.is_empty() && out.failed.is_empty(), "{out:?}");
+            assert!(rec.touched().is_empty());
+            assert_eq!(
+                std::fs::read_to_string(root.join(lock)).ok().as_deref(),
+                after
+            );
+        }
     }
 
     #[test]

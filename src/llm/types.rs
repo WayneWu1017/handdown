@@ -14,6 +14,10 @@ pub struct ChatMessage {
     pub tool_calls: Option<Vec<ToolCall>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
+    /// This tool result accepted an `ask_cloud` question. Never serialized here, so it does
+    /// not reach the model server; the task store writes it to the saved conversation.
+    #[serde(default, skip_serializing)]
+    pub asks_cloud: bool,
 }
 
 impl ChatMessage {
@@ -31,6 +35,7 @@ impl ChatMessage {
             content: Some(content.into()),
             tool_calls: None,
             tool_call_id: Some(id.into()),
+            asks_cloud: false,
         }
     }
 
@@ -40,6 +45,7 @@ impl ChatMessage {
             content: Some(text.into()),
             tool_calls: None,
             tool_call_id: None,
+            asks_cloud: false,
         }
     }
 }

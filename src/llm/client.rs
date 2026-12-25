@@ -284,6 +284,7 @@ fn plain_outcome(resp: CompletionResponse) -> Result<ChatOutcome, LlmError> {
             content: choice.message.content,
             tool_calls: choice.message.tool_calls.filter(|c| !c.is_empty()),
             tool_call_id: None,
+            asks_cloud: false,
         },
         prompt_tokens: resp.usage.prompt_tokens,
         completion_tokens: resp.usage.completion_tokens,
