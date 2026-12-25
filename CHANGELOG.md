@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.20.0 - 2026-12-25
+
 ### Added
 
 - `[hardware] ram_gb` records the inference machine's system RAM in GiB (`handdown config
