@@ -1,0 +1,94 @@
+{
+  "format": 2,
+  "note": "Converted from a field report; verify is the native status in the report, delivery is its delivery classification.",
+  "groups": [
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "model": "muse-glimmer-nvfp4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.16.1"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "success": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unreported": 1
+      },
+      "delegate_again": {
+        "unreported": 1
+      },
+      "median": {
+        "secs": 360,
+        "turns": 55,
+        "tool_calls": 55,
+        "max_tool_calls": null,
+        "peak_context": 88700,
+        "completion_tokens": 28500,
+        "files": null,
+        "lines": 229
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "model": "muse-glimmer-nvfp4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "task_type": "ui",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.16.1"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "success": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unreported": 1
+      },
+      "delegate_again": {
+        "unreported": 1
+      },
+      "median": {
+        "secs": 277,
+        "turns": 92,
+        "tool_calls": 92,
+        "max_tool_calls": null,
+        "peak_context": 95700,
+        "completion_tokens": 37200,
+        "files": null,
+        "lines": 675
+      }
+    }
+  ],
+  "source": "field_report",
+  "report": "docs/reports/field/2026-12-23-v0.16.1-vue-aspnetcore.md"
+}

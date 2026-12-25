@@ -1,0 +1,137 @@
+{
+  "format": 2,
+  "note": "Converted from a field report; verify is the native status in the report, delivery is its delivery classification.",
+  "groups": [
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.11.0"
+      ],
+      "tasks": 2,
+      "continued": 0,
+      "verify": {
+        "verify_failed": 2
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 2,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unreported": 2
+      },
+      "delegate_again": {
+        "unreported": 2
+      },
+      "median": {
+        "secs": 238,
+        "turns": 93,
+        "tool_calls": 126,
+        "max_tool_calls": null,
+        "peak_context": 186700,
+        "completion_tokens": 49700,
+        "files": null,
+        "lines": 795
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "tests",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.11.0"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "tool_limit": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unreported": 1
+      },
+      "delegate_again": {
+        "unreported": 1
+      },
+      "median": {
+        "secs": 88,
+        "turns": 76,
+        "tool_calls": 120,
+        "max_tool_calls": null,
+        "peak_context": 142700,
+        "completion_tokens": 29200,
+        "files": null,
+        "lines": 199
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5090",
+      "vram_gb": 32,
+      "ram_gb": 63,
+      "model": "qwen4-nvfp4",
+      "reasoning": null,
+      "context_window": null,
+      "task_type": "ui",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.11.0"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "verify_failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unreported": 1
+      },
+      "delegate_again": {
+        "unreported": 1
+      },
+      "median": {
+        "secs": 122,
+        "turns": 98,
+        "tool_calls": 139,
+        "max_tool_calls": null,
+        "peak_context": 98500,
+        "completion_tokens": 30500,
+        "files": null,
+        "lines": 464
+      }
+    }
+  ],
+  "source": "field_report",
+  "report": "docs/reports/field/2026-12-15-v0.11.0-vue-aspnetcore.md"
+}

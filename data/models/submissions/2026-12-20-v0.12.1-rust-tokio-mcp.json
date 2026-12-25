@@ -1,0 +1,140 @@
+{
+  "format": 2,
+  "note": "Converted from a field report; verify is the native status in the report, delivery is its delivery classification.",
+  "groups": [
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "task_type": "cross_file",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.12.1"
+      ],
+      "tasks": 4,
+      "continued": 0,
+      "verify": {
+        "other": 1,
+        "success": 2,
+        "verify_failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 3,
+        "partial": 0,
+        "failed": 1,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unreported": 4
+      },
+      "delegate_again": {
+        "unreported": 4
+      },
+      "median": {
+        "secs": 143,
+        "turns": 31,
+        "tool_calls": 45,
+        "max_tool_calls": null,
+        "peak_context": 51500,
+        "completion_tokens": 6300,
+        "files": null,
+        "lines": 80
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "task_type": "data_script",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.12.1"
+      ],
+      "tasks": 1,
+      "continued": 0,
+      "verify": {
+        "verify_failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 1,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unreported": 1
+      },
+      "delegate_again": {
+        "unreported": 1
+      },
+      "median": {
+        "secs": 401,
+        "turns": 61,
+        "tool_calls": 82,
+        "max_tool_calls": null,
+        "peak_context": 80200,
+        "completion_tokens": 41700,
+        "files": null,
+        "lines": 380
+      }
+    },
+    {
+      "server": "basalt",
+      "gpu": "NVIDIA GeForce RTX 5060 Ti",
+      "vram_gb": 16,
+      "ram_gb": 94,
+      "model": "qwen4-nvfp4",
+      "reasoning": "medium",
+      "context_window": 262144,
+      "task_type": "refactor_fix",
+      "size": "unspecified",
+      "language": null,
+      "handdown_versions": [
+        "0.12.1"
+      ],
+      "tasks": 2,
+      "continued": 0,
+      "verify": {
+        "tool_limit": 1,
+        "verify_failed": 1
+      },
+      "delivery": {
+        "independent": 0,
+        "assisted": 2,
+        "partial": 0,
+        "failed": 0,
+        "unconfirmed": 0
+      },
+      "shortfall_cause": {
+        "unreported": 2
+      },
+      "delegate_again": {
+        "unreported": 2
+      },
+      "median": {
+        "secs": 461,
+        "turns": 81,
+        "tool_calls": 96,
+        "max_tool_calls": null,
+        "peak_context": 69300,
+        "completion_tokens": 36200,
+        "files": null,
+        "lines": 199
+      }
+    }
+  ],
+  "source": "field_report",
+  "report": "docs/reports/field/2026-12-20-v0.12.1-rust-tokio-mcp.md"
+}
