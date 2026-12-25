@@ -23,6 +23,9 @@ impl Run {
                 limits.max_check_calls
             ));
         }
+        // Taken before the command runs, so a command that rewrites files makes the next
+        // check not a repeat.
+        let state = self.work_state();
         let cwd = self.sb.root().to_path_buf();
         let timer = Instant::now();
         let snapshot = Snapshot::take(&self.sb, MAX_SNAPSHOT_BYTES)
@@ -31,6 +34,12 @@ impl Run {
         let (result, changes) = self
             .snapshot_run(cmd, cwd, snapshot, limits, started, cancel, input, false)
             .await?;
+        // Counted only now: a refused or cancelled check is not a run.
+        self.stats.check_runs += 1;
+        if self.last_check_state.as_ref() == Some(&state) {
+            self.stats.check_repeats += 1;
+        }
+        self.last_check_state = Some(state);
         self.stats.last_check_passed = Some(result.passed);
         Some(command_result_text(
             "check",

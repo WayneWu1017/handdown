@@ -11,6 +11,10 @@ entries for those versions use the names of that time.
   submissions from other users next to this computer's own runs, with `--all` and `--by-size`.
   `handdown_status` appends the same records for the configured model, and the delegation
   guidance now points to them. Run `handdown init` again to get the new guidance.
+- The run record gains `check_runs`, `check_repeats` and `verify_repeats`, and `handdown
+  stats` gains a `repeated on unchanged files:` line (and the same numbers in `--json`):
+  how often a check or verify command ran again while the task's touched files still held
+  what they held before the previous one ran. Old records load without them.
 
 ### Changed
 

@@ -195,7 +195,7 @@ When a delegated task did not end in `success`, its report carries a `failure:` 
 | `cancelled` | the task was cancelled | call continue_task to resume, or revert_task to undo |
 | `other` | none of the above (for example interrupted) | read the note below |
 
-**Every run is kept.** When a run ends, handdown appends one line of numbers to `<data>/stats.jsonl` and saves the report of that run as `report-<run>.txt` in the task's folder (`<project>/.handdown/tasks/<task_id>/`). A record holds only numbers and identifiers: handdown's build id, the task id and project path, which run of the task, when it started and ended, the final status and failure kind, the model name, turns, tool calls, verify attempts, the time each phase took, and prompt / cached token counts. Newer records also hold the server, reasoning level, context window, peak context, completion tokens, maximum tool calls, task type and size, files changed, added and removed lines, language, and the GPU, VRAM and system RAM from `[hardware]`. **It holds no task text, no code, no commands and no command output.** A run whose process was killed leaves nothing behind, old tasks are not back-filled, and a record that cannot be written (for example a read-only data directory) never changes the task's result. Half-written last lines left by a killed process are skipped, never mixed into the next record.
+**Every run is kept.** When a run ends, handdown appends one line of numbers to `<data>/stats.jsonl` and saves the report of that run as `report-<run>.txt` in the task's folder (`<project>/.handdown/tasks/<task_id>/`). A record holds only numbers and identifiers: handdown's build id, the task id and project path, which run of the task, when it started and ended, the final status and failure kind, the model name, turns, tool calls, verify attempts, the time each phase took, and prompt / cached token counts. Newer records also hold the server, reasoning level, context window, peak context, completion tokens, maximum tool calls, task type and size, files changed, added and removed lines, language, the GPU, VRAM and system RAM from `[hardware]`, and how often check and verify commands ran again on unchanged files (`check_runs`, `check_repeats`, `verify_repeats`; `verify_attempts` is the number of verify runs). **It holds no task text, no code, no commands and no command output.** A run whose process was killed leaves nothing behind, old tasks are not back-filled, and a record that cannot be written (for example a read-only data directory) never changes the task's result. Half-written last lines left by a killed process are skipped, never mixed into the next record.
 
 `handdown stats` adds the records up:
 
@@ -223,12 +223,14 @@ failures: tool_limit 1, verify_failed 1
 time per task: median 4m10s, p90 12m30s
 time: model 71%, verify 15%, tools 5%, other 9%
 prompt cache hit: 83%
+repeated on unchanged files: check 3/20 (15%), verify 2/41 (5%)
 skipped 2 unreadable lines
 ```
 
 - The success rate counts the tasks that were not waiting for an answer (`needs_input`), so it is `-` when every recorded task is still waiting. `unverified` counts successful tasks whose last run never ran verify.
 - `continued` counts tasks with more than one run; each run is one record, so a continued task shows under both `runs` and `continued`.
 - Failures are counted per task, from its last run, most first. `time per task` is the total time of each task's runs (median and P90 by nearest rank). `time:` lists the phases whose rounded share is at least 1%, most first, as in a run's report; `prompt cache hit` covers the runs whose server reported cache information.
+- `repeated on unchanged files` counts, over all runs of the selected tasks, how often a check command or the verify command ran again while the content of the task's touched files was still what it had been before the previous check (or verify) ran: repeats / runs, with the same rounding as the other percentages. Only records that have the numbers count; a part with 0 runs is left out, and the whole line goes when both have 0 runs. `--json` carries the same raw numbers. Changes by others to files the task never touched are not detected.
 - `skipped` counts lines that could not be read.
 
 `stats --tasks` lists the newest tasks with their status, delivery and project. `stats mark` records the same delivery, task type, size, shortfall cause and delegate-again judgements as the `report_outcome` tool, in `<data>/corrections.jsonl`; the latest correction is used without changing the immutable run records. A judgement older than the task's last run is dropped, like delivery.

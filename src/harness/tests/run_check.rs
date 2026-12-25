@@ -30,9 +30,44 @@ fn edit_call() -> serde_json::Value {
     json!({"path": "src/a.txt", "old_text": "hello", "new_text": "bye"})
 }
 
+/// The `edit_call()` edit put back the way it came.
+fn edit_revert() -> serde_json::Value {
+    json!({"path": "src/a.txt", "old_text": "bye", "new_text": "hello"})
+}
+
+/// A verify command that fails once and passes afterwards. The marker is written outside
+/// the project, so the verify command leaves no file for the task to be charged with.
+fn once_failing_verify(proj: &std::path::Path) -> String {
+    let marker = proj.join("verify-once.marker");
+    if cfg!(windows) {
+        format!(
+            "if exist {} (exit 0) else (echo fail& echo.> {}& exit 1)",
+            marker.display(),
+            marker.display()
+        )
+    } else {
+        format!(
+            "test -f '{}' || {{ echo fail; touch '{}'; exit 1; }}",
+            marker.display(),
+            marker.display()
+        )
+    }
+}
+
 fn with_check(e: &Env, verify: Option<&str>, check: &str) -> TaskInput {
     let mut inp = input(e, verify);
     inp.check = Some(check.into());
+    inp
+}
+
+/// The same input as a `continue_task` run of it: an empty saved conversation.
+fn with_resume(mut inp: TaskInput) -> TaskInput {
+    inp.resume = Some(crate::harness::Resume {
+        history: Vec::new(),
+        instruction: "continue".into(),
+        run: 2,
+        previous_status: TaskStatus::Success,
+    });
     inp
 }
 
@@ -145,6 +180,244 @@ async fn run_check_limit_blocks_the_command() {
     // The refused call still counts as a tool call: 3 checks + finish.
     assert_eq!(p.tool_calls, 4);
     assert!(out.report.contains("checks: 3"), "{}", out.report);
+}
+
+#[tokio::test]
+async fn check_twice_on_unchanged_files_counts_one_repeat() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let (out, _) = run_input(&e, &b, with_check(&e, None, check_counts_calls()), limits()).await;
+    assert_eq!(out.stats.check_runs, 2);
+    assert_eq!(out.stats.check_repeats, 1);
+    assert_eq!(out.stats.verify_repeats, 0);
+    assert_eq!(out.stats.verify_attempts, 0);
+}
+
+#[tokio::test]
+async fn a_check_after_an_edit_is_not_a_repeat() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        // The edit is listed before the checks on purpose: they run after it.
+        crate::testing::multi_tool_turn(&[("edit_file", edit_call())]),
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let (out, _) = run_input(&e, &b, with_check(&e, None, check_counts_calls()), limits()).await;
+    assert_eq!(out.stats.check_runs, 2);
+    assert_eq!(out.stats.check_repeats, 1);
+}
+
+#[tokio::test]
+async fn an_edit_between_two_checks_makes_the_second_not_a_repeat() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("edit_file", edit_call()),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let (out, _) = run_input(&e, &b, with_check(&e, None, check_counts_calls()), limits()).await;
+    assert_eq!(out.stats.check_runs, 2);
+    assert_eq!(out.stats.check_repeats, 0);
+}
+
+#[tokio::test]
+async fn a_second_edit_of_the_same_file_is_not_a_repeat() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("edit_file", edit_call()),
+        tool_turn("run_check", json!({})),
+        tool_turn(
+            "create_file",
+            json!({"path": "src/b.txt", "content": "one\n"}),
+        ),
+        tool_turn("run_check", json!({})),
+        tool_turn(
+            "edit_file",
+            json!({"path": "src/b.txt", "old_text": "one", "new_text": "two"}),
+        ),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let (out, _) = run_input(&e, &b, with_check(&e, None, check_counts_calls()), limits()).await;
+    assert_eq!(out.stats.check_runs, 3, "{}", out.report);
+    assert_eq!(out.stats.check_repeats, 0);
+}
+
+#[tokio::test]
+async fn an_edit_reverted_between_the_checks_is_a_repeat() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("edit_file", edit_call()),
+        tool_turn("edit_file", edit_revert()),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let (out, _) = run_input(&e, &b, with_check(&e, None, check_counts_calls()), limits()).await;
+    assert_eq!(out.stats.check_runs, 2);
+    assert_eq!(out.stats.check_repeats, 1);
+}
+
+#[tokio::test]
+async fn a_file_edited_and_put_back_between_the_checks_is_a_repeat() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn(
+            "create_file",
+            json!({"path": "src/b.txt", "content": "new\n"}),
+        ),
+        tool_turn("delete_file", json!({"path": "src/b.txt"})),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let (out, _) = run_input(&e, &b, with_check(&e, None, check_counts_calls()), limits()).await;
+    assert_eq!(out.stats.check_runs, 2);
+    assert_eq!(out.stats.check_repeats, 1);
+}
+
+#[tokio::test]
+async fn a_refused_check_over_the_limit_is_not_counted() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let mut l = limits();
+    l.max_check_calls = 2;
+    let (out, p) = run_input(&e, &b, with_check(&e, None, check_counts_calls()), l).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    // The refused call still counts as a tool call: 3 checks + finish.
+    assert_eq!(p.tool_calls, 4);
+    // Only the two checks that ran are counted, and neither is a repeat of the other.
+    assert_eq!(out.stats.check_runs, 2);
+    assert_eq!(out.stats.check_repeats, 1);
+}
+
+#[tokio::test]
+async fn a_check_followed_by_finish_is_not_a_verify_repeat() {
+    let e = env();
+    // The check and the verify command are the same string; they are tracked separately.
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let (out, _) = run_input(
+        &e,
+        &b,
+        with_check(&e, Some(check_counts_calls()), check_counts_calls()),
+        limits(),
+    )
+    .await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    assert_eq!(out.stats.check_runs, 1);
+    assert_eq!(out.stats.check_repeats, 0);
+    assert_eq!(out.stats.verify_attempts, 1);
+    assert_eq!(out.stats.verify_repeats, 0);
+}
+
+#[tokio::test]
+async fn a_verify_again_on_unchanged_files_counts_one_repeat() {
+    let e = env();
+    // The first verify fails; the second finish is refused ("nothing changed") and runs no
+    // verify; the third finish runs verify again although no file changed, so one of the
+    // two attempts is a repeat.
+    let b = ScriptedBackend::new(vec![
+        tool_turn("finish", json!({"summary": "first try"})),
+        tool_turn("finish", json!({"summary": "same again"})),
+        tool_turn("finish", json!({"summary": "third try"})),
+    ]);
+    let verify = once_failing_verify(e.proj.path());
+    let (out, p) = run_input(&e, &b, input(&e, Some(&verify)), limits()).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    assert_eq!(p.verify_attempts, 2);
+    assert_eq!(out.stats.verify_repeats, 1);
+    // The check side stayed untouched by any of it.
+    assert_eq!(out.stats.check_runs, 0);
+    assert_eq!(out.stats.check_repeats, 0);
+}
+
+#[tokio::test]
+async fn a_verify_after_an_edit_is_not_a_repeat() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("finish", json!({"summary": "first try"})),
+        tool_turn("edit_file", edit_call()),
+        tool_turn("finish", json!({"summary": "fixed"})),
+    ]);
+    let verify = once_failing_verify(e.proj.path());
+    let (out, p) = run_input(&e, &b, input(&e, Some(&verify)), limits()).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    // Verify ran before and after the edit: different work, no repeat.
+    assert_eq!(p.verify_attempts, 2);
+    assert_eq!(out.stats.verify_repeats, 0);
+}
+
+#[tokio::test]
+async fn a_cancelled_check_counts_nothing() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let cancel = CancellationToken::new();
+    let c2 = cancel.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        c2.cancel();
+    });
+    let out = run_task(
+        &b,
+        with_check(&e, None, slow_command()),
+        &limits(),
+        None,
+        &e.store,
+        &e.log,
+        cancel,
+        ProgressSink::new(Progress::default()).0,
+    )
+    .await;
+    assert_eq!(out.status, TaskStatus::Cancelled, "{}", out.report);
+    // A cancelled check is not a run, and the second one never started.
+    assert_eq!(out.stats.check_runs, 0);
+    assert_eq!(out.stats.check_repeats, 0);
+}
+
+#[tokio::test]
+async fn a_continued_run_starts_the_repeat_count_fresh() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    run_input(&e, &b, with_check(&e, None, check_counts_calls()), limits()).await;
+    // A fresh script for the second run: a continued run sends the saved conversation.
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let (out, _) = run_input(
+        &e,
+        &b,
+        with_resume(with_check(&e, None, check_counts_calls())),
+        limits(),
+    )
+    .await;
+    // Nothing from the first run is carried over: the first check of this run is not a
+    // repeat even though the files did not change.
+    assert_eq!(out.stats.check_runs, 2);
+    assert_eq!(out.stats.check_repeats, 1);
 }
 
 #[tokio::test]

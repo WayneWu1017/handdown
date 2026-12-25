@@ -570,6 +570,9 @@ mod tests {
             gpu: Some("NVIDIA GeForce RTX 5060 Ti".into()),
             vram_gb: Some(16),
             ram_gb: Some(31),
+            check_runs: None,
+            check_repeats: None,
+            verify_repeats: None,
         }
     }
 

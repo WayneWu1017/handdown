@@ -191,6 +191,9 @@ mod tests {
             gpu: None,
             vram_gb: None,
             ram_gb: None,
+            check_runs: None,
+            check_repeats: None,
+            verify_repeats: None,
         }
     }
 

@@ -80,6 +80,15 @@ pub struct RunRecord {
     /// System RAM of the inference machine in GiB, rounded, when known.
     #[serde(default)]
     pub ram_gb: Option<u32>,
+    /// Check commands that really ran; old records do not have it.
+    #[serde(default)]
+    pub check_runs: Option<u32>,
+    /// Of those, the ones on unchanged files; old records do not have it.
+    #[serde(default)]
+    pub check_repeats: Option<u32>,
+    /// Verifies on unchanged files; old records do not have it.
+    #[serde(default)]
+    pub verify_repeats: Option<u32>,
 }
 
 impl RunRecord {
@@ -151,6 +160,9 @@ impl RunRecord {
             gpu: hardware.gpu.clone(),
             vram_gb: hardware.vram_gb,
             ram_gb: hardware.ram_gb,
+            check_runs: Some(stats.check_runs),
+            check_repeats: Some(stats.check_repeats),
+            verify_repeats: Some(stats.verify_repeats),
         }
     }
 }
@@ -260,6 +272,9 @@ mod tests {
             lines_added: 7,
             lines_removed: 3,
             language: Some("rust"),
+            check_runs: 3,
+            check_repeats: 1,
+            verify_repeats: 2,
             failure: Some(FailureKind::ToolLimit),
             ..RunStats::default()
         };
@@ -296,6 +311,9 @@ mod tests {
         assert_eq!(r.gpu.as_deref(), Some("RTX 5060 Ti"));
         assert_eq!(r.vram_gb, Some(16));
         assert_eq!(r.ram_gb, Some(31));
+        assert_eq!(r.check_runs, Some(3));
+        assert_eq!(r.check_repeats, Some(1));
+        assert_eq!(r.verify_repeats, Some(2));
     }
 
     #[test]
@@ -344,6 +362,9 @@ mod tests {
         assert_eq!(r.gpu, None);
         assert_eq!(r.vram_gb, None);
         assert_eq!(r.ram_gb, None);
+        assert_eq!(r.check_runs, None);
+        assert_eq!(r.check_repeats, None);
+        assert_eq!(r.verify_repeats, None);
     }
 
     #[test]
