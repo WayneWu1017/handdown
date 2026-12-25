@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.21.0 - 2026-12-25
+
 ### Added
 
 - `handdown models` shows the tested records of the models on this computer's GPU: public
