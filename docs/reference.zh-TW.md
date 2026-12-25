@@ -195,7 +195,7 @@ note: parse_percent now returns Result ...
 | `cancelled` | 任務被取消 | 叫 continue_task 恢復，或 revert_task 復原 |
 | `other` | 以上都不是（例如被中斷） | 讀下面的說明 |
 
-**每一輪都會留下來。** 每一輪結束時，handdown 會往 `<data>/stats.jsonl` 附加一行數字，並把這一輪的報告存成任務資料夾（`<專案>/.handdown/tasks/<task_id>/`）裡的 `report-<輪次>.txt`。紀錄裡只有數字與識別資訊：handdown 版號、任務 id 與專案路徑、是這個任務的第幾輪、開始與結束時間、最終狀態與失敗種類、模型名稱、輪數、工具呼叫次數、驗證次數、各階段花的時間，以及 prompt / cached token 數。較新的紀錄還會有 server、推理等級、context window、peak context、completion tokens、最大工具呼叫次數、任務類型與大小、異動檔案數、新增與刪除行數、語言，以及 `[hardware]` 的 GPU、VRAM 和系統 RAM。**不含任務文字、程式碼、指令內容或指令輸出。** 程序被殺掉的那一輪不記；舊任務不回填；紀錄寫不進去（例如資料目錄唯讀）不會影響任務結果。程序被殺留下的半行會直接跳過，不會混進下一筆。
+**每一輪都會留下來。** 每一輪結束時，handdown 會往 `<data>/stats.jsonl` 附加一行數字，並把這一輪的報告存成任務資料夾（`<專案>/.handdown/tasks/<task_id>/`）裡的 `report-<輪次>.txt`。紀錄裡只有數字與識別資訊：handdown 版號、任務 id 與專案路徑、是這個任務的第幾輪、開始與結束時間、最終狀態與失敗種類、模型名稱、輪數、工具呼叫次數、驗證次數、各階段花的時間，以及 prompt / cached token 數。較新的紀錄還會有 server、推理等級、context window、peak context、completion tokens、最大工具呼叫次數、任務類型與大小、異動檔案數、新增與刪除行數、語言，`[hardware]` 的 GPU、VRAM 和系統 RAM，以及 check 與 verify 指令在未異動檔案上重複執行的次數（`check_runs`、`check_repeats`、`verify_repeats`；`verify_attempts` 就是 verify 的執行次數）。**不含任務文字、程式碼、指令內容或指令輸出。** 程序被殺掉的那一輪不記；舊任務不回填；紀錄寫不進去（例如資料目錄唯讀）不會影響任務結果。程序被殺留下的半行會直接跳過，不會混進下一筆。
 
 `handdown stats` 把這些紀錄彙總起來：
 
@@ -223,12 +223,14 @@ failures: tool_limit 1, verify_failed 1
 time per task: median 4m10s, p90 12m30s
 time: model 71%, verify 15%, tools 5%, other 9%
 prompt cache hit: 83%
+repeated on unchanged files: check 3/20 (15%), verify 2/41 (5%)
 skipped 2 unreadable lines
 ```
 
 - 成功率的分母不算還在等答案（`needs_input`）的任務，所以全部都在等時顯示 `-`。`unverified` 是成功的任務裡，最後一輪沒跑過 verify 的個數。
 - `continued` 是有 2 輪以上的任務數；每一輪各是一筆紀錄，所以繼續過的任務同時計入 `runs` 與 `continued`。
 - 失敗次數以任務最後一輪計算，多到少排；`time per task` 是每個任務所有輪次的總時間（median 與 P90 用 nearest rank）；`time:` 只列四捨五入後 ≥1% 的階段、多到少排，格式同報告的 `time:`；`prompt cache hit` 只計算伺服器有回報 cache 資訊的那幾輪。
+- `repeated on unchanged files` 計算所選任務的所有輪次裡，check 指令或 verify 指令在任務 touched 檔案的內容與上一次 check（或 verify）執行前完全相同時又執行了一次的情形：重複次數 / 執行次數，百分比的捨入方式與其他地方相同。只有有新數字的紀錄才算；執行次數為 0 的部分不列，兩邊都是 0 時整行省略。`--json` 帶相同的原始數字。任務從未碰過的檔案被其他人改掉，不會被偵測到。
 - `skipped` 是讀不出來的行數。
 
 `stats --tasks` 以最新任務為先，列出狀態、delivery 和專案。`stats mark` 和 `report_outcome` 工具一樣，把 delivery、任務類型、大小、shortfall cause 和 delegate again 的判斷記到 `<data>/corrections.jsonl`；使用最新的修正，不改不變的 run 紀錄。早於任務最後一輪的判斷和 delivery 一樣視為過期。

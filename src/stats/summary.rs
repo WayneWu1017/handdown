@@ -33,6 +33,15 @@ pub struct Summary {
     /// how much was cached; None when none did.
     pub cache_hit_percent: Option<u64>,
     pub skipped_lines: usize,
+    /// Check commands that really ran over the counted runs, only over the runs that
+    /// recorded it; None when no counted run did.
+    pub check_runs: Option<u32>,
+    /// Of those, the ones on unchanged files, over the same runs.
+    pub check_repeats: Option<u32>,
+    /// Verifies over the counted runs that recorded it; None when no counted run did.
+    pub verify_runs: Option<u32>,
+    /// Of those, the ones on unchanged files, over the same runs.
+    pub verify_repeats: Option<u32>,
 }
 
 /// The whole summary as text, ending with a newline. `window` is the `--last` text (`30d`).
@@ -115,6 +124,31 @@ pub fn render_text(s: &Summary, window: Option<&str>) -> String {
     if let Some(hit) = s.cache_hit_percent {
         lines.push(format!("prompt cache hit: {hit}%"));
     }
+    // A check or verify that ran again while the task's files still held what they held
+    // before the previous one ran: repeats / runs. A part with 0 runs is left out.
+    let repeats = |name: &str, runs: Option<u32>, repeats: Option<u32>| {
+        let (runs, repeats) = (runs?, repeats?);
+        if runs == 0 {
+            return None;
+        }
+        Some(format!(
+            "{name} {repeats}/{runs} ({}%)",
+            percent(repeats as u64, runs as u64)
+        ))
+    };
+    let repeated = [
+        repeats("check", s.check_runs, s.check_repeats),
+        repeats("verify", s.verify_runs, s.verify_repeats),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>();
+    if !repeated.is_empty() {
+        lines.push(format!(
+            "repeated on unchanged files: {}",
+            repeated.join(", ")
+        ));
+    }
     if s.skipped_lines > 0 {
         lines.push(format!(
             "skipped {}",
@@ -172,6 +206,12 @@ struct Task {
     phases_ms: PhasesMs,
     prompt_tokens: u64,
     cached_tokens: u64,
+    /// Check runs, check repeats, verify runs and verify repeats, summed over the runs of
+    /// the task that recorded them; the two sides of each rate come from the same runs.
+    check_runs: u32,
+    check_repeats: u32,
+    verify_runs: u32,
+    verify_repeats: u32,
 }
 
 /// Merge `records` by task id; keep the tasks whose last counted run ended at or after
@@ -194,6 +234,10 @@ pub fn summarize(
             phases_ms: PhasesMs::default(),
             prompt_tokens: 0,
             cached_tokens: 0,
+            check_runs: 0,
+            check_repeats: 0,
+            verify_runs: 0,
+            verify_repeats: 0,
         });
         // The later record of a run wins; of two records of one run, the later ended one.
         if r.run > e.last.run || (r.run == e.last.run && r.ended_at >= e.last.ended_at) {
@@ -207,6 +251,15 @@ pub fn summarize(
         if let Some(cached) = r.cached_tokens {
             e.prompt_tokens += r.prompt_tokens;
             e.cached_tokens += cached;
+        }
+        // Same for the repeat rates: a run counts on both sides only when it has them.
+        if let (Some(check_runs), Some(check_repeats)) = (r.check_runs, r.check_repeats) {
+            e.check_runs += check_runs;
+            e.check_repeats += check_repeats;
+        }
+        if let Some(verify_repeats) = r.verify_repeats {
+            e.verify_repeats += verify_repeats;
+            e.verify_runs += r.verify_attempts;
         }
     }
 
@@ -224,10 +277,18 @@ pub fn summarize(
         phases_ms: PhasesMs::default(),
         cache_hit_percent: None,
         skipped_lines: skipped,
+        check_runs: None,
+        check_repeats: None,
+        verify_runs: None,
+        verify_repeats: None,
     };
     let mut per_task_secs: Vec<u64> = Vec::new();
     let mut prompt_tokens = 0u64;
     let mut cached_tokens = 0u64;
+    let mut check_runs = 0u32;
+    let mut check_repeats = 0u32;
+    let mut verify_runs = 0u32;
+    let mut verify_repeats = 0u32;
     for t in tasks.into_values() {
         if since.is_some_and(|since| t.last_ended_at < since) {
             continue;
@@ -259,11 +320,24 @@ pub fn summarize(
         add_phases(&mut s.phases_ms, &t.phases_ms);
         prompt_tokens += t.prompt_tokens;
         cached_tokens += t.cached_tokens;
+        check_runs += t.check_runs;
+        check_repeats += t.check_repeats;
+        verify_runs += t.verify_runs;
+        verify_repeats += t.verify_repeats;
     }
     s.median_secs = nearest_rank(&mut per_task_secs, 0.5);
     s.p90_secs = nearest_rank(&mut per_task_secs, 0.9);
     if prompt_tokens > 0 {
         s.cache_hit_percent = Some(percent(cached_tokens, prompt_tokens));
+    }
+    // The repeat numbers cover the counted runs that recorded them, or none at all.
+    if check_runs > 0 {
+        s.check_runs = Some(check_runs);
+        s.check_repeats = Some(check_repeats);
+    }
+    if verify_runs > 0 {
+        s.verify_runs = Some(verify_runs);
+        s.verify_repeats = Some(verify_repeats);
     }
     s
 }
@@ -329,6 +403,9 @@ mod tests {
             gpu: None,
             vram_gb: None,
             ram_gb: None,
+            check_runs: None,
+            check_repeats: None,
+            verify_repeats: None,
         }
     }
 
@@ -421,6 +498,61 @@ mod tests {
         assert!(!text.lines().any(|l| l.starts_with("time:")), "{text}");
     }
 
+    /// A record as the current version writes it, with the repeat numbers.
+    fn with_repeats(r: &mut RunRecord, check_runs: u32, check_repeats: u32, verify_repeats: u32) {
+        r.check_runs = Some(check_runs);
+        r.check_repeats = Some(check_repeats);
+        r.verify_repeats = Some(verify_repeats);
+    }
+
+    #[test]
+    fn repeats_sum_over_the_runs_that_recorded_them() {
+        let mut a = rec("t1", 1, 100, 10, TaskStatus::Success);
+        with_repeats(&mut a, 10, 3, 1);
+        let mut b = rec("t1", 2, 200, 10, TaskStatus::Success);
+        with_repeats(&mut b, 10, 2, 1);
+        // An old record without the new fields is left out entirely.
+        let mut c = rec("t2", 1, 100, 10, TaskStatus::Success);
+        with_repeats(&mut c, 5, 2, 2);
+        c.verify_repeats = None;
+        c.check_runs = None;
+        c.check_repeats = None;
+        let s = sum(&[a, b, c]);
+        assert_eq!(s.check_runs, Some(20));
+        assert_eq!(s.check_repeats, Some(5));
+        assert_eq!(s.verify_runs, Some(2));
+        assert_eq!(s.verify_repeats, Some(2));
+        let text = render_text(&s, None);
+        assert!(
+            text.contains("repeated on unchanged files: check 5/20 (25%), verify 2/2 (100%)"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_part_without_runs_is_left_out_and_the_line_goes_with_them() {
+        let mut a = rec("t1", 1, 100, 10, TaskStatus::Success);
+        with_repeats(&mut a, 0, 0, 0);
+        a.verify_attempts = 0;
+        let text = render_text(&sum(&[a]), None);
+        assert!(!text.contains("repeated on unchanged files"), "{text}");
+
+        let mut b = rec("t2", 1, 100, 10, TaskStatus::Success);
+        with_repeats(&mut b, 4, 1, 0);
+        b.verify_attempts = 0;
+        let text = render_text(&sum(&[b]), None);
+        assert!(
+            text.contains("repeated on unchanged files: check 1/4 (25%)"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn old_records_without_the_new_fields_show_no_repeat_line() {
+        let text = render_text(&sum(&[rec("t1", 1, 100, 10, TaskStatus::Success)]), None);
+        assert!(!text.contains("repeated on unchanged files"), "{text}");
+    }
+
     #[test]
     fn parse_last_accepts_days_and_hours() {
         assert_eq!(parse_last("30d"), Ok(2_592_000));
@@ -453,6 +585,10 @@ mod tests {
             },
             cache_hit_percent: Some(83),
             skipped_lines: 2,
+            check_runs: None,
+            check_repeats: None,
+            verify_runs: None,
+            verify_repeats: None,
         };
         let expected = "\
 handdown stats: 12 tasks, 15 runs (last 30d)

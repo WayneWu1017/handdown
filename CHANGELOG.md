@@ -5,6 +5,13 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Added
+
+- The run record gains `check_runs`, `check_repeats` and `verify_repeats`, and `handdown
+  stats` gains a `repeated on unchanged files:` line (and the same numbers in `--json`):
+  how often a check or verify command ran again while the task's touched files still held
+  what they held before the previous one ran. Old records load without them.
+
 ### Changed
 
 - A saved `ask_cloud` question is now marked in the conversation instead of being recognised

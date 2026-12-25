@@ -153,6 +153,13 @@ pub struct RunStats {
     pub verify_context: VerifyContext,
     /// Calls of the model's `run_check` tool, the ones refused at the limit included.
     pub check_calls: u32,
+    /// Check commands that ran to the end; refused and cancelled ones are left out.
+    pub check_runs: u32,
+    /// Of those, the ones that ran on the same file contents as the check before.
+    pub check_repeats: u32,
+    /// Verifies that ran again while the task's touched files still held what they held
+    /// before the previous verify.
+    pub verify_repeats: u32,
     /// Whether the last `run_check` that ran passed; None when none ran.
     pub last_check_passed: Option<bool>,
     /// Every named command that ran, in order, e.g. "test foo (failed)", "backend: lint (passed)".

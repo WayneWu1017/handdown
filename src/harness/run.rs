@@ -125,6 +125,9 @@ pub async fn run_task(
         },
         last_verify: None,
         unchanged_since_failure: false,
+        // Repeat counting starts fresh in every run, a continued run included.
+        last_verify_state: None,
+        last_check_state: None,
         note: String::new(),
         account: String::new(),
         progress,
@@ -280,6 +283,11 @@ pub async fn run_task(
     }
 }
 
+/// The task's own files that differ from their original, with what each holds now (None =
+/// deleted). A file holding its original content is left out, so putting an edit back gives
+/// the earlier state again.
+type WorkState = std::collections::BTreeMap<PathBuf, Option<Vec<u8>>>;
+
 pub(super) struct Run {
     /// The named commands of the project, resolved when the run started; empty = none.
     commands: Vec<NamedCommand>,
@@ -293,6 +301,10 @@ pub(super) struct Run {
     /// The last verify failed and nothing was edited since: the next `finish` is refused,
     /// once, without running verify.
     unchanged_since_failure: bool,
+    /// What [`Run::work_state`] gave just before the previous verify (and check) ran; None
+    /// until one ran.
+    last_verify_state: Option<WorkState>,
+    last_check_state: Option<WorkState>,
     note: String,
     /// What the model says it finished and did not, asked for once when it is stopped.
     account: String,
@@ -892,6 +904,21 @@ Stop exploring: make the remaining edits now and call finish.",
             .collect()
     }
 
+    /// The [`WorkState`] of now. Files only a command changed are left out: a log or lock
+    /// file a check writes itself must not make the next run look like new work.
+    fn work_state(&self) -> WorkState {
+        let task_files = self.rec.task_files();
+        self.rec
+            .touched()
+            .into_iter()
+            .filter(|(path, ..)| task_files.contains(path))
+            .filter_map(|(path, _, original)| {
+                let now = std::fs::read(&path).ok();
+                (now != original).then_some((path, now))
+            })
+            .collect()
+    }
+
     #[allow(clippy::too_many_arguments)] // each is a distinct input of one finish
     async fn finish(
         &mut self,
@@ -1019,6 +1046,9 @@ the assumption in finish's summary"
     ) -> Option<VerifyResult> {
         self.progress.update(|p| p.phase = Phase::Verify);
         self.rec.check_outside();
+        // The state is taken before the command runs, so a command that rewrites files makes
+        // the next verify not a repeat.
+        let state = self.work_state();
         let protected = Snapshot::take_protected_tests(&self.sb);
         let timer = Instant::now();
         let result =
@@ -1031,6 +1061,10 @@ the assumption in finish's summary"
         if cancel.is_cancelled() {
             return None;
         }
+        if self.last_verify_state.as_ref() == Some(&state) {
+            self.stats.verify_repeats += 1;
+        }
+        self.last_verify_state = Some(state);
         self.stats.verify_attempts += 1;
         let attempts = self.stats.verify_attempts;
         self.progress.update(|p| p.verify_attempts = attempts);
