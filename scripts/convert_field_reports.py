@@ -55,7 +55,7 @@ DELIVERY_CLASSES = {
 }
 
 _VERSION_RE = re.compile(r"v(\d+\.\d+\.\d+)")
-_OLD_RE = re.compile(r"old", re.IGNORECASE)
+_OLD_RE = re.compile(r"-old-", re.IGNORECASE)
 _LABEL_RE = re.compile(r"(?:Task\s+\d+[a-z]?(?:（[^）]*）)?|任務\s+\d+[a-z]?(?:（[^）]*）)?|\d+\s+\S.*)")
 _RESULT_WITH_CLASS = re.compile(r"`([a-z_]+)\s*/\s*([^`/]+?)\s*`")
 _RESULT_PLAIN = re.compile(r"`([a-z_]+)`")
