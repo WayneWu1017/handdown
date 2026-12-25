@@ -159,6 +159,20 @@ handdown uninit                            # 移除 init 加過的所有東西
 
 使用 `handdown init --local` 時，handdown 會在 git common directory 安裝 `post-checkout` hook。用 `git worktree add` 建立新 worktree 後，會自動取得 main checkout 的 local 設定（需要 `handdown` 在 `PATH` 上）。對於已存在的 worktree，請在裡面執行 `handdown init --from-main`。既有的非 handdown `post-checkout` hook 或非空的 `core.hooksPath` 不會被改動；指令會回報如何自行加上 hook 行。Claude Code 自己建的 worktree（`claude --worktree`、桌面版、subagent）不會執行這個 hook，所以 `init --local` 另外把同一批檔案列在 `.worktreeinclude`，由 Claude Code 複製。有進 git 的 `.worktreeinclude` 不會被改動。`.handdown.toml` 只會複製一次，main checkout 之後的修改不會同步。
 
+## 模型實測紀錄：`handdown models`
+
+不確定一個任務值不值得委派？實測紀錄會告訴你同類任務在你的 GPU 上表現如何。
+
+```bash
+handdown models            # 這台電腦 GPU（名稱和 VRAM 來自 [hardware]）的紀錄
+handdown models --all      # 資料裡的所有 GPU
+handdown models --by-size  # 每個任務類型再照大小分列
+```
+
+每個模型一段：每個任務類型一組，`public` 行是其他人的提交（打包在程式裡），`local` 行是這台電腦自己的跑 record（照 `stats --export` 的規則合併），最後是 `setups (public):` 行，列 server、RAM、reasoning、context window、提交次數、任務數和各組中位數秒數範圍。已回報滿 10 個任務才顯示交付率；`unused` 是 partial 加 failed；`K not rated` 是還沒回報的。沒有 GPU 欄位的本機紀錄不列，結尾一行寫略過幾筆。沒有任何紀錄的 GPU 會直接說明；查不到 GPU 時列出全部，並提示用 `handdown config --gpu ... --vram-gb ...` 設定。不會連網，也不會送出任何資料。
+
+`handdown_status` 會在最後附目前設定模型在這張卡上的簡短區塊：每個任務類型一行，`public` 和 `local` 的「交付/已回報」兩個數字，最後一行 `details: handdown models`。讀本機紀錄失敗不會讓這個呼叫失敗。
+
 ## 省額度的用法建議
 
 - 規劃（brainstorming、寫計畫）做完之後，開一個乾淨的新對話再執行計畫。雲端每一輪都要重讀整段對話，context 從 180k 掉回 30–50k，每一輪的成本就少 3、4 倍。

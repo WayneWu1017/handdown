@@ -1,4 +1,5 @@
-//! `handdown stats` through the real binary, over records written like handdown writes them.
+//! `handdown stats` and `handdown models` through the real binary, over records written
+//! like handdown writes them.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -49,6 +50,18 @@ fn record(project: &Path, id: &str, status: TaskStatus, run: u32) -> RunRecord {
     RunRecord::new(&state, "iq3_s", ended_at - 10, ended_at, &stats)
 }
 
+/// A record of a run on the GPU the embedded database knows, with a model it has records for.
+fn gpu_record(project: &Path, id: &str) -> RunRecord {
+    let mut record = record(project, id, TaskStatus::Success, 1);
+    record.server = Some("basalt".into());
+    record.gpu = Some("NVIDIA GeForce RTX 5060 Ti".into());
+    record.vram_gb = Some(16);
+    record.model = "qwen4-nvfp4".into();
+    record.task_type = Some(TaskType::CrossFile);
+    record.size = Some(TaskSize::Medium);
+    record
+}
+
 fn format_datetime_for_test(seconds: u64) -> String {
     let days = seconds / 86_400;
     let z = days as i64 + 719_468;
@@ -81,6 +94,39 @@ fn stats_cmd(data: &Path, args: &[&str]) -> Command {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     c
+}
+
+/// `handdown models` with a config and a data dir of the caller's choice.
+fn models_cmd(config: &Path, data: &Path, args: &[&str]) -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_handdown"));
+    c.arg("models")
+        .args(args)
+        .env("HANDDOWN_CONFIG", config)
+        .env("HANDDOWN_DATA_DIR", data)
+        .current_dir(data)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    c
+}
+
+/// A config for `models_cmd`. With `gpu` set, the config names that GPU; with `None`, the
+/// base URL is remote so the machine's own GPU is never detected and the GPU stays unknown.
+fn models_config(dir: &Path, gpu: Option<(&str, u32)>) -> PathBuf {
+    let config = dir.join("models-config.toml");
+    let base_url = if gpu.is_some() {
+        "http://127.0.0.1:1/v1"
+    } else {
+        "http://10.255.255.1:1/v1"
+    };
+    let mut text = format!("[llm]\nbase_url = \"{base_url}\"\n");
+    if let Some((name, vram_gb)) = gpu {
+        text.push_str(&format!(
+            "\n[hardware]\ngpu = \"{name}\"\nvram_gb = {vram_gb}\n"
+        ));
+    }
+    std::fs::write(&config, text).unwrap();
+    config
 }
 
 #[test]
@@ -378,4 +424,62 @@ fn export_with_nothing_to_export_writes_no_file() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("Nothing to export"));
     assert!(!d.path().join("handdown-export.json").exists());
+}
+
+#[test]
+fn models_without_a_stats_file_works() {
+    let d = tempfile::tempdir().unwrap();
+    let config = models_config(d.path(), None);
+    let out = models_cmd(&config, d.path(), &[]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    // No GPU configured: every GPU of the database is listed.
+    assert!(
+        stdout.contains("handdown config --gpu ... --vram-gb ..."),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("NVIDIA GeForce RTX 5060 Ti 16 GB"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Qwen4-35B-A3B-NVFP4"), "{stdout}");
+}
+
+#[test]
+fn models_lists_the_configured_gpus_records() {
+    let d = tempfile::tempdir().unwrap();
+    let config = models_config(d.path(), Some(("NVIDIA GeForce RTX 5060 Ti", 16)));
+    append(&stats_path(d.path()), &gpu_record(d.path(), "t1")).unwrap();
+    let out = models_cmd(&config, d.path(), &[]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.starts_with("NVIDIA GeForce RTX 5060 Ti 16 GB\n"),
+        "{stdout}"
+    );
+    // The record's model code is shown under the database name.
+    assert!(stdout.contains("Qwen4-35B-A3B-NVFP4\n"), "{stdout}");
+    // The local line is there, next to the public one.
+    assert!(stdout.contains("  local   1 task:"), "{stdout}");
+    // The other GPUs of the database are not listed.
+    assert!(!stdout.contains("RTX 5090"), "{stdout}");
+}
+
+#[test]
+fn models_skips_records_without_a_gpu() {
+    let d = tempfile::tempdir().unwrap();
+    let config = models_config(d.path(), Some(("NVIDIA GeForce RTX 5060 Ti", 16)));
+    // A record with no GPU is never listed; it is counted in the last line.
+    append(
+        &stats_path(d.path()),
+        &record(d.path(), "t1", TaskStatus::Success, 1),
+    )
+    .unwrap();
+    let out = models_cmd(&config, d.path(), &[]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.ends_with("1 local tasks skipped: no GPU recorded.\n"),
+        "{stdout}"
+    );
 }

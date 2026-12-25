@@ -142,6 +142,12 @@ impl TaskManager {
         }
     }
 
+    /// The GPU information resolved for this manager's server (as `hardware::resolve`
+    /// returned it), used by the records block of `handdown_status`.
+    pub fn hardware(&self) -> &crate::hardware::Hardware {
+        &self.inner.hardware
+    }
+
     /// Change how long a stale heartbeat is watched before a task counts as dead (tests).
     pub fn with_stale_confirm(mut self, confirm: Duration) -> Self {
         Arc::get_mut(&mut self.inner)

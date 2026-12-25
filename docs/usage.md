@@ -159,6 +159,20 @@ Running it from a subdirectory works too; it walks up to the git repository root
 
 With `handdown init --local`, handdown installs a `post-checkout` hook in the git common directory. A new worktree created with `git worktree add` gets the main checkout's local setup automatically, provided `handdown` is on `PATH`. For a worktree that already exists, run `handdown init --from-main` inside it. An existing foreign `post-checkout` hook or a non-empty `core.hooksPath` is left unchanged; the command reports how to add the hook line yourself. Claude Code's own worktrees (`claude --worktree`, the desktop app, subagents) do not run that hook; for them `init --local` lists the same files in `.worktreeinclude`, which Claude Code copies. A `.worktreeinclude` tracked by git is not edited. The `.handdown.toml` copy happens once: later changes in the main checkout are not synced.
 
+## Model records: `handdown models`
+
+Not sure whether a task is worth delegating? The records say how models did on tasks like it on your GPU.
+
+```bash
+handdown models            # records for this computer's GPU (name and VRAM from [hardware])
+handdown models --all      # every GPU in the database
+handdown models --by-size  # one entry per task type and size
+```
+
+Each model gets one block: one entry per task type with a `public` line (submissions from other users, embedded in the binary) and a `local` line (this computer's own runs, merged like `stats --export`), then `setups (public):` lines with the server, RAM, reasoning, context window, submissions, tasks and median time range. A delivery rate is shown only when at least 10 tasks were rated; `unused` counts partial and failed tasks, `K not rated` the unconfirmed ones. Local records with no GPU are skipped and counted in a last line. A GPU with no record says so; an unknown GPU lists every GPU and tells you to set it with `handdown config --gpu ... --vram-gb ...`. Nothing is sent or fetched.
+
+`handdown_status` appends a short block for the configured model on this GPU: one line per task type with `public` and `local` delivered/rated counts, then `details: handdown models`. Unreadable local records never fail the call.
+
 ## Tips for saving quota
 
 - After planning (brainstorming, writing a plan), execute it in a fresh conversation. The cloud model re-reads the whole conversation every turn, so dropping the context from 180k to 30–50k cuts the cost per turn by 3 to 4 times.
