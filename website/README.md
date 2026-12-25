@@ -1,6 +1,8 @@
 # handdown.dev
 
-The Astro project builds English and Traditional Chinese pages for the homepage, setup guide, benchmark index and paired case study. English lives at `/` and Traditional Chinese at `/zh-tw/`.
+The Astro project builds English and Traditional Chinese pages for the homepage, the documentation pages, the setup guide, the benchmark index and the paired case study. English lives at `/` and Traditional Chinese at `/zh-tw/`.
+
+The three documentation pages (`/docs/`, `/docs/reference/` and `/docs/optional-features/`, plus the `/zh-tw/docs/...` equivalents) are rendered at build time from `docs/usage(.zh-TW).md`, `docs/reference(.zh-TW).md` and `docs/optional-features(.zh-TW).md` by `renderDoc` in `src/data/docs.ts`. The repository header and language-switch line are stripped, links to the doc pages are rewritten to site paths (anchors kept) and other sibling `.md` links go to GitHub. The page copy (titles, tabs, leads) lives in `src/components/DocsContent.astro`; the routes are listed in `ALL_ROUTES` in `src/data/i18n.ts`. The quick start page shows the same agent setup sentence as `README.md` / `README.zh-TW.md` ("Let your agent do it"); keep both in step.
 
 ## Local development
 

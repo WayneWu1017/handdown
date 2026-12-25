@@ -39,12 +39,16 @@ export function reportUrl(lang: Lang, source: string): string {
   return `${REPO}/blob/main/${path}`;
 }
 
-export function docsUrl(lang: Lang): string {
-  return lang === 'en' ? '/docs/' : '/zh-tw/docs/';
+/** Doc pages rendered from docs/*.md, each with its own route. */
+export type DocPage = 'usage' | 'reference' | 'optional-features';
+
+export function docsUrl(lang: Lang, page: DocPage = 'usage'): string {
+  const base = lang === 'en' ? '/docs/' : '/zh-tw/docs/';
+  return page === 'usage' ? base : `${base}${page}/`;
 }
 
-export function docsSourceUrl(lang: Lang): string {
-  return `${REPO}/blob/main/docs/usage${lang === 'en' ? '' : '.zh-TW'}.md`;
+export function docsSourceUrl(lang: Lang, page: DocPage = 'usage'): string {
+  return `${REPO}/blob/main/docs/${page}${lang === 'en' ? '' : '.zh-TW'}.md`;
 }
 
 /** Indexable pages, excluding query states and anchors. */
@@ -52,6 +56,8 @@ export const ALL_ROUTES: { path: string; lang: Lang }[] = [
   { path: '/', lang: 'en' },
   { path: '/start/', lang: 'en' },
   { path: '/docs/', lang: 'en' },
+  { path: '/docs/reference/', lang: 'en' },
+  { path: '/docs/optional-features/', lang: 'en' },
   { path: '/benchmarks/', lang: 'en' },
   { path: '/benchmarks/paired/', lang: 'en' },
   { path: '/benchmarks/models/', lang: 'en' },
@@ -59,6 +65,8 @@ export const ALL_ROUTES: { path: string; lang: Lang }[] = [
   { path: '/zh-tw/', lang: 'zh-tw' },
   { path: '/zh-tw/start/', lang: 'zh-tw' },
   { path: '/zh-tw/docs/', lang: 'zh-tw' },
+  { path: '/zh-tw/docs/reference/', lang: 'zh-tw' },
+  { path: '/zh-tw/docs/optional-features/', lang: 'zh-tw' },
   { path: '/zh-tw/benchmarks/', lang: 'zh-tw' },
   { path: '/zh-tw/benchmarks/paired/', lang: 'zh-tw' },
   { path: '/zh-tw/benchmarks/models/', lang: 'zh-tw' },
