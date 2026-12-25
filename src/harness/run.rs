@@ -351,34 +351,6 @@ fn questions_in(history: &[ChatMessage]) -> u32 {
     history.iter().filter(|m| is_question(m)).count() as u32
 }
 
-#[cfg(test)]
-mod question_tests {
-    use super::*;
-
-    /// A tool result as a version without `asks_cloud` saved it.
-    const SAVED_BY_V0_20: &str = r#"{"role":"tool","content":"Question sent. The task pauses now; the answer arrives in the next message.","tool_call_id":"c1"}"#;
-
-    #[test]
-    fn a_question_saved_before_the_flag_is_still_known() {
-        let history = [serde_json::from_str::<ChatMessage>(SAVED_BY_V0_20).unwrap()];
-        assert!(!history[0].asks_cloud);
-        assert!(awaits_answer(&history));
-        assert_eq!(questions_in(&history), 1);
-    }
-
-    #[test]
-    fn a_flagged_question_is_known_whatever_it_says() {
-        let mut question = ChatMessage::tool_result("c1", "some later wording");
-        question.asks_cloud = true;
-        let history = [question, ChatMessage::tool_result("c2", "ok")];
-        assert!(awaits_answer(&history));
-        assert_eq!(questions_in(&history), 1);
-        let answered = [history[0].clone(), ChatMessage::user("yes")];
-        assert!(!awaits_answer(&answered));
-        assert_eq!(questions_in(&answered), 1);
-    }
-}
-
 /// How long the "what is left" turn may take; the task's own time budget is not used for it.
 const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(120);
 const ACCOUNT_MAX_CHARS: usize = 2000;
@@ -1119,4 +1091,32 @@ fn arg_str(args: &serde_json::Value, key: &str) -> Option<String> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(String::from)
+}
+
+#[cfg(test)]
+mod question_tests {
+    use super::*;
+
+    /// A tool result as a version without `asks_cloud` saved it.
+    const SAVED_BY_V0_20: &str = r#"{"role":"tool","content":"Question sent. The task pauses now; the answer arrives in the next message.","tool_call_id":"c1"}"#;
+
+    #[test]
+    fn a_question_saved_before_the_flag_is_still_known() {
+        let history = [serde_json::from_str::<ChatMessage>(SAVED_BY_V0_20).unwrap()];
+        assert!(!history[0].asks_cloud);
+        assert!(awaits_answer(&history));
+        assert_eq!(questions_in(&history), 1);
+    }
+
+    #[test]
+    fn a_flagged_question_is_known_whatever_it_says() {
+        let mut question = ChatMessage::tool_result("c1", "some later wording");
+        question.asks_cloud = true;
+        let history = [question, ChatMessage::tool_result("c2", "ok")];
+        assert!(awaits_answer(&history));
+        assert_eq!(questions_in(&history), 1);
+        let answered = [history[0].clone(), ChatMessage::user("yes")];
+        assert!(!awaits_answer(&answered));
+        assert_eq!(questions_in(&answered), 1);
+    }
 }
