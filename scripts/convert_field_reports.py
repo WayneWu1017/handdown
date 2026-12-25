@@ -264,8 +264,9 @@ def convert_report(text: str, name: str) -> dict:
             "continued": 0,
             "verify": dict(sorted(verify.items())),
             "delivery": delivery,
-            "shortfall_cause": {"unreported": tasks},
-            "delegate_again": {"unreported": tasks},
+            "shortfall_cause": {"unclear_task": 0, "model_limit": 0, "task_too_large": 0,
+                                "verify_or_env": 0, "other": 0, "unreported": tasks},
+            "delegate_again": {"yes": 0, "split": 0, "no": 0, "unreported": tasks},
             "median": {
                 "secs": _median([r["secs"] for r in rows]),
                 "turns": _median([r["turns"] for r in rows]),

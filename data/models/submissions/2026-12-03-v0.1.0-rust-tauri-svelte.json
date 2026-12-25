@@ -29,9 +29,17 @@
         "unconfirmed": 1
       },
       "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
         "unreported": 1
       },
       "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
         "unreported": 1
       },
       "median": {
@@ -72,9 +80,17 @@
         "unconfirmed": 1
       },
       "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
         "unreported": 1
       },
       "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
         "unreported": 1
       },
       "median": {
@@ -115,9 +131,17 @@
         "unconfirmed": 1
       },
       "shortfall_cause": {
+        "unclear_task": 0,
+        "model_limit": 0,
+        "task_too_large": 0,
+        "verify_or_env": 0,
+        "other": 0,
         "unreported": 1
       },
       "delegate_again": {
+        "yes": 0,
+        "split": 0,
+        "no": 0,
         "unreported": 1
       },
       "median": {
