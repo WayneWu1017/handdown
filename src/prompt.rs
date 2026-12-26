@@ -84,6 +84,12 @@ pub fn task_message(task: &str, files: &[String], protected_tests: &[String]) ->
             "\n\nProtected tests you cannot change (patterns from .handdown.toml): {}",
             protected_tests.join(", ")
         ));
+        // Said up front: the refusal that also says it is only seen by a model that tries.
+        m.push_str(
+            ". If a test contradicts the task, or two tests contradict each other, do not make \
+             the code satisfy the wrong one and do not special-case it: ask with ask_cloud if \
+             you have it, otherwise say so in your finish summary.",
+        );
     }
     if !files.is_empty() {
         m.push_str("\n\nStart with these files or symbols:\n");
@@ -104,7 +110,9 @@ mod tests {
         assert!(message.contains(
             "Protected tests you cannot change (patterns from .handdown.toml): tests/, *.golden"
         ));
+        assert!(message.contains("contradicts the task"), "{message}");
         assert!(!task_message("change code", &[], &[]).contains("Protected tests"));
+        assert!(!task_message("change code", &[], &[]).contains("contradicts"));
     }
 
     #[test]

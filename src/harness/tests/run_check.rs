@@ -393,7 +393,7 @@ async fn a_cancelled_check_counts_nothing() {
 }
 
 #[tokio::test]
-async fn a_continued_run_starts_the_repeat_count_fresh() {
+async fn a_continued_run_counts_repeats_against_the_run_before() {
     let e = env();
     let b = ScriptedBackend::new(vec![
         tool_turn("run_check", json!({})),
@@ -414,10 +414,10 @@ async fn a_continued_run_starts_the_repeat_count_fresh() {
         limits(),
     )
     .await;
-    // Nothing from the first run is carried over: the first check of this run is not a
-    // repeat even though the files did not change.
+    // The files did not change since the last check of the first run, so the first check
+    // of this run is a repeat too.
     assert_eq!(out.stats.check_runs, 2);
-    assert_eq!(out.stats.check_repeats, 1);
+    assert_eq!(out.stats.check_repeats, 2);
 }
 
 #[tokio::test]

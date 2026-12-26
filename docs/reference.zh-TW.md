@@ -230,7 +230,7 @@ skipped 2 unreadable lines
 - 成功率的分母不算還在等答案（`needs_input`）的任務，所以全部都在等時顯示 `-`。`unverified` 是成功的任務裡，最後一輪沒跑過 verify 的個數。
 - `continued` 是有 2 輪以上的任務數；每一輪各是一筆紀錄，所以繼續過的任務同時計入 `runs` 與 `continued`。
 - 失敗次數以任務最後一輪計算，多到少排；`time per task` 是每個任務所有輪次的總時間（median 與 P90 用 nearest rank）；`time:` 只列四捨五入後 ≥1% 的階段、多到少排，格式同報告的 `time:`；`prompt cache hit` 只計算伺服器有回報 cache 資訊的那幾輪。
-- `repeated on unchanged files` 計算所選任務的所有輪次裡，check 指令或 verify 指令在任務 touched 檔案的內容與上一次 check（或 verify）執行前完全相同時又執行了一次的情形：重複次數 / 執行次數，百分比的捨入方式與其他地方相同。只有有新數字的紀錄才算；執行次數為 0 的部分不列，兩邊都是 0 時整行省略。`--json` 帶相同的原始數字。任務從未碰過的檔案被其他人改掉，不會被偵測到。
+- `repeated on unchanged files` 計算所選任務的所有輪次裡，check 指令或 verify 指令在任務 touched 檔案的內容與上一次 check（或 verify）執行前完全相同時又執行了一次的情形（上一次可以在同一個任務較早的輪次）：重複次數 / 執行次數，百分比的捨入方式與其他地方相同。只有有新數字的紀錄才算；執行次數為 0 的部分不列，兩邊都是 0 時整行省略。`--json` 帶相同的原始數字。任務從未碰過的檔案被其他人改掉，不會被偵測到。
 - `skipped` 是讀不出來的行數。
 
 `stats --tasks` 以最新任務為先，列出狀態、delivery 和專案。`stats mark` 和 `report_outcome` 工具一樣，把 delivery、任務類型、大小、shortfall cause 和 delegate again 的判斷記到 `<data>/corrections.jsonl`；使用最新的修正，不改不變的 run 紀錄。早於任務最後一輪的判斷和 delivery 一樣視為過期。

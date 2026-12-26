@@ -105,6 +105,14 @@ pub async fn run_task(
     command_lines.extend(input.screenshot.iter().map(|shot| shot.command.clone()));
     let command_lines: Vec<&str> = command_lines.iter().map(String::as_str).collect();
     let sb = sb.guard_commands(&command_lines, &input.verify_env);
+    // Missing or unreadable only means that nothing is counted against an earlier run.
+    let repeats: RepeatStates = input
+        .resume
+        .as_ref()
+        .and_then(|_| store.task_dir(&input.id))
+        .and_then(|dir| std::fs::read(dir.join(REPEATS_FILE)).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
     let mut run = Run {
         commands,
         sb,
@@ -125,9 +133,8 @@ pub async fn run_task(
         },
         last_verify: None,
         unchanged_since_failure: false,
-        // Repeat counting starts fresh in every run, a continued run included.
-        last_verify_state: None,
-        last_check_state: None,
+        last_verify_state: repeats.verify,
+        last_check_state: repeats.check,
         note: String::new(),
         account: String::new(),
         progress,
@@ -225,6 +232,13 @@ pub async fn run_task(
             status = TaskStatus::Cancelled;
         }
     }
+    let repeats = RepeatStates {
+        verify: run.last_verify_state.take(),
+        check: run.last_check_state.take(),
+    };
+    if let (Some(dir), Ok(bytes)) = (store.task_dir(&input.id), serde_json::to_vec(&repeats)) {
+        let _ = std::fs::write(dir.join(REPEATS_FILE), bytes);
+    }
     let files = run.file_state();
     run.screens.mark_stale_if_broken(status, &files);
     run.screens.publish(&mut run.stats);
@@ -286,7 +300,25 @@ pub async fn run_task(
 /// The task's own files that differ from their original, with what each holds now (None =
 /// deleted). A file holding its original content is left out, so putting an edit back gives
 /// the earlier state again.
-type WorkState = std::collections::BTreeMap<PathBuf, Option<Vec<u8>>>;
+type WorkState = std::collections::BTreeMap<PathBuf, Option<String>>;
+
+/// The last [`WorkState`] of each kind, saved in the task's folder so that a continued run
+/// compares with the run before it.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct RepeatStates {
+    verify: Option<WorkState>,
+    check: Option<WorkState>,
+}
+
+const REPEATS_FILE: &str = "repeats.json";
+
+fn content_hash(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
 
 pub(super) struct Run {
     /// The named commands of the project, resolved when the run started; empty = none.
@@ -914,7 +946,7 @@ Stop exploring: make the remaining edits now and call finish.",
             .filter(|(path, ..)| task_files.contains(path))
             .filter_map(|(path, _, original)| {
                 let now = std::fs::read(&path).ok();
-                (now != original).then_some((path, now))
+                (now != original).then(|| (path, now.map(|bytes| content_hash(&bytes))))
             })
             .collect()
     }
