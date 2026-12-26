@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.21.1 - 2026-12-26
+
 ### Fixed
 
 - With `protected_tests` set, the local model is told from the start not to bend the code to
