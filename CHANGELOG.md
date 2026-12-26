@@ -5,6 +5,14 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Fixed
+
+- With `protected_tests` set, the local model is told from the start not to bend the code to
+  a test that contradicts the task, but to ask or to say so. Before, it only heard this after
+  trying to change a protected test.
+- `repeated on unchanged files` now counts a check or verify that a continued task runs
+  again on files unchanged since its previous run.
+
 ## v0.21.0 - 2026-12-25
 
 ### Added
