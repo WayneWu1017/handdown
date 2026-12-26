@@ -45,7 +45,7 @@ These commands only read. Run the ones that fit the system.
   | 1234 | LM Studio |
   | 8000 | vLLM |
 
-  Ports can be changed, so finding nothing does not prove that nothing is running.
+  Ports can be changed, so finding nothing does not prove that nothing is running. If none of these ports has it, use the "Listening ports" command in the table to see which programs are listening and ask each for `/v1/models`. If you still find nothing, or an engine process is running but listens on no port (its server may not have been started), ask the user. Basalt's key is the one its server was started with through `--api-key` ([API document](https://github.com/jesdga95/basalt/blob/main/docs/api.md)).
 - **Models already downloaded:** the model lists above, plus `ollama list` or `lms ls` where those tools exist. For other engines, ask.
 
 ## 2. Ask the user
@@ -120,6 +120,8 @@ handdown config --server <type> --base-url <URL ending in /v1> --model <name exa
   4. model name
   5. GPU, VRAM and RAM (only asked when they are unknown)
   6. Exa key for web search (optional; Enter skips it)
+
+  The `config:` line at the top of `handdown config --show` is the file in use. If your environment sets `HANDDOWN_CONFIG`, the user's terminal may not, and their answers would go to another file: ask them to run `handdown config --show` first and compare that line.
 - **A key left over from another server** is sent to the new one. If `--show` says `api_key: set` and the new server needs none, ask the user, then clear it with `--api-key ""`. Before you clear it, tell them it cannot be brought back for them: `--show` never prints the key, so returning to the old server means typing it in again.
 
 `handdown config --show` should now print what you intended.
@@ -131,7 +133,13 @@ handdown init              # run inside the project
 handdown init --local      # the same, but nothing goes into git
 ```
 
-Check the `verify` line in the project's `.handdown.toml`: run it yourself and make sure it passes on the project as it is. Ask the user before changing it.
+Before you run it, tell the user which files it writes (the command also lists each one):
+
+- Both write `.handdown.toml`, `.mcp.json`, and MCP and skill settings under `.claude/`, `.codex/` and `.agents/`.
+- `init` also adds the delegation instructions to `CLAUDE.md` and `AGENTS.md`.
+- `init --local` leaves those two alone, and instead updates `.git/info/exclude`, creates `.worktreeinclude` and installs `.git/hooks/post-checkout` (so that new worktrees get the setup).
+
+Check the `verify` line in the project's `.handdown.toml`: run it yourself and make sure it passes on the project as it is. Ask the user before changing it. If `init` says `No verify command detected`, find the project's test command, run it yourself, and after the user agrees write `verify = "<command>"` in `.handdown.toml`.
 
 **Restart.** Your session does not have handdown's tools until the client is restarted, and Claude Code and Codex must also trust the project. Ask the user to restart you in that project, and give them a line to paste so the new session can continue, for example:
 

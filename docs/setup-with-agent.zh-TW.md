@@ -45,7 +45,7 @@
   | 1234 | LM Studio |
   | 8000 | vLLM |
 
-  埠可以改，所以沒找到不代表沒有在跑。
+  埠可以改，所以沒找到不代表沒有在跑。上面的埠都找不到時，用表格裡「正在監聽的埠」的指令看是哪些程式在監聽，逐一問它們的 `/v1/models`；還是找不到，或 engine 的程式在跑卻沒監聽任何埠（它的 server 可能還沒啟動），就問使用者。Basalt 的金鑰是啟動 server 時用 `--api-key` 給的（[API 文件](https://github.com/jesdga95/basalt/blob/main/docs/api.md)）。
 - **手上已有的模型：** 上面的模型清單；有 `ollama list`、`lms ls` 的也查一下。其他 engine 就問。
 
 ## 2. 問使用者
@@ -120,6 +120,8 @@ handdown config --server <類型> --base-url <以 /v1 結尾的位址> --model <
   4. 模型名稱
   5. GPU、VRAM 和 RAM（不知道時才問）
   6. 上網搜尋用的 Exa 金鑰（選填，按 Enter 跳過）
+
+  `handdown config --show` 第一行的 `config:` 是實際使用的設定檔。如果你的環境有設 `HANDDOWN_CONFIG`，使用者的終端機不一定有，寫進去的會是另一個檔案：請他們先執行 `handdown config --show` 比對那一行。
 - **上一個 server 留下的金鑰**會送給新的 server。如果 `--show` 顯示 `api_key: set` 而新 server 不需要，問過使用者後用 `--api-key ""` 清掉。清之前要告訴他們，這把金鑰沒辦法幫他們復原：`--show` 不會顯示金鑰，要改回原本的 server 得自己重新輸入。
 
 這時 `handdown config --show` 印出的應該就是你要的值。
@@ -131,7 +133,13 @@ handdown init              # 在專案裡執行
 handdown init --local      # 同上，但所有檔案都不進 git
 ```
 
-檢查專案 `.handdown.toml` 裡的 `verify`：自己跑一次，確認在目前的專案上會通過。要改它之前先問使用者。
+執行前告訴使用者會寫哪些檔案（指令跑完也會逐一列出）：
+
+- 兩種都會寫：`.handdown.toml`、`.mcp.json`，以及 `.claude/`、`.codex/`、`.agents/` 裡的 MCP 和技能設定。
+- `init` 另外會在 `CLAUDE.md` 和 `AGENTS.md` 加上委派說明。
+- `init --local` 不寫那兩個檔案，改為更新 `.git/info/exclude`、建立 `.worktreeinclude`，並安裝 `.git/hooks/post-checkout`（讓新的 worktree 自動帶到設定）。
+
+檢查專案 `.handdown.toml` 裡的 `verify`：自己跑一次，確認在目前的專案上會通過。要改它之前先問使用者。如果 `init` 說沒偵測到驗證指令（`No verify command detected`），找出專案的測試指令、自己跑一次，問過使用者後在 `.handdown.toml` 寫 `verify = "<指令>"`。
 
 **重開。** 客戶端重開之前，你的 session 沒有 handdown 的工具；Claude Code 和 Codex 還需要信任這個專案。請使用者在該專案重開你，並給他們一段可以貼上的話，讓新的 session 接著做，例如：
 
