@@ -297,6 +297,11 @@ Changes made so far are kept; use revert_task to undo them.",
         self.locate(id).map(|dir| dir.join("shots"))
     }
 
+    /// The existing folder of task `id`, if there is one.
+    pub fn task_dir(&self, id: &str) -> Option<PathBuf> {
+        self.locate(id)
+    }
+
     pub fn revert(&self, id: &str, force: bool) -> io::Result<RevertReport> {
         let mut report = RevertReport::default();
         let Some(task_dir) = self.locate(id) else {
@@ -338,14 +343,6 @@ Changes made so far are kept; use revert_task to undo them.",
             }
         }
         Ok(report)
-    }
-}
-
-#[cfg(test)]
-impl TaskStore {
-    /// The existing folder of task `id`, if there is one (tests outside this module).
-    pub fn task_dir(&self, id: &str) -> Option<PathBuf> {
-        self.locate(id)
     }
 }
 
