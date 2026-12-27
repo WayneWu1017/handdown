@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.21.2 - 2026-12-27
+
 ### Fixed
 
 - With Ollama, handdown now learns the context window the model is served with, so a task
