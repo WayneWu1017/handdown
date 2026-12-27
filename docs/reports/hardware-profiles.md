@@ -21,6 +21,7 @@
 | --- | --- | --- | --- |
 | `strata` | Strata 桌面版 | 否（未載入的模型回 404；要在 Strata 介面手動換） | 版本待補 |
 | `basalt` | Basalt（Strata 的分支，Blackwell 專用引擎） | 是（依請求的 `model` 欄位） | 現場與比較測試涵蓋 v0.7.1–v0.7.3；Windows 上無法把模型停放在 RAM，每次換模型都重新載入（qwen4 → flash-next 約 35 秒，反向約 27 秒）。2026-12-07 至 12-10 部分早期測試曾套用本機 `effort_end` patch（`BASALT_EFFORT_END=1`；已向上游提 [issue #1881](https://github.com/jesdga95/basalt/issues/1881)，原因與驗證見 [2026-12-08 報告](model-comparison/2026-12-08-isolating-version-engine-quant.md) §2.6、§2.7） |
+| `ollama` | Ollama | 是（依請求的 `model` 欄位） | 相容性測試用 0.40.26（Windows）。context 大小由 `OLLAMA_CONTEXT_LENGTH` 決定，24 GB VRAM 以下預設 4,096 |
 
 ## 模型設定
 
@@ -35,6 +36,7 @@
 | `flash-next-gsq` | `basalt` | `Qwen3.8-Flash-Next GSQ-RCO IQ3_S`（`Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt`，87.6 GB，由 Strata 用的 GGUF 轉出，權重與 `flash-next-iq3s` 相同） | `KV int8`，`n_ctx: 262144`（[2026-12-08 報告](model-comparison/2026-12-08-isolating-version-engine-quant.md) §2.7 patch 重測另加 `tail-role-token: 8678`） | 約 125B（同 `flash-next-iq3s` 的基底模型） |
 | `muse-glimmer-nvfp4` | `basalt` | `Muse-Glimmer-1.5-30B NVFP4` | `KV int8`，`n_ctx: 262144` | 30B |
 | `mistral-5-nano-preview-mxfp4` | `basalt` | `Mistral-5-Nano-Preview MXFP4` | `KV int8`，`n_ctx: 262144` | 95.2B（A7B，每個 token 啟用約 6.7B） |
+| `qwen4-ollama-q4km` | `ollama` | `Qwen4-35B-A3B Q4_K_M`（`qwen4:35b-a3b-q4_K_M`） | context 依各報告所列 | 35B（A3B） |
 
 > 備註：`Qwen4-35B-A3B-NVFP4.basalt` 作者曾於 2026-12-07 22:08 UTC 以同名檔案重傳更新 MTP 權重；受影響批次會在個別報告標註新舊權重版本。
 

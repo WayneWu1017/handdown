@@ -80,6 +80,8 @@ Read the engine's own documentation for its current hardware, system and driver 
 - **A measurement on the same hardware beats the published requirements.** What has been measured is in the [model comparisons](https://github.com/WayneWu1017/handdown/blob/main/docs/reports/en/model-comparison/README.md) and [field reports](https://github.com/WayneWu1017/handdown/blob/main/docs/reports/en/field/README.md). Without a match, go by the engine's requirements and say that this combination is unmeasured.
 - **A model that loads is not necessarily fast enough.** Tell the user so. A task takes many model turns, so a slow model can make one take hours.
 - **The context window needs to be large.** A task's context commonly grows to tens of thousands of tokens. Check what the engine actually serves, not only what the model supports.
+- **Ollama serves only 4,096 tokens when the GPU has less than 24 GB of VRAM** ([context length](https://docs.ollama.com/context-length)), which is too little, and a request cannot raise it. Set the environment variable `OLLAMA_CONTEXT_LENGTH` for the Ollama server and restart it; ask the user first. Start at `131072` if the memory allows: in one test, real project tasks did not fit in 65,536. `ollama ps` shows the window in use.
+- **Ollama model tags ending in `-nvfp4`, `-mlx` or `-mxfp8` may need MLX**, which failed on Windows. Pick a GGUF tag such as `-q4_K_M` there.
 
 ## 4. Install
 

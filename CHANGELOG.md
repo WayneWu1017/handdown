@@ -5,6 +5,15 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Fixed
+
+- With Ollama, handdown now learns the context window the model is served with, so a task
+  wraps up before the window is full.
+- A task no longer fails with `invalid message content type` after the local model answers
+  nothing (seen with Ollama).
+- A server's "prompt is longer than the context length" refusal is reported as
+  `context_full`, not as `model_server`.
+
 ## v0.21.1 - 2026-12-26
 
 ### Fixed
