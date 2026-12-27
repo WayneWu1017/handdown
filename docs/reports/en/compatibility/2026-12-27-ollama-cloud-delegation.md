@@ -4,7 +4,7 @@
 
 > Back to [compatibility tests](README.md) | [all reports](../README.md) | [hardware profiles](../hardware-profiles.md)
 
-After fixing the 3 problems found in the [local-only test](2026-12-27-ollama-local-only.md), the same 11 tasks were run with a cloud agent writing the delegation, handing it to the local model on Ollama, reviewing and finishing. **There is no cloud-only control**, so this report does not say how much was saved.
+After fixing the 3 problems found in the [local-only test](2026-12-27-ollama-local-only.md), the same 11 tasks were run with a cloud agent writing the delegation, handing it to the local model on Ollama, reviewing and finishing. A cloud-only arm with the same cloud model was run afterwards for comparison (section 4).
 
 ## Summary
 
@@ -12,7 +12,7 @@ After fixing the 3 problems found in the [local-only test](2026-12-27-ollama-loc
 - All 3 fixes worked: the context size `131,072` was detected without any setting, no HTTP 400 occurred, and no task was cut off by one.
 - **No task was completed by the local model on its own**: the cloud agent edited code in all 11. The local model reported success on `5`.
 - The most common stop was a full context (4 tasks).
-- On this machine with this quantization, delegation does **not appear to save cloud usage** (section 4, for reference only).
+- Against cloud only, delegating **saved no cloud usage** (+3% weighted usage) and took about 9.7 times as long (section 4).
 
 - **Date**: `2026-12-27`
 - **handdown version**: `0.21.1` plus these fixes (unreleased)
@@ -53,17 +53,37 @@ Total: `2,622,814` weighted cloud usage, US$`5.25` as reported by `claude`, `162
 
 The cloud agent's changes were not measured line by line, so no retention rate is given.
 
-## 4. For reference: earlier numbers (not directly comparable)
+## 4. Against cloud only
 
-The same 11 tasks in the [2026-12-18 pilot](../ab-experiment/2026-12-18-pilot-private-projects.md):
+The same day, the same 11 tasks were run cloud only (no handdown), with the same cloud model and Claude Code version, one run per task. All 11 passed verification, with no test file changed.
 
-| | Weighted cloud usage (mean per task) | US$ (11 tasks) |
-| --- | ---: | ---: |
-| Cloud only, then | 158,988 | about 3.50 |
-| Delegating, then (Basalt, `Qwen4-35B-A3B NVFP4`) | 79,394 | about 1.75 |
-| Delegating, this run (Ollama, `Q4_K_M`) | 238,438 | 5.25 |
+| Total of 11 tasks | Delegating | Cloud only | Delegating vs cloud only |
+| --- | ---: | ---: | ---: |
+| Weighted cloud usage | 2,622,814 | 2,551,434 | +3% |
+| US$ (as reported by `claude`) | 5.25 | 5.10 | +3% |
+| Task time (minutes) | 162.5 | 16.8 | about 9.7 times |
+| Cloud output tokens | 116,483 | 144,347 | −19% |
+| Cloud turns | 152 | 89 | +71% |
 
-Cloud model (Sonnet 5.5 vs 5.6), Claude Code version, handdown version, engine and quantization all differ, so **no saving can be computed from this**. What can be said: this run used more than cloud-only did then, and the cloud agent had to review and write code on every task. Whether delegating really costs more than not delegating needs a cloud-only run with the same cloud model.
+**Delegating saved no cloud usage here.** The cloud agent wrote less (19% less output), but waiting for the local model, reviewing and finishing took more turns, and the two cancelled out.
+
+| Task | Delegating weighted | Cloud only weighted | Ratio | Delegating US$ | Cloud only US$ | Delegating s | Cloud only s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| W1 | 306,178 | 362,901 | 0.84 | 0.61 | 0.73 | 1672 | 150 |
+| W2 | 228,927 | 212,505 | 1.08 | 0.46 | 0.43 | 1077 | 104 |
+| W3 | 393,075 | 295,256 | 1.33 | 0.79 | 0.59 | 2339 | 104 |
+| W4 | 286,535 | 254,704 | 1.12 | 0.57 | 0.51 | 916 | 93 |
+| W5 | 139,471 | 146,989 | 0.95 | 0.28 | 0.29 | 217 | 54 |
+| W6 | 256,855 | 266,287 | 0.96 | 0.51 | 0.53 | 781 | 77 |
+| W7 | 213,183 | 218,955 | 0.97 | 0.43 | 0.44 | 314 | 84 |
+| W8 | 233,475 | 216,880 | 1.08 | 0.47 | 0.43 | 564 | 92 |
+| W9 | 220,307 | 235,653 | 0.93 | 0.44 | 0.47 | 868 | 114 |
+| W10 | 165,218 | 162,372 | 1.02 | 0.33 | 0.32 | 386 | 62 |
+| W11 | 179,589 | 178,932 | 1.00 | 0.36 | 0.36 | 614 | 76 |
+
+Single tasks ranged from 0.84 to 1.33: 5 cheaper, 5 dearer, 1 even. With one run per task, no single task supports a conclusion. The delegating figures for W4, W7 and W11 are the reruns; their first attempts cost another US$1.43 (section 5).
+
+In the earlier [pilot](../ab-experiment/2026-12-18-pilot-private-projects.md), cloud only on the same 11 tasks cost about US$3.50; here it cost US$5.10. The cloud model and versions differ, so the two cannot be compared directly.
 
 ## 5. The first attempts (W4, W7, W11)
 
@@ -87,6 +107,6 @@ Not changed here; listed for later decisions:
 ## 7. Limitations
 
 - One machine, one model, one quantization, one run per task.
-- No cloud-only arm in the same batch.
+- The cloud-only arm ran after the delegating arm, not interleaved with it, one run per task each.
 - The 3 reruns ran at a different time from the rest.
 - The task texts were written for the cloud agent and not adjusted for a small local model.
