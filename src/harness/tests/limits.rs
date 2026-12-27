@@ -321,3 +321,52 @@ async fn time_limit_applies_during_a_model_turn() {
     assert_eq!(out.status, TaskStatus::GaveUp);
     assert!(out.report.contains("time limit"), "{}", out.report);
 }
+
+#[tokio::test]
+async fn a_full_context_error_from_the_server_ends_the_task_as_context_full() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![Err(LlmError::Http(
+        400,
+        r#"{"error":{"message":"the prompt is longer than the context length currently available to the model"}}"#
+            .into(),
+    ))]);
+    let out = run(&e, &b, None, limits()).await;
+    assert_eq!(out.status, TaskStatus::GaveUp);
+    assert!(
+        out.report.contains("failure: context_full"),
+        "{}",
+        out.report
+    );
+}
+
+#[tokio::test]
+async fn any_other_400_is_still_a_model_server_failure() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![Err(LlmError::Http(400, "no such model".into()))]);
+    let out = run(&e, &b, None, limits()).await;
+    assert_eq!(out.status, TaskStatus::Error);
+    assert!(
+        out.report.contains("failure: model_server"),
+        "{}",
+        out.report
+    );
+}
+
+#[tokio::test]
+async fn a_window_unknown_at_start_is_asked_for_after_the_first_answer() {
+    let e = env();
+    // One turn uses 110 tokens, over 90% of a 120-token window.
+    let b = ScriptedBackend::new(vec![
+        tool_turn("read_file", json!({"path": "src/a.txt"})),
+        text_turn("Done: nothing.\nNot done: all."),
+    ])
+    .with_context_length(120);
+    let out = run(&e, &b, None, limits()).await;
+    assert_eq!(out.status, TaskStatus::GaveUp);
+    assert!(
+        out.report.contains("failure: context_full"),
+        "{}",
+        out.report
+    );
+    assert!(out.report.contains("of 120 tokens"), "{}", out.report);
+}

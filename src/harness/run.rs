@@ -11,7 +11,9 @@ use super::web::web_tool_defs;
 use crate::codegraph::{self, CodegraphClient};
 use crate::commands::{self, NamedCommand};
 use crate::config::{CommandsConfig, Limits};
-use crate::llm::{ChatBackend, ChatMessage, ChatOutcome, ChatRequest, StreamPhase};
+use crate::llm::{
+    ChatBackend, ChatMessage, ChatOutcome, ChatRequest, LlmError, StreamPhase, is_context_overflow,
+};
 use crate::progress::{Phase, ProgressSink};
 use crate::prompt::{system_prompt, task_message};
 use crate::report::{PhaseTimes, RunStats, VerifyContext, compute_changes, one_line, render};
@@ -588,12 +590,30 @@ impl Run {
             turn.add(&mut self.stats.phases);
             let outcome = match outcome {
                 Ok(o) => o,
+                Err(LlmError::Http(status, body)) if is_context_overflow(status, &body) => {
+                    self.stop = Some(StopReason::ContextFull);
+                    self.note = "stopped: the conversation no longer fits the model's context \
+window. Do not use continue_task on this task (its conversation is full); delegate the \
+remaining work as a new task, or give the model server a larger window."
+                        .into();
+                    return TaskStatus::GaveUp;
+                }
                 Err(e) => {
                     self.note = e.to_string();
                     return TaskStatus::Error;
                 }
             };
             self.count_turn(&outcome);
+            // Ollama only says how large the window is once the model is loaded.
+            if self.stats.model_turns == 1 && self.stats.context_window.is_none() {
+                self.stats.context_window = tokio::time::timeout(
+                    Duration::from_secs(5),
+                    backend.context_length(&input.model),
+                )
+                .await
+                .ok()
+                .flatten();
+            }
             let calls = outcome.message.tool_calls.clone().unwrap_or_default();
             messages.push(outcome.message);
 
@@ -761,7 +781,8 @@ Do something different. If you cannot get further, call finish and say what is b
             }
             // The context guards apply only when `finish` did not end the task in this batch.
             let used = outcome.prompt_tokens + outcome.completion_tokens;
-            let window = input
+            let window = self
+                .stats
                 .context_window
                 .filter(|_| used > 0 && finished.is_none());
             if let Some(window) = window.filter(|w| used * 100 >= w * 90) {

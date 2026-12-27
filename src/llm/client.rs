@@ -8,6 +8,7 @@ use crate::config::LlmConfig;
 
 use super::stream::StreamAccumulator;
 use super::types::*;
+use crate::server_kind::ServerKind;
 
 #[derive(Debug, Clone)]
 pub struct LlmClient {
@@ -18,6 +19,7 @@ pub struct LlmClient {
     budget_key: &'static str,
     /// Longest wait for the next bytes (headers or stream data) before giving up.
     idle_timeout: Duration,
+    server: ServerKind,
 }
 
 #[derive(Deserialize)]
@@ -87,6 +89,7 @@ impl LlmClient {
             api_key: cfg.api_key.clone(),
             budget_key: cfg.server.caps().budget_field.key(),
             idle_timeout,
+            server: cfg.server,
         }
     }
 
@@ -102,12 +105,23 @@ impl LlmClient {
         Ok(list.data.into_iter().map(|m| m.id).collect())
     }
 
-    /// The model's context window from `GET /models`; any error or gap gives None.
+    /// The model's context window from `GET /models`, or for Ollama, which does not list
+    /// it there, from `GET /api/ps`; any error or gap gives None.
     pub async fn fetch_context_length(&self, model: &str) -> Option<u64> {
-        let req = self.auth(self.http.get(format!("{}/models", self.base_url)));
+        let body = self.get_body(format!("{}/models", self.base_url)).await?;
+        let listed = context_length_of(&body, model);
+        if listed.is_some() || self.server != ServerKind::Ollama {
+            return listed;
+        }
+        let root = self.base_url.strip_suffix("/v1").unwrap_or(&self.base_url);
+        let body = self.get_body(format!("{root}/api/ps")).await?;
+        ollama_loaded_context(&body, model)
+    }
+
+    async fn get_body(&self, url: String) -> Option<Vec<u8>> {
+        let req = self.auth(self.http.get(url));
         let resp = self.start(req).await.ok()?;
-        let body = self.read_all(resp).await.ok()?;
-        context_length_of(&body, model)
+        self.read_all(resp).await.ok()
     }
 
     async fn complete(
@@ -121,6 +135,16 @@ impl LlmClient {
             "stream": true,
             "stream_options": {"include_usage": true},
         });
+        // Ollama rejects an assistant message with neither content nor tool calls, which is
+        // what a turn that answered nothing leaves in the conversation.
+        for m in body["messages"].as_array_mut().into_iter().flatten() {
+            if m["role"] == "assistant"
+                && m.get("content").is_none()
+                && m.get("tool_calls").is_none()
+            {
+                m["content"] = "".into();
+            }
+        }
         if !req.tools.is_empty() {
             body["tools"] = serde_json::to_value(req.tools)
                 .map_err(|e| LlmError::BadResponse(e.to_string()))?;

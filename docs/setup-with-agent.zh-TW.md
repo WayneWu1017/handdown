@@ -80,6 +80,8 @@
 - **同硬體的實測優先於官方需求。** 實測過的內容在[模型比較](https://github.com/WayneWu1017/handdown/blob/main/docs/reports/model-comparison/README.md)和[實測報告](https://github.com/WayneWu1017/handdown/blob/main/docs/reports/field/README.md)。沒有符合的就照 engine 的需求判斷，並說明這個組合沒有實測過。
 - **能載入不等於速度可接受。** 要跟使用者講。一個任務要很多輪模型回應，模型太慢時一個任務可能要跑幾個小時。
 - **context window 要夠大。** 任務的 context 常常長到幾萬 token。要確認 engine 實際提供多少，不只看模型支援多少。
+- **GPU 的 VRAM 不到 24 GB 時，Ollama 只提供 4,096 token**（[context length](https://docs.ollama.com/context-length)），這太小，而且不能在請求裡調高。要替 Ollama 伺服器設環境變數 `OLLAMA_CONTEXT_LENGTH` 再重啟，先問使用者。記憶體夠的話從 `131072` 開始：一次實測中，真實專案任務放不進 65,536。`ollama ps` 會顯示實際用的大小。
+- **Ollama 上以 `-nvfp4`、`-mlx`、`-mxfp8` 結尾的模型標籤可能需要 MLX**，在 Windows 上跑不起來。改選 `-q4_K_M` 這類 GGUF 標籤。
 
 ## 4. 安裝
 

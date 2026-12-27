@@ -158,7 +158,7 @@ note: parse_percent now returns Result ...
 - verify 失敗時看到的是保留錯誤的摘要（見 verify 一節）：模型最多 120 行，報告的 `verify: … FAILED` 區塊最多 40 行。verify 失敗後、沒有任何檔案修改就再次 `finish`，會被拒絕一次且不計驗證次數。
 - 地端模型也可以用它的 `ask_cloud` 工具把任務暫停來提問：任務這時結束在 `needs_input`，報告裡會有 `question:` 一行寫出問題。用 `continue_task` 回答，把答案放在 `instruction`（此時必填）；答案會送給模型，任務保留已經改的檔案。整個任務（所有次的接續）最多問 `[limits] max_questions` 次（預設 1，`0` 表示模型完全拿不到這個工具）。舊版讀不懂這個狀態的任務，所以同一台電腦上的 handdown 要一起升級。
 - 第 3 次出現完全相同的呼叫（同一個工具、同一組參數、同一個結果，中間沒有任何檔案變動）時，模型會收到一次提醒，要它換個做法；第 5 次則直接停止任務，回報 `gave_up`。
-- 對話用到模型 context window 的 75% 時，模型會收到一次提醒，要它盡快收尾；到 90% 時任務直接停止，回報 `gave_up`，不應再繼續（應把剩下的工作委派成新任務）。context window 取自 `[llm] context_length`，否則取自伺服器的 `/models`；兩者都拿不到時就沒有這個守護。報告裡的 `peak context X of Y tokens` 就是它用的上限。如果你的 server 回報的是多個 slot 共用的總量（llama.cpp 的 `--parallel`），請自己填 `context_length`。
+- 對話用到模型 context window 的 75% 時，模型會收到一次提醒，要它盡快收尾；到 90% 時任務直接停止，回報 `gave_up`，不應再繼續（應把剩下的工作委派成新任務）。context window 取自 `[llm] context_length`，否則取自伺服器的 `/models`（`ollama` 則在模型載入後取自 `/api/ps`）；都拿不到時就沒有這個守護。伺服器因為放不進 context window 而拒絕請求時，任務也一樣這樣結束。報告裡的 `peak context X of Y tokens` 就是它用的上限。如果你的 server 回報的是多個 slot 共用的總量（llama.cpp 的 `--parallel`），請自己填 `context_length`。
 - `local model:` 那一行最後的 `prompt computed … (cache hit …%)` 是地端 GPU 實際算了多少 prompt，以及 prefix cache 的命中率。只要有任何一輪沒回報 cache 資訊就整段省略。
 - 超過 256 KiB 的檔案，`read_file` 沒給 `start_line` / `end_line` 就會拒絕，並叫模型先用 `grep` 找位置。`grep` 的命中行超過 300 字元會截斷。`node_modules` 不擋（有些框架的文件就放在裡面）。
 

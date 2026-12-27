@@ -184,6 +184,36 @@ pub fn context_length_of(body: &[u8], model: &str) -> Option<u64> {
         .or_else(|| entry.get("max_model_len").and_then(|v| v.as_u64()))
 }
 
+/// The window Ollama serves a loaded model with, from a `GET /api/ps` response body
+/// `{"models":[{"name":..., "context_length":...}]}`. An untagged name means `:latest`.
+pub fn ollama_loaded_context(body: &[u8], model: &str) -> Option<u64> {
+    let list: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let tagged = format!("{model}:latest");
+    list.get("models")?
+        .as_array()?
+        .iter()
+        .find(|e| {
+            let name = e.get("name").and_then(|n| n.as_str());
+            name == Some(model) || name == Some(tagged.as_str())
+        })?
+        .get("context_length")?
+        .as_u64()
+        .filter(|n| *n > 0)
+}
+
+/// True for the refusal of a prompt that no longer fits the model's context window:
+/// Ollama's wording (seen), llama.cpp's and vLLM's.
+pub fn is_context_overflow(status: u16, body: &str) -> bool {
+    status == 400
+        && [
+            "longer than the context length",
+            "exceed_context_size",
+            "maximum context length",
+        ]
+        .iter()
+        .any(|s| body.contains(s))
+}
+
 /// Anything that can run one chat completion. Object-safe so tasks can hold `Arc<dyn ChatBackend>`.
 pub trait ChatBackend: Send + Sync {
     fn chat<'a>(&'a self, req: ChatRequest<'a>, progress: ProgressFn<'a>) -> ChatFuture<'a>;

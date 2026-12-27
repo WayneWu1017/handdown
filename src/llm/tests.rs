@@ -679,3 +679,69 @@ fn context_length_of_reads_the_known_fields() {
     assert_eq!(of(r#"{"data":[{"id":"a"}]}"#), None);
     assert_eq!(of("not json"), None);
 }
+
+#[tokio::test]
+async fn an_empty_assistant_message_is_sent_with_empty_content() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(body_partial_json(serde_json::json!({
+            "messages": [{"role": "user", "content": "x"}, {"role": "assistant", "content": ""}]
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(strata_tool_call_response()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = LlmClient::new(
+        &cfg(&format!("{}/v1", server.uri())),
+        Duration::from_secs(5),
+    );
+    let empty = ChatMessage {
+        role: "assistant".into(),
+        content: None,
+        tool_calls: None,
+        tool_call_id: None,
+        asks_cloud: false,
+    };
+    client
+        .chat(req(&[ChatMessage::user("x"), empty], &[], None), &|_| {})
+        .await
+        .unwrap();
+}
+
+async fn ollama_with_loaded(name: &str) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": [{"id": name}]})),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/ps"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "models": [{"name": name, "model": name, "context_length": 65536}]
+        })))
+        .mount(&server)
+        .await;
+    server
+}
+
+#[tokio::test]
+async fn ollama_context_window_comes_from_the_loaded_model() {
+    let server = ollama_with_loaded("qwen:latest").await;
+    let url = format!("{}/v1", server.uri());
+    let ollama = LlmClient::new(
+        &server_cfg(&url, crate::server_kind::ServerKind::Ollama),
+        Duration::from_secs(5),
+    );
+    assert_eq!(
+        ollama.fetch_context_length("qwen:latest").await,
+        Some(65536)
+    );
+    // Ollama lists an untagged name as ":latest".
+    assert_eq!(ollama.fetch_context_length("qwen").await, Some(65536));
+    assert_eq!(ollama.fetch_context_length("other").await, None);
+    let other = LlmClient::new(&cfg(&url), Duration::from_secs(5));
+    assert_eq!(other.fetch_context_length("qwen:latest").await, None);
+}
