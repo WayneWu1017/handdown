@@ -25,7 +25,7 @@ cloud agent ──MCP(stdio)──▶ handdown ──OpenAI API──▶ local m
 
 ## Why
 
-**How much can you save?** Across seven tasks, asking Claude Code (Sonnet 5.5) to delegate to Qwen4-35B on one RTX 5060 Ti used **27.2% fewer price-weighted cloud tokens** than working alone and took **2.7× as long**. Savings vary a lot by task, from 67.4% saved to 12.0% more used ([all results and method](docs/benchmarks/cloud-savings.md)). The cloud model matters: a later 11-task run saved 45.5% with Sonnet 5.5 and 7.0% with Sonnet 5.6.
+**How much can you save?** Across seven tasks, asking Claude Code (Sonnet 5.5) to delegate to Qwen4-35B on one RTX 5060 Ti used **27.2% fewer price-weighted cloud tokens** than working alone and took **2.7× as long**. Savings vary a lot by task, from 67.4% saved to 12.0% more used ([all results and method](docs/benchmarks/cloud-savings.md)). The cloud model matters: a later 11-task run saved 45.5% with Sonnet 5.5 and 7.0% with Sonnet 5.6. The higher saving came with defects that the tests did not catch and the cloud-only run did not have ([quality check](docs/reports/en/ab-experiment/2026-12-28-private-projects-sonnet-5-5.md#4-quality-check-after-the-run)). Since 0.21.4 the guidance asks the cloud agent to review data changes; a rerun saved 40.8% and 0.8% with most of those defects gone.
 
 The [35 field reports](docs/reports/en/field/README.md) cover real projects through v0.16.1.
 
