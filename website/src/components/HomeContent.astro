@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { sharedRoute, type Lang } from '../data/i18n';
-import { fieldBenchmarks, experimentCount } from '../data/stats';
+import { fieldBenchmarks } from '../data/stats';
 
 interface Props {
   lang: Lang;
@@ -13,7 +13,7 @@ const zh = lang === 'zh-tw';
 const stats = fieldBenchmarks();
 const deliveredText = stats.delivered === null ? '—' : String(stats.delivered);
 const batchesText = String(stats.batches);
-const experimentsText = String(experimentCount);
+const reportUrl = `https://github.com/WayneWu1017/handdown/blob/main/docs/reports/${zh ? '' : 'en/'}plan-flow/2026-12-28-plan-flow.md`;
 const help = stats.cloudHelp;
 const helpZh = help === null ? '' : `這不代表地端能獨力完成：在有記錄協作情形的 ${help.delivered} 項交付中，有 ${help.helped} 項經過雲端助理補修、整合或加驗。`;
 const helpEn = help === null ? '' : ` That does not mean the local model finished them alone: where the reports record it, the cloud agent helped with ${help.helped} of the ${help.delivered} delivered tasks.`;
@@ -54,12 +54,18 @@ const t = zh
       benchTitle: '我們測了哪些事？',
       benchCopy: stats.delivered === null ? '部分實測未分列交付結果，請參閱各批報告。' : `${batchesText} 批現場實測共記錄 ${stats.tasks} 項任務，其中 ${deliveredText} 項有地端程式碼進入通過驗證的交付成果。${helpZh}`,
       benchLink: '探索所有實測',
-      stat1Value: String(stats.tasks),
-      stat1Label: '現場任務',
-      stat1Note: `${batchesText} 批實測，記錄原生通過與最終交付`,
-      stat2Value: experimentsText,
-      stat2Label: '雲端對照實驗',
-      stat2Note: '比較委派前後的加權用量與耗時',
+      stat1Value: '75%',
+      stat1Label: '雲端用量減少',
+      stat1Note: 'Sonnet 5.5，照實作計畫交辦',
+      stat2Value: '25–28%',
+      stat2Label: '雲端用量減少',
+      stat2Note: 'Sonnet 5.6，照實作計畫交辦',
+      stat3Value: '2–3×',
+      stat3Label: '整題時間',
+      stat3Note: '省用量的代價是速度',
+      statsNote: '地端 Qwen4-35B-A3B NVFP4（單張高階顯示卡、調高的上限），一個專案 3 個大型任務各 2 次。結果取決於雲端模型和任務。',
+      statsLink: '看完整數據',
+      fieldLink: '現場實測',
     }
   : {
       title: 'handdown — Delegate coding tasks to a local LLM via MCP',
@@ -97,12 +103,18 @@ const t = zh
       benchTitle: 'What did we test?',
       benchCopy: stats.delivered === null ? 'Some reports did not record delivery outcomes. See the individual reports for details.' : `Across ${batchesText} field reports, ${deliveredText} of ${stats.tasks} tasks contributed local code to a verified delivery.${helpEn}`,
       benchLink: 'Explore the benchmarks',
-      stat1Value: String(stats.tasks),
-      stat1Label: 'Field tasks',
-      stat1Note: `${batchesText} batches tracked through delivery`,
-      stat2Value: experimentsText,
-      stat2Label: 'Cloud comparisons',
-      stat2Note: 'Weighted tokens and elapsed time',
+      stat1Value: '75%',
+      stat1Label: 'Less cloud usage',
+      stat1Note: 'Sonnet 5.5, working from a plan',
+      stat2Value: '25–28%',
+      stat2Label: 'Less cloud usage',
+      stat2Note: 'Sonnet 5.6, working from a plan',
+      stat3Value: '2–3×',
+      stat3Label: 'Wall time',
+      stat3Note: 'Speed is the price',
+      statsNote: 'Local Qwen4-35B-A3B NVFP4 (one high-end GPU, raised limits), three large tasks from one project, two runs each. Results depend on the cloud model and the task.',
+      statsLink: 'See the full data',
+      fieldLink: 'Field reports',
     };
 
 const agents = ['Claude Code', 'Codex', 'Antigravity'];
@@ -232,7 +244,7 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
         </a>
       </div>
       <div class="bench__stats">
-        <a class="bench__stat bench__stat--field" href={sharedRoute('benchmarksField', lang)}>
+        <a class="bench__stat bench__stat--p55" href={reportUrl}>
           <span class="bench__stat-value">{t.stat1Value}</span>
           <span class="bench__stat-body">
             <span class="bench__stat-label">{t.stat1Label}</span>
@@ -240,7 +252,7 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
           </span>
           <img src="/external.svg" alt="" width="18" height="18" />
         </a>
-        <a class="bench__stat bench__stat--cloud" href={sharedRoute('benchmarksCloud', lang)}>
+        <a class="bench__stat bench__stat--p56" href={reportUrl}>
           <span class="bench__stat-value">{t.stat2Value}</span>
           <span class="bench__stat-body">
             <span class="bench__stat-label">{t.stat2Label}</span>
@@ -248,6 +260,15 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
           </span>
           <img src="/external.svg" alt="" width="18" height="18" />
         </a>
+        <a class="bench__stat bench__stat--time" href={reportUrl}>
+          <span class="bench__stat-value">{t.stat3Value}</span>
+          <span class="bench__stat-body">
+            <span class="bench__stat-label">{t.stat3Label}</span>
+            <span class="bench__stat-note">{t.stat3Note}</span>
+          </span>
+          <img src="/external.svg" alt="" width="18" height="18" />
+        </a>
+        <p class="bench__stats-note">{t.statsNote} <a href={sharedRoute('benchmarksCloud', lang)}>{t.statsLink}</a> · <a href={sharedRoute('benchmarksField', lang)}>{t.fieldLink}</a></p>
       </div>
     </div>
   </section>
@@ -362,13 +383,14 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
   .bench__stats { border-top: 1px solid var(--border); }
   .bench__stat {
     display: grid;
-    grid-template-columns: 112px 1fr auto;
+    grid-template-columns: 150px 1fr auto;
     align-items: center;
     border-bottom: 1px solid var(--border);
     padding-block: 21px;
   }
-  .bench__stat-value { font: 700 44px/1.4 var(--font-heading); color: var(--orange); }
-  .bench__stat:last-child .bench__stat-value { color: var(--blue); }
+  .bench__stats-note { color: var(--muted); margin-top: 12px; font-size: 14px; }
+  .bench__stat-value { font: 700 44px/1.4 var(--font-heading); color: var(--orange); white-space: nowrap; }
+  .bench__stat--time .bench__stat-value { color: var(--blue); }
   .bench__stat-label { font: 700 21px/1.45 var(--font-heading); }
   .bench__stat-note { display: block; color: var(--muted); margin-top: 4px; }
   .bench__stat:hover .bench__stat-label { text-decoration: underline; }
@@ -413,7 +435,7 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
     .how__card h3 { font-size: 19px; }
     .how__card p { grid-column: 2; font-size: 14px; }
     .how__retry { margin-top: 22px; font-size: 14px; }
-    .bench__stat { grid-template-columns: 64px 1fr auto; gap: 8px; }
+    .bench__stat { grid-template-columns: 100px 1fr auto; gap: 8px; }
     .bench__stat-value { font-size: 31px; }
     .bench__stat-label { font-size: 18px; }
     .bench__stat-note { font-size: 14px; }
