@@ -4,7 +4,7 @@
 
 > [Cloud comparisons](README.md) · [All reports](../README.md) · [Hardware profiles](../hardware-profiles.md)
 
-**Results.** All `22` runs passed, with no test file changed. Total price-weighted usage saved: **`45.5%`**; median per task: **`40.7%`**. Delegating was cheaper on `9` tasks and dearer on `2`. Arm A took `2.7` times as long as arm B.
+**Results.** All `22` runs passed, with no test file changed. Total price-weighted usage saved: **`45.5%`**; median per task: **`40.7%`**. Delegating was cheaper on `9` tasks and dearer on `2`. Arm A took `2.7` times as long as arm B. **Read the saving together with the [quality check in section 4](#4-quality-check-after-the-run):** the delegated arm had defects the cloud-only arm did not.
 
 - **Date and version**: `2026-12-28`; `handdown 0.21.2 (1304d18)` (release build).
 - **Inference host and local model**: `win-5060ti`, engine `basalt`, `qwen4-35b-nvfp4` (`Qwen4-35B-A3B NVFP4`), default tool-call limit.
@@ -41,7 +41,7 @@
 
 - The cloud agent changed code itself after seeing the local result on `6/11` tasks; the local model finally reported success on `10/11`.
 
-- “Pass” only means the verification command succeeded; nobody compared the code quality of the two arms line by line.
+- “Pass” only means the verification command succeeded. Reading the code afterwards showed that the delegated arm missed things the cloud-only arm got right; see section 4.
 
 ## 3. Against the Sonnet 5.6 batch
 
@@ -68,20 +68,35 @@ Phases come from the session records: briefing up to the first `delegate_task`, 
 
 On the same 11 tasks, [2026-12-18](2026-12-18-pilot-private-projects.md) (`handdown 0.12.1`, Sonnet 5.5) saved `50.1%` in total, median `38.0%`. Sonnet 5.5 now gives `45.5%` / `40.7%`, the same range, so there is no sign that handdown itself lost savings; the drop on 5.6 follows the cloud model.
 
-## 4. Limitations
+## 4. Quality check after the run
+
+The final changes of both arms were read after this report was written. The code was read, not run, and not every line was reviewed. These defects passed verification; the delegated arm had them and the cloud-only arm of the same batch did not:
+
+| Task | Delegated (A) | Cloud only (B) |
+| --- | --- | --- |
+| W1 | Looking up a layout by map does not exclude deleted maps | Excludes them |
+| W4 | A conditional update that commits immediately is not inside a transaction | Inside one |
+| W6 | Bypasses the project's shared write path, so a soft-deleted row is not revived and a second row is added | Uses the shared path |
+| W10 | Sorts and filters after projecting into a record, which will likely fail on a real database | Correct |
+
+- Neither arm finished the screens W9 asked for: arm B wired up a little, arm A none.
+- Only arm A's defects were looked up in arm B, not the other way round, so this does not compare the overall quality of the two arms.
+- Part of the saving above therefore comes from the cloud agent reviewing less.
+
+## 5. Limitations
 
 - One run per task, with large variation between tasks. The cloud-only run of W1 was unusually expensive; without W1 the total saving of this batch is `33.2%`.
 - On W9 the local test command hung; the cloud agent cancelled the task and finished it (`cancelled`). It is counted as it happened.
-- **Quality was not measured.** Sonnet 5.6 read and changed more and may have caught problems 5.5 missed; a larger saving does not mean an equally good result.
+- **Quality was only spot-checked afterwards** (section 4), not measured in full.
 - The two batches did not run at the same time, so other service-side changes cannot be ruled out.
 - The tasks were hand-picked and cover two projects and two languages.
 
-## 5. Suggestions
+## 6. Suggestions
 
 Judgement, not measurement.
 
 1. State the cloud model when quoting a saving; numbers from different versions are not interchangeable.
-2. Check whether the extra fixes made by 5.6 are real problems before deciding whether the delegation guidance should limit review.
+2. Most of what 5.6 changed fixed real defects (section 4), so do not limit the cloud agent’s review just to save usage.
 
 ## Appendix: every run
 

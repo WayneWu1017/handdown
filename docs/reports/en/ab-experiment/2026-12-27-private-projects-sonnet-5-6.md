@@ -41,7 +41,7 @@
 
 - The cloud agent changed code itself after seeing the local result on `10/11` tasks; the local model finally reported success on `9/11`.
 
-- “Pass” only means the verification command succeeded; nobody compared the code quality of the two arms line by line.
+- “Pass” only means the verification command succeeded. Reading what the cloud agent changed during review shows that most edits fixed real defects (a missing transaction, unhandled soft-deleted data, a wrong response shape), not style; this was not verified by running. See the [quality check of the Sonnet 5.5 batch](2026-12-28-private-projects-sonnet-5-5.md#4-quality-check-after-the-run).
 
 ## Appendix: every run
 
