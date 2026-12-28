@@ -5,6 +5,12 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- The delegation guidance now tells the cloud agent to review the parts of a change that write,
+  delete or query data before reporting success, and to send larger fixes back to the local model.
+  Run `handdown init` again to update a project’s copy.
+
 ## v0.21.3 - 2026-12-28
 
 ### Changed
