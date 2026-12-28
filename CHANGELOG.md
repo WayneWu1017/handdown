@@ -5,6 +5,11 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Fixed
+
+- A named command that runs with `--fix` or `--write` (for example `lint` as `eslint . --fix`)
+  no longer leaves changes in files the task did not touch: they are put back, as for `format`.
+
 ## v0.21.4 - 2026-12-28
 
 ### Changed

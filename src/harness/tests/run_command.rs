@@ -189,7 +189,7 @@ async fn a_format_command_inside_a_hidden_repo_is_tracked() {
     );
     assert!(
         out.report
-            .contains("WARNING: format changed files this task did not touch"),
+            .contains("WARNING: a command that rewrites files changed files"),
         "{}",
         out.report
     );
@@ -264,14 +264,47 @@ async fn the_format_command_keeps_only_the_tasks_own_files() {
     assert_eq!(a.lines().collect::<Vec<_>>(), ["bye", "x"], "in {a:?}");
     assert!(
         out.report
-            .contains("WARNING: format changed files this task did not touch"),
+            .contains("WARNING: a command that rewrites files changed files"),
         "{}",
         out.report
     );
     assert_consistent(&saved(&e));
 }
 
-/// The same command under another name keeps both files: only `format` puts back.
+/// Any command that runs with `--fix` or `--write` settles like `format`, whatever its name.
+#[tokio::test]
+async fn a_command_with_fix_or_write_keeps_only_the_tasks_own_files() {
+    for flag in ["--fix", "--write"] {
+        let e = env();
+        std::fs::write(path(&e, "src/b.txt"), "hi\n").unwrap();
+        let comment = if cfg!(windows) { "& rem" } else { "#" };
+        let run = format!("{} {comment} {flag}", formats_both());
+        let b = ScriptedBackend::new(vec![
+            crate::testing::multi_tool_turn(&[
+                ("run_command", json!({"name": "lint"})),
+                ("edit_file", edit_call()),
+            ]),
+            tool_turn("finish", json!({"summary": "done"})),
+        ]);
+        let inp = with_commands(&e, table(&[("lint", &run)]));
+        let (out, _) = run_input(&e, &b, inp, limits()).await;
+        assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+        assert_eq!(
+            std::fs::read_to_string(path(&e, "src/b.txt")).unwrap(),
+            "hi\n",
+            "{flag}"
+        );
+        assert!(
+            out.report
+                .contains("WARNING: a command that rewrites files changed files"),
+            "{}",
+            out.report
+        );
+        assert_consistent(&saved(&e));
+    }
+}
+
+/// The same command under another name, without `--fix` or `--write`, keeps both files.
 #[tokio::test]
 async fn another_name_keeps_every_file_a_command_changed() {
     let e = env();
@@ -297,7 +330,8 @@ async fn another_name_keeps_every_file_a_command_changed() {
     let a = std::fs::read_to_string(path(&e, "src/a.txt")).unwrap();
     assert_eq!(a.lines().collect::<Vec<_>>(), ["bye", "x"], "in {a:?}");
     assert!(
-        !out.report.contains("WARNING: format changed files"),
+        !out.report
+            .contains("WARNING: a command that rewrites files"),
         "{}",
         out.report
     );

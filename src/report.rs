@@ -561,8 +561,8 @@ fn protected_line(changes: &[ProtectedChange]) -> Option<String> {
     ))
 }
 
-/// Files a command changed that are not one of the task's own (only `format` puts them
-/// back): what happened to each, and where the replaced content went.
+/// Files a command changed that are not one of the task's own (only `format` and `--fix` /
+/// `--write` commands put them back): what happened to each, and where the replaced content went.
 fn unrelated_line(changes: &[ProtectedChange]) -> Option<String> {
     if changes.is_empty() {
         return None;
@@ -584,8 +584,8 @@ fn unrelated_line(changes: &[ProtectedChange]) -> Option<String> {
         )
         .collect();
     Some(format!(
-        "WARNING: format changed files this task did not touch; they were put back: {}. \
-         If someone else changed one of them while format ran, restore it from the saved \
+        "WARNING: a command that rewrites files changed files this task did not touch; they were put back: {}. \
+         If someone else changed one of them while it ran, restore it from the saved \
          copy.",
         list.join(", ")
     ))

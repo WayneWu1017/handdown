@@ -1175,10 +1175,10 @@ fn unrelated_files_line_names_each_and_where_its_copy_is() {
     let out = render_with(&s);
     assert!(
         out.contains(
-            "WARNING: format changed files this task did not touch; they were put back: \
+            "WARNING: a command that rewrites files changed files this task did not touch; they were put back: \
              src/b.txt (the replaced version is in \
              .handdown/tasks/t1/replaced/0-b.txt.bak), src/c.txt (left as it is, no copy \
-             could be saved). If someone else changed one of them while format ran, restore \
+             could be saved). If someone else changed one of them while it ran, restore \
              it from the saved copy."
         ),
         "{out}"

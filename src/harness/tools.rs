@@ -166,7 +166,8 @@ pub fn command_tool_def(listing: &str) -> ToolDef {
         description: format!(
             "Run one of the project's named commands and show its output. Use it after you \
 changed files, for example to format or to test. You cannot run any other command. \
-Available:\n{listing}"
+`format`, and any command that runs with --fix or --write, keeps its changes only to files \
+you changed. Available:\n{listing}"
         ),
         parameters: json!({"type": "object", "properties": {
             "name": {"type": "string", "description": "The command's name"},
