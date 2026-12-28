@@ -383,17 +383,21 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
   .bench__stats { border-top: 1px solid var(--border); }
   .bench__stat {
     display: grid;
-    grid-template-columns: 150px 1fr auto;
+    grid-template-columns: minmax(185px, max-content) minmax(0, 1fr) auto;
     align-items: center;
+    gap: 16px;
     border-bottom: 1px solid var(--border);
     padding-block: 21px;
   }
-  .bench__stats-note { color: var(--muted); margin-top: 12px; font-size: 14px; }
+  .bench__stats-note { color: var(--muted); margin-top: 14px; font-size: 14px; line-height: 1.6; }
+  .bench__stats-note a { color: var(--orange); text-decoration: underline; text-underline-offset: 3px; }
+  .bench__stats-note a:hover { color: var(--text); }
   .bench__stat-value { font: 700 44px/1.4 var(--font-heading); color: var(--orange); white-space: nowrap; }
   .bench__stat--time .bench__stat-value { color: var(--blue); }
+  .bench__stat-body { min-width: 0; }
   .bench__stat-label { font: 700 21px/1.45 var(--font-heading); }
   .bench__stat-note { display: block; color: var(--muted); margin-top: 4px; }
-  .bench__stat:hover .bench__stat-label { text-decoration: underline; }
+  .bench__stat:hover .bench__stat-label { text-decoration: underline; text-underline-offset: 4px; }
   @media (max-width: 940px) {
     .hero__grid, .quick__grid, .bench__grid, .how__flow {
       grid-template-columns: minmax(0, 1fr);
@@ -435,8 +439,8 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
     .how__card h3 { font-size: 19px; }
     .how__card p { grid-column: 2; font-size: 14px; }
     .how__retry { margin-top: 22px; font-size: 14px; }
-    .bench__stat { grid-template-columns: 100px 1fr auto; gap: 8px; }
-    .bench__stat-value { font-size: 31px; }
+    .bench__stat { grid-template-columns: minmax(126px, max-content) minmax(0, 1fr) auto; gap: 12px; }
+    .bench__stat-value { font-size: clamp(26px, 7.2vw, 31px); }
     .bench__stat-label { font-size: 18px; }
     .bench__stat-note { font-size: 14px; }
   }
