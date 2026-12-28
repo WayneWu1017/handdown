@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.21.5 - 2026-12-28
+
 ### Fixed
 
 - A named command that runs with `--fix` or `--write` (for example `lint` as `eslint . --fix`)
