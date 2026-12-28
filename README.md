@@ -25,7 +25,7 @@ cloud agent ──MCP(stdio)──▶ handdown ──OpenAI API──▶ local m
 
 ## Why
 
-**How much can you save?** It suits a plan-first flow: agree on an implementation plan with the cloud agent, then hand the coding to the local model. Working from the same plan, delegating used **75% less** price-weighted cloud usage with Sonnet 5.5 and **25–28% less** with Sonnet 5.6, and took about 2–3× as long. The saving depends mostly on the cloud model. Test conditions: local `Qwen4-35B-A3B NVFP4` (Basalt, RTX 5090, raised limits), three large tasks from one project, two runs each ([report](docs/reports/en/plan-flow/2026-12-28-plan-flow.md)). Without a plan, delegating with Sonnet 5.6 can cost more. Other task sets and earlier figures are on the [benchmarks page](docs/benchmarks.md).
+**How much can you save?** It suits a plan-first flow: agree on an implementation plan with the cloud agent, then hand the coding to the local model. Working from the same plan, delegating used **75% less** price-weighted cloud usage with Sonnet 5.5 and **25–28% less** with Sonnet 5.6, and took about 2–3× as long. The saving depends mostly on the cloud model. The Sonnet 5.5 figure includes review it skipped: 3 of its 6 delegated runs had a functional defect, against none of the cloud-only runs. Test conditions: local `Qwen4-35B-A3B NVFP4` (Basalt, RTX 5090, raised limits), three large tasks from one project, two runs each ([report](docs/reports/en/plan-flow/2026-12-28-plan-flow.md)). Without a plan, delegating with Sonnet 5.6 can cost more. Other task sets and earlier figures are on the [benchmarks page](docs/benchmarks.md).
 
 The [35 field reports](docs/reports/en/field/README.md) cover real projects through v0.16.1.
 

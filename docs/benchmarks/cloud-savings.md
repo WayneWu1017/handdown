@@ -6,7 +6,7 @@
 
 ## Working from an implementation plan
 
-On December 28, 2026, both workflows started from the same implementation plan. Delegating saved **75.0%** of price-weighted cloud usage with Sonnet 5.5, **27.9%** with Sonnet 5.6 at low effort and **24.8%** at default effort, and took 2.1× to 3.1× as long. The local model was Qwen4-35B-A3B NVFP4 on an RTX 5090 with raised limits; three large tasks from one project ran twice each. Hidden behaviour tests on two of the tasks gave the same results in both workflows. [Details](../reports/en/plan-flow/2026-12-28-plan-flow.md).
+On December 28, 2026, both workflows started from the same implementation plan. Delegating saved **75.0%** of price-weighted cloud usage with Sonnet 5.5, **27.9%** with Sonnet 5.6 at low effort and **24.8%** at default effort, and took 2.1× to 3.1× as long. The local model was Qwen4-35B-A3B NVFP4 on an RTX 5090 with raised limits; three large tasks from one project ran twice each. Hidden behaviour tests on two of the tasks gave the same results in both workflows, but a wider check later found a functional defect in 3 of 6 delegated runs with Sonnet 5.5 (none cloud only, none with Sonnet 5.6): its larger saving includes review it did not do. [Details](../reports/en/plan-flow/2026-12-28-plan-flow.md).
 
 The biggest win was a multi-file Python API. Delegating it saved 67.4% of cloud usage. A TypeScript API client went the other way, using 12.0% more and taking almost twice as long.
 
