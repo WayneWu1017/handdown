@@ -25,7 +25,7 @@ cloud agent ──MCP(stdio)──▶ handdown ──OpenAI API──▶ local m
 
 ## Why
 
-**How much can you save?** Across seven tasks, asking Claude Code (Sonnet 5.5) to delegate to Qwen4-35B on one RTX 5060 Ti used **27.2% fewer price-weighted cloud tokens** than working alone and took **2.7× as long**. Savings vary a lot by task, from 67.4% saved to 12.0% more used ([all results and method](docs/benchmarks/cloud-savings.md)). The cloud model matters: a later 11-task run saved 45.5% with Sonnet 5.5 and 7.0% with Sonnet 5.6. The higher saving came with defects that the tests did not catch and the cloud-only run did not have ([quality check](docs/reports/en/ab-experiment/2026-12-28-private-projects-sonnet-5-5.md#4-quality-check-after-the-run)). Since 0.21.4 the guidance asks the cloud agent to review data changes; a rerun saved 40.8% and 0.8% with most of those defects gone.
+**How much can you save?** It suits a plan-first flow: agree on an implementation plan with the cloud agent, then hand the coding to the local model. Working from the same plan, delegating used **75% less** price-weighted cloud usage with Sonnet 5.5 and **25–28% less** with Sonnet 5.6, and took about 2–3× as long. The saving depends mostly on the cloud model. Test conditions: local `Qwen4-35B-A3B NVFP4` (Basalt, RTX 5090, raised limits), three large tasks from one project, two runs each ([report](docs/reports/en/plan-flow/2026-12-28-plan-flow.md)). Without a plan, delegating with Sonnet 5.6 can cost more. Other task sets and earlier figures are on the [benchmarks page](docs/benchmarks.md).
 
 The [35 field reports](docs/reports/en/field/README.md) cover real projects through v0.16.1.
 

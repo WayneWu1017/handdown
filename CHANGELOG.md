@@ -5,6 +5,10 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- The delegation guidance asks the cloud agent to delegate by pointing at an agreed plan instead of rereading and restating it, and not to reopen files just to see changes already in the report.
+
 ## v0.21.5 - 2026-12-28
 
 ### Fixed

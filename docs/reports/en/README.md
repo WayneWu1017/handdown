@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | Did the local code make it into the finished work? | [Field reports](field/README.md) | Real development tasks, including verification failures, cloud fixes and retained code. These projects had no cloud-only control. |
 | Did delegation change cloud usage or time? | [Delegation vs. cloud only](ab-experiment/README.md) | The same cloud model worked from matching starting points. We measured usage from Claude Code sessions and reran the verification commands. |
+| How much does delegating save once a plan is agreed? | [From an implementation plan](plan-flow/README.md) | Both workflows started a new session from the same plan. Usage was measured as in the delegation experiments, plus hidden behaviour tests. |
 | What changed when we switched local models or engines? | [Local model comparisons](model-comparison/README.md) | A script called the delegation tool directly. These trials measured local performance without a cloud agent. |
 | Does handdown work with a given inference engine? | [Engine compatibility](compatibility/README.md) | The same tasks run once on that engine, with the failures and the handdown changes they led to. Measuring savings is not the aim. |
 
