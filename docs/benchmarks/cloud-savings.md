@@ -12,6 +12,8 @@ In the latest runs, the same 11 private-project tasks, handdown build and local 
 
 **The larger saving cost quality.** All runs passed their tests, but the delegated Sonnet 5.5 run had defects on four tasks that the cloud-only run of the same batch did not, such as a missing transaction and a soft-deleted row that is not revived. Most of what Sonnet 5.6 rewrote fixed real defects. This comes from reading the code, not running it ([details](../reports/en/ab-experiment/2026-12-28-private-projects-sonnet-5-5.md#4-quality-check-after-the-run)).
 
+Since 0.21.4 the delegation guidance asks the cloud agent to review data changes before reporting. A rerun of the delegated arm saved **40.8%** (5.5) and **0.8%** (5.6) against the same cloud-only results, and most of the defects found on 5.5 were gone; one query still did not exclude deleted rows.
+
 ## Which tasks benefited?
 
 On December 18, 2026, we ran each task twice per workflow, pairing delegated and cloud-only runs close together in time. Each row totals both attempts per workflow. The time column shows **delegated / cloud-only** seconds. Both usage columns count weighted cloud tokens, including cloud review and fixes.

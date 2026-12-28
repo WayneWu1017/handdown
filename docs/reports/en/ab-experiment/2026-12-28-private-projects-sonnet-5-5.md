@@ -83,6 +83,44 @@ The final changes of both arms were read after this report was written. The code
 - Only arm A's defects were looked up in arm B, not the other way round, so this does not compare the overall quality of the two arms.
 - Part of the saving above therefore comes from the cloud agent reviewing less.
 
+### Rerun with review guidance
+
+The delegated arm was run again the same day on the same `11` tasks, once per cloud model, with a handdown build whose guidance (released as `v0.21.4`) asks the cloud agent to review changes that write, delete or query data before reporting, and to send larger fixes back to the local model. The cloud-only results were reused, not rerun. All `22` runs passed and no test file was modified.
+
+| Cloud model | Saving before | Rerun | Delegated cost (before → rerun) | Cloud-only cost |
+| --- | ---: | ---: | --- | ---: |
+| Sonnet 5.5 | 45.5% | 40.8% | US$1.98 → 2.15 | US$3.64 |
+| Sonnet 5.6 | 7.0% | 0.8% | US$4.75 → 5.06 | US$5.10 |
+
+The Sonnet 5.5 problems above in the rerun (again from reading the code):
+
+| Task | Delegated rerun |
+| --- | --- |
+| W1 | Deleted maps are still not excluded; the cloud agent replied that it checked the parts that write data |
+| W4 | Inside a transaction (fixed by the cloud agent during review) |
+| W6 | Uses the project's shared write path |
+| W9 | The screen was built; it was not operated |
+| W10 | No sorting after projecting into a record |
+
+- Sonnet 5.6 sent fixes back with `continue_task` on `7/11` tasks; Sonnet 5.5 used it only to answer the local model's questions (`2` tasks) and fixed defects itself.
+- One run per task: a missing defect may also come from the local model writing it differently this time, not only from the guidance.
+
+Price-weighted usage per task in the rerun:
+
+| Task | 5.5 before | 5.5 rerun | 5.6 before | 5.6 rerun |
+| --- | ---: | ---: | ---: | ---: |
+| W1 | 68,040 | 86,813 | 236,236 | 267,682 |
+| W2 | 60,009 | 68,636 | 175,474 | 215,894 |
+| W3 | 148,872 | 82,231 | 388,589 | 242,008 |
+| W4 | 86,199 | 112,537 | 145,113 | 297,460 |
+| W5 | 91,218 | 91,870 | 89,149 | 105,515 |
+| W6 | 85,847 | 97,616 | 225,346 | 254,760 |
+| W7 | 74,192 | 142,240 | 208,308 | 219,548 |
+| W8 | 76,719 | 105,569 | 295,184 | 300,589 |
+| W9 | 146,062 | 60,789 | 268,883 | 298,691 |
+| W10 | 73,051 | 100,750 | 159,126 | 143,148 |
+| W11 | 81,960 | 127,761 | 182,078 | 184,644 |
+
 ## 5. Limitations
 
 - One run per task, with large variation between tasks. The cloud-only run of W1 was unusually expensive; without W1 the total saving of this batch is `33.2%`.

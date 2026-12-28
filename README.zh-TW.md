@@ -25,7 +25,7 @@
 
 ## 效益
 
-**實際省多少？** 七題對照實驗中，要求 Claude Code（Sonnet 5.5）委派給單張 RTX 5060 Ti 上的 Qwen4-35B，比純雲端少用 **27.2% 的雲端加權 token**，耗時 **2.7 倍**。省幅每題差很多：最多省 67.4%，也有一題多用 12.0%（[實驗報告](docs/reports/ab-experiment/README.md)、[實測專區](docs/benchmarks.md)）。雲端模型版本影響很大：之後一批 11 題，Sonnet 5.5 省 45.5%，Sonnet 5.6 只省 7.0%。省得多的那批有測試沒抓到、純雲端卻沒犯的缺陷（[品質檢查](docs/reports/ab-experiment/2026-12-28-private-projects-sonnet-5-5.md#4-事後的品質檢查)）。
+**實際省多少？** 七題對照實驗中，要求 Claude Code（Sonnet 5.5）委派給單張 RTX 5060 Ti 上的 Qwen4-35B，比純雲端少用 **27.2% 的雲端加權 token**，耗時 **2.7 倍**。省幅每題差很多：最多省 67.4%，也有一題多用 12.0%（[實驗報告](docs/reports/ab-experiment/README.md)、[實測專區](docs/benchmarks.md)）。雲端模型版本影響很大：之後一批 11 題，Sonnet 5.5 省 45.5%，Sonnet 5.6 只省 7.0%。省得多的那批有測試沒抓到、純雲端卻沒犯的缺陷（[品質檢查](docs/reports/ab-experiment/2026-12-28-private-projects-sonnet-5-5.md#4-事後的品質檢查)）。0.21.4 起指引要求雲端審查資料相關的改動；重跑省 40.8% 和 0.8%，那些缺陷大多消失。
 
 35 批真實專案的實測，做到 v0.16.1 為止（[完整報告](docs/reports/field/README.md)）：
 
