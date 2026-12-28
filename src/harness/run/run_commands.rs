@@ -2,6 +2,7 @@
 //! and telling the model about it.
 
 use super::*;
+use crate::commands::NamedCommand;
 
 impl Run {
     /// Run the project's quick check for the model; None when cancelled meanwhile.
@@ -137,9 +138,9 @@ a command changes; finish without it"
                     .into(),
             );
         };
-        // Only `format` keeps its result for the task's own files; every other file it
-        // changed goes back to what it held before.
-        let only_task_files = cmd.name == "format";
+        // A command that rewrites files keeps its result for the task's own files only;
+        // every other file it changed goes back to what it held before.
+        let only_task_files = rewrites_files(&cmd, &line);
         let (result, changes) = self
             .snapshot_run(
                 &line,
@@ -289,6 +290,19 @@ or connection left open). Change the code before running it again."
         .to_string()
 }
 
+/// `format`, or a command whose line or `package.json` script passes `--fix` or `--write`:
+/// those rewrite whole directories, not just what the task works on.
+fn rewrites_files(cmd: &NamedCommand, line: &str) -> bool {
+    let scripts = cmd.package_script.iter().flatten().flatten();
+    cmd.name == "format"
+        || std::iter::once(line)
+            .chain(scripts.map(String::as_str))
+            .any(|text| {
+                text.split(|c: char| c.is_whitespace() || "\"';&|()".contains(c))
+                    .any(|word| word == "--fix" || word == "--write")
+            })
+}
+
 /// What the model sees after `run_check` or one named command ran: the outcome line and,
 /// when the command touched files, one line per kind of change (at most 20 paths each).
 /// `name` is `check` or, for a command, its label; `changed_word` is `command` or `check`.
@@ -361,7 +375,7 @@ fn command_result_text(
         .collect();
     if !put_back.is_empty() {
         text.push_str(&format!(
-            "\nfiles this task did not touch were put back (format keeps only the files you \
+            "\nfiles this task did not touch were put back (this command keeps only the files you \
              changed): {}",
             list(&put_back)
         ));
