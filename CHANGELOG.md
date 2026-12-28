@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.21.4 - 2026-12-28
+
 ### Changed
 
 - The delegation guidance now tells the cloud agent to review the parts of a change that write,
