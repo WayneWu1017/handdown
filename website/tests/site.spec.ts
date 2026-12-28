@@ -849,5 +849,37 @@ test.describe('layout', () => {
         await expectNoOverflow(page);
       }
     });
+
+    test(`benchmark stat values do not overlap descriptions at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      for (const path of ['/', '/zh-tw/']) {
+        await page.goto(path);
+        await page.evaluate(() => document.fonts.ready);
+        const rows = await page.locator('.bench__stat').evaluateAll((els) =>
+          els.map((row) => {
+            const val = row.querySelector('.bench__stat-value') as HTMLElement;
+            const body = row.querySelector('.bench__stat-body') as HTMLElement;
+            const icon = row.querySelector('img') as HTMLElement;
+            const vr = val.getBoundingClientRect();
+            const br = body.getBoundingClientRect();
+            const ir = icon.getBoundingClientRect();
+            return {
+              scrollWidth: val.scrollWidth,
+              clientWidth: val.clientWidth,
+              valToBodyGap: br.left - vr.right,
+              bodyToIconGap: ir.left - br.right,
+              bodyLeft: br.left,
+            };
+          }),
+        );
+        expect(rows).toHaveLength(3);
+        for (const r of rows) {
+          expect(r.scrollWidth).toBeLessThanOrEqual(r.clientWidth);
+          expect(r.valToBodyGap).toBeGreaterThanOrEqual(8);
+          expect(r.bodyToIconGap).toBeGreaterThanOrEqual(8);
+          expect(Math.abs(r.bodyLeft - rows[0].bodyLeft)).toBeLessThanOrEqual(1);
+        }
+      }
+    });
   }
 });
