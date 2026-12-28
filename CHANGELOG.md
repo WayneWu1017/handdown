@@ -5,6 +5,14 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- A timed-out `run_check` or `run_command` now shows the last lines the command printed
+  before it was stopped, so the model can tell where it hung, and says what usually keeps
+  a command from exiting; a timed-out verification includes what the command printed as
+  well. The same command may not run a third time on unchanged files: after its second
+  timeout it is refused until a file changes, and a run that finishes resets its count.
+
 ## v0.21.2 - 2026-12-27
 
 ### Fixed

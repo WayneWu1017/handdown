@@ -27,8 +27,9 @@ async fn a_hanging_final_verify_times_out_on_its_own_and_says_what_that_usually_
     assert!(t0.elapsed() < Duration::from_secs(20), "{:?}", t0.elapsed());
     assert_eq!(out.status, TaskStatus::VerifyFailed, "{}", out.report);
     let first_feedback = tool_results(&b.requests()[3]).pop().unwrap();
+    // The timeout line opens the feedback (the command printed nothing before the kill).
     assert!(
-        first_feedback.contains("timed out after 1s"),
+        first_feedback.contains("verify command timed out after 1s"),
         "{first_feedback}"
     );
     let lower = first_feedback.to_lowercase();

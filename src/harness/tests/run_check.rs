@@ -26,6 +26,16 @@ fn slow_command() -> &'static str {
     }
 }
 
+/// Prints `stuck` on stdout, then `slow_command()`'s hang: the output is there when the
+/// kill comes.
+fn slow_after_print(stuck: &str) -> &'static str {
+    if cfg!(windows) {
+        Box::leak(format!("echo {stuck}& {}", slow_command()).into_boxed_str())
+    } else {
+        Box::leak(format!("echo {stuck}; {}", slow_command()).into_boxed_str())
+    }
+}
+
 fn edit_call() -> serde_json::Value {
     json!({"path": "src/a.txt", "old_text": "hello", "new_text": "bye"})
 }
@@ -433,11 +443,127 @@ async fn run_check_timeout_is_reported() {
     assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
     let results = tool_results(&b.requests()[1]);
     assert!(results[0].contains("timed out"), "{results:?}");
+    // Nothing was printed before the kill, so the result says so.
+    assert!(
+        results[0].contains("nothing was printed before it was stopped"),
+        "{results:?}"
+    );
+    // The first timeout names what usually keeps a command from exiting.
+    assert!(results[0].contains("unresolved promise"), "{results:?}");
     assert!(
         out.report.contains("checks: 1 (last: failed)"),
         "{}",
         out.report
     );
+}
+
+/// A timed-out check shows the last lines the command printed before the kill.
+#[tokio::test]
+async fn a_check_timeout_shows_its_last_output() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let mut l = limits();
+    l.check_timeout_secs = 1;
+    let (out, _) = run_input(
+        &e,
+        &b,
+        with_check(&e, None, slow_after_print("hanging-here")),
+        l,
+    )
+    .await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    let results = tool_results(&b.requests()[1]);
+    assert!(results[0].contains("timed out"), "{results:?}");
+    assert!(results[0].contains("hanging-here"), "{results:?}");
+}
+
+/// The same check must not run a third time on unchanged files: after its second timeout
+/// the next call is refused without running the check, and the refusal counts as no check
+/// call. A change to a file through the tools lifts the refusal; the call after the edit
+/// times out again, so the next call is refused until the next change.
+#[tokio::test]
+async fn a_check_that_times_out_twice_is_refused_until_a_file_changes() {
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("edit_file", edit_call()),
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let mut l = limits();
+    l.check_timeout_secs = 1;
+    // The check writes no file of its own, so nothing changes between its runs.
+    let (out, _) = run_input(&e, &b, with_check(&e, None, slow_command()), l).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    // The first two calls timed out; the third was refused without running the check.
+    let refused = tool_results(&b.requests()[3]);
+    let last_result = refused.last().unwrap();
+    assert!(last_result.starts_with("Error:"), "{refused:?}");
+    assert!(last_result.contains("timed out twice"), "{refused:?}");
+    assert!(last_result.contains("unresolved promise"), "{refused:?}");
+    // The edit lifted the refusal: the check ran again (turn 5) and timed out, and the
+    // call after it (turn 6) is refused again.
+    let after = tool_results(&b.requests()[5]);
+    let last_result = after.last().unwrap();
+    assert!(
+        last_result.contains("timed out") && !last_result.starts_with("Error:"),
+        "{after:?}"
+    );
+    let again = tool_results(&b.requests()[6]);
+    let last_result = again.last().unwrap();
+    assert!(last_result.starts_with("Error:"), "{again:?}");
+    assert!(last_result.contains("timed out twice"), "{again:?}");
+    // Refused calls are neither check calls nor runs.
+    assert_eq!(out.stats.check_calls, 3);
+    assert_eq!(out.stats.check_runs, 3);
+    assert_consistent(&saved(&e));
+}
+
+/// A check that finishes (passes or fails, not times out) resets the count: the next
+/// timeout alone does not refuse the command.
+#[tokio::test]
+async fn a_finished_check_run_resets_the_timeout_count() {
+    // Passes on the first call and hangs on every later one. It writes a file, so the
+    // state that counts is the one a run leaves behind.
+    let check = if cfg!(windows) {
+        "if exist ok.marker (ping -n 30 127.0.0.1 >nul) else (echo.> ok.marker)"
+    } else {
+        "if [ -f ok.marker ]; then sleep 30; else touch ok.marker; fi"
+    };
+    let e = env();
+    let b = ScriptedBackend::new(vec![
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("run_check", json!({})),
+        tool_turn("finish", json!({"summary": "done"})),
+    ]);
+    let mut l = limits();
+    l.check_timeout_secs = 1;
+    let (out, _) = run_input(&e, &b, with_check(&e, None, check), l).await;
+    assert_eq!(out.status, TaskStatus::Success, "{}", out.report);
+    // The first check passed; the second timed out and the call after it (request 3) still
+    // ran: the finished first run reset the count, so one timeout alone does not refuse.
+    let second = tool_results(&b.requests()[3]);
+    let last_result = second.last().unwrap();
+    assert!(
+        last_result.contains("timed out") && !last_result.starts_with("Error:"),
+        "{second:?}"
+    );
+    // This is the second timeout: the call after it (request 4) is refused.
+    let refused = tool_results(&b.requests()[4]);
+    let last_result = refused.last().unwrap();
+    assert!(last_result.starts_with("Error:"), "{refused:?}");
+    assert!(last_result.contains("timed out twice"), "{refused:?}");
+    assert_eq!(out.stats.check_calls, 3);
+    assert_eq!(out.stats.check_runs, 3);
+    assert_consistent(&saved(&e));
 }
 
 #[tokio::test]

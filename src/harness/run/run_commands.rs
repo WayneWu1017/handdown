@@ -16,6 +16,12 @@ impl Run {
         let Some(cmd) = input.check.as_deref() else {
             return Some("Error: no check command is configured".into());
         };
+        let key = TimeoutKey("check".to_string());
+        // Timed out twice on unchanged files: refused until a file changes. A refusal does
+        // not count towards the call limit.
+        if self.timeouts_refused(&key) {
+            return Some(truncate_output(format!("Error: {}", timeout_refusal())));
+        }
         self.stats.check_calls += 1;
         if self.stats.check_calls > limits.max_check_calls {
             return Some(format!(
@@ -39,6 +45,7 @@ impl Run {
         if self.last_check_state.as_ref() == Some(&state) {
             self.stats.check_repeats += 1;
         }
+        self.note_timeout(&key, &result);
         self.last_check_state = Some(state);
         self.stats.last_check_passed = Some(result.passed);
         Some(command_result_text(
@@ -111,6 +118,13 @@ impl Run {
         } else {
             self.sb.root().join(&cmd.dir)
         };
+        // The key of this command: its resolved line in its directory, the filter included.
+        let key = TimeoutKey(format!("{cwd:?}\u{0}{line}"));
+        // Timed out twice on unchanged files: refused until a file changes. A refusal does
+        // not count towards the call limit.
+        if self.timeouts_refused(&key) {
+            return refused(timeout_refusal());
+        }
         // Without a snapshot its changes could not be undone, so nothing runs. A command
         // that runs inside a hidden repository has its changes there tracked too.
         let timer = Instant::now();
@@ -139,6 +153,7 @@ a command changes; finish without it"
             )
             .await?;
         let passed = result.passed;
+        self.note_timeout(&key, &result);
         self.stats.commands.push(format!(
             "{label} ({})",
             if passed {
@@ -204,6 +219,32 @@ a command changes; finish without it"
         Some((result, changes))
     }
 
+    /// True when the command `key` timed out twice and the project's files still hold what
+    /// they held then, so it may not run again until one of them changes.
+    fn timeouts_refused(&self, key: &TimeoutKey) -> bool {
+        self.timeouts
+            .get(key)
+            .is_some_and(|(count, state)| *count >= 2 && self.work_state() == *state)
+    }
+
+    /// Count one run of the command `key`, with the files as it left them: every timeout
+    /// adds one, so after the second the command is refused on unchanged files (and again
+    /// after each later timeout); a run that ends without a timeout clears the count.
+    /// A cancelled run never gets here.
+    fn note_timeout(&mut self, key: &TimeoutKey, result: &VerifyResult) {
+        if !result.timed_out {
+            self.timeouts.remove(key);
+            return;
+        }
+        let state = self.work_state();
+        let (count, last) = self
+            .timeouts
+            .entry(key.clone())
+            .or_insert_with(|| (0, WorkState::new()));
+        *count += 1;
+        *last = state;
+    }
+
     /// Why the `package.json` scripts behind `cmd` are not the ones it was detected with,
     /// or None when they still are. The baseline is the content the recorder kept when the
     /// task first changed the file, else the content at detection time.
@@ -240,6 +281,14 @@ revert the change, or edit the files instead",
     }
 }
 
+/// The refusal of a command that timed out twice without a file changing in between.
+fn timeout_refusal() -> String {
+    "the command timed out twice without a change to the project's files, so it does not run \
+again. The code most likely keeps it from exiting (an unresolved promise, a timer, a server \
+or connection left open). Change the code before running it again."
+        .to_string()
+}
+
 /// What the model sees after `run_check` or one named command ran: the outcome line and,
 /// when the command touched files, one line per kind of change (at most 20 paths each).
 /// `name` is `check` or, for a command, its label; `changed_word` is `command` or `check`.
@@ -253,7 +302,27 @@ fn command_result_text(
     let mut text = if r.passed {
         format!("{name} passed")
     } else if r.timed_out {
-        format!("{name} timed out; {timeout_advice}")
+        // The last lines before the kill show where the command hung; nothing was printed
+        // when the excerpt holds only the runner's own line.
+        let timed_out_line = "verify command timed out after";
+        let (first, rest) = match r.detail.split_once('\n') {
+            Some((first, rest)) => (first, rest),
+            None => (r.detail.as_str(), ""),
+        };
+        let output = if first.trim_start().starts_with(timed_out_line) {
+            rest.to_string()
+        } else {
+            r.detail.clone()
+        };
+        let last = if output.trim().is_empty() {
+            "nothing was printed before it was stopped".to_string()
+        } else {
+            format!("last output before it was stopped:\n{}", output.trim())
+        };
+        format!(
+            "{name} timed out; {timeout_advice}. The code most likely keeps it from exiting \
+(an unresolved promise, a timer, a server or connection left open).\n{last}"
+        )
     } else {
         let why = match r.exit_code {
             Some(code) => format!("exit {code}"),
