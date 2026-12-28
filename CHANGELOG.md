@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.21.3 - 2026-12-28
+
 ### Changed
 
 - A timed-out `run_check` or `run_command` now shows the last lines the command printed
