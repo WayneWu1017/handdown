@@ -32,6 +32,9 @@ const LEFTOVER_GRACE: Duration = Duration::from_millis(500);
 const DRAIN_AFTER_KILL: Duration = Duration::from_secs(2);
 /// Appended to both excerpts when the command left a process running that handdown stopped.
 const LEFTOVER_NOTE: &str = "note: handdown stopped processes the command left running.";
+/// What a timeout usually means, named by the model when a command times out.
+pub const TIMEOUT_CAUSE: &str = "the code most likely keeps it from exiting (an unresolved \
+promise, a timer, a server or connection left open)";
 /// First bytes of each stream a verify or check command prints that handdown keeps, so a
 /// command that prints hundreds of MB does not make handdown hold all of it in memory.
 const VERIFY_HEAD_BYTES: usize = 256 * 1024;
@@ -215,13 +218,20 @@ pub async fn run_verify_cancellable(
             result
         }
         Ended::Failed(e) => failure(&format!("verify command failed: {e}")),
-        Ended::Timeout => VerifyResult {
-            timed_out: true,
-            ..failure(&format!(
-                "verify command timed out after {}s",
-                timeout.as_secs()
-            ))
-        },
+        Ended::Timeout => {
+            // What the command printed before it was stopped still shows where it hung;
+            // it follows the timeout line.
+            let mut all = format!("verify command timed out after {}s\n", timeout.as_secs());
+            all.push_str(&out.lock().unwrap().text());
+            all.push_str(&err.lock().unwrap().text());
+            VerifyResult {
+                passed: false,
+                exit_code: None,
+                detail: excerpt(&all, VERIFY_DETAIL_LINES),
+                tail: excerpt(&all, VERIFY_REPORT_LINES),
+                timed_out: true,
+            }
+        }
         Ended::Cancelled => failure("verify command cancelled"),
     }
 }
@@ -940,6 +950,50 @@ mod tests {
         assert!(r.timed_out);
         assert!(!r.passed);
         assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    /// Output printed before the kill survives the timeout: the model sees the last lines
+    /// the command wrote, on stdout and on stderr.
+    #[tokio::test]
+    async fn timeout_keeps_the_output_before_the_kill() {
+        let d = tempfile::tempdir().unwrap();
+        let (cmd, printed) = if cfg!(windows) {
+            (
+                "echo stdout-line& echo stderr-line 1>&2& ping -n 10 127.0.0.1 >nul",
+                "stdout-line",
+            )
+        } else {
+            (
+                "echo stdout-line; echo stderr-line 1>&2; sleep 10",
+                "stdout-line",
+            )
+        };
+        // Generous for a loaded machine: the echoes must have run before the kill.
+        let start = Instant::now();
+        let r = run_verify(cmd, d.path(), Duration::from_secs(3), &[]).await;
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
+        );
+        assert!(r.timed_out);
+        assert!(!r.passed);
+        assert!(r.detail.contains(printed), "{r:?}");
+        assert!(r.detail.contains("stderr-line"), "{r:?}");
+        assert!(r.tail.contains(printed), "{r:?}");
+        // Nothing was printed: only the runner's own line is left.
+        let quiet = if cfg!(windows) {
+            "ping -n 10 127.0.0.1 >nul"
+        } else {
+            "sleep 10"
+        };
+        let r = run_verify(quiet, d.path(), Duration::from_millis(500), &[]).await;
+        assert!(r.timed_out);
+        assert_eq!(
+            r.detail.trim(),
+            "verify command timed out after 0s",
+            "{r:?}"
+        );
     }
 
     #[tokio::test]

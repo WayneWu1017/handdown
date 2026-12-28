@@ -135,6 +135,7 @@ pub async fn run_task(
         },
         last_verify: None,
         unchanged_since_failure: false,
+        timeouts: std::collections::BTreeMap::new(),
         last_verify_state: repeats.verify,
         last_check_state: repeats.check,
         note: String::new(),
@@ -322,6 +323,11 @@ fn content_hash(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Identifies one command the model can run: the check command, or a named command by its
+/// working directory and its resolved command line (the filter included).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct TimeoutKey(String);
+
 pub(super) struct Run {
     /// The named commands of the project, resolved when the run started; empty = none.
     commands: Vec<NamedCommand>,
@@ -335,6 +341,10 @@ pub(super) struct Run {
     /// The last verify failed and nothing was edited since: the next `finish` is refused,
     /// once, without running verify.
     unchanged_since_failure: bool,
+    /// Per command (see [`TimeoutKey`]): how often it timed out, and the [`WorkState`] the
+    /// last of those runs left. From the second on, the command is refused while the files
+    /// still hold that. A run that ends without a timeout clears the entry.
+    timeouts: std::collections::BTreeMap<TimeoutKey, (u32, WorkState)>,
     /// What [`Run::work_state`] gave just before the previous verify (and check) ran; None
     /// until one ran.
     last_verify_state: Option<WorkState>,
