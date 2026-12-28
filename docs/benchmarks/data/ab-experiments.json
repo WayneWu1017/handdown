@@ -746,6 +746,358 @@
           "seconds": 41
         }
       ]
+    },
+    {
+      "source": "docs/reports/ab-experiment/2026-12-27-private-projects-sonnet-5-6.md",
+      "id": "private-projects-sonnet-5-6",
+      "version": "0.21.2",
+      "date": "2026-12-27",
+      "title": {
+        "en": "Private projects, Sonnet 5.6",
+        "zh-tw": "非公開專案（Sonnet 5.6）"
+      },
+      "summary": {
+        "en": "All passed. handdown 0.21.2, Sonnet 5.6; delegating was cheaper on 7 tasks and the cloud agent changed code on 10. Almost no saving on the same tasks; see the December 28 report for the analysis.",
+        "zh-tw": "全部通過。handdown 0.21.2、Sonnet 5.6；7 題委派較省，雲端在 10 題自己改碼；同一批題目幾乎省不到，原因分析見 12/28 那篇"
+      },
+      "delegated_tokens": 2373486,
+      "cloud_tokens": 2551434,
+      "savings_pct": 7.0,
+      "delegated_seconds": 3008,
+      "cloud_seconds": 1008,
+      "baseline_id": null,
+      "runs": [
+        {
+          "task": "W1",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 236236,
+          "seconds": 460
+        },
+        {
+          "task": "W1",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 362901,
+          "seconds": 150
+        },
+        {
+          "task": "W2",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 175474,
+          "seconds": 227
+        },
+        {
+          "task": "W2",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 212505,
+          "seconds": 104
+        },
+        {
+          "task": "W3",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 388589,
+          "seconds": 568
+        },
+        {
+          "task": "W3",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 295256,
+          "seconds": 104
+        },
+        {
+          "task": "W4",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 145113,
+          "seconds": 206
+        },
+        {
+          "task": "W4",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 254704,
+          "seconds": 92
+        },
+        {
+          "task": "W5",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 89149,
+          "seconds": 109
+        },
+        {
+          "task": "W5",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 146989,
+          "seconds": 54
+        },
+        {
+          "task": "W6",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 225346,
+          "seconds": 294
+        },
+        {
+          "task": "W6",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 266287,
+          "seconds": 76
+        },
+        {
+          "task": "W7",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 208308,
+          "seconds": 241
+        },
+        {
+          "task": "W7",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 218955,
+          "seconds": 84
+        },
+        {
+          "task": "W8",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 295184,
+          "seconds": 266
+        },
+        {
+          "task": "W8",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 216880,
+          "seconds": 92
+        },
+        {
+          "task": "W9",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 268883,
+          "seconds": 331
+        },
+        {
+          "task": "W9",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 235653,
+          "seconds": 114
+        },
+        {
+          "task": "W10",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 159126,
+          "seconds": 108
+        },
+        {
+          "task": "W10",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 162372,
+          "seconds": 62
+        },
+        {
+          "task": "W11",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 182078,
+          "seconds": 198
+        },
+        {
+          "task": "W11",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 178932,
+          "seconds": 76
+        }
+      ]
+    },
+    {
+      "source": "docs/reports/ab-experiment/2026-12-28-private-projects-sonnet-5-5.md",
+      "id": "private-projects-sonnet-5-5",
+      "version": "0.21.2",
+      "date": "2026-12-28",
+      "title": {
+        "en": "Private projects, Sonnet 5.5",
+        "zh-tw": "非公開專案（Sonnet 5.5）"
+      },
+      "summary": {
+        "en": "All passed. handdown 0.21.2, Sonnet 5.5; delegating was cheaper on 9 tasks and the cloud agent changed code on 6. Savings close to the same 11 tasks on December 18.",
+        "zh-tw": "全部通過。handdown 0.21.2、Sonnet 5.5；9 題委派較省，雲端在 6 題自己改碼；和 12/18 同 11 題的省幅相近"
+      },
+      "delegated_tokens": 992169,
+      "cloud_tokens": 1819718,
+      "savings_pct": 45.5,
+      "delegated_seconds": 2144,
+      "cloud_seconds": 809,
+      "baseline_id": null,
+      "runs": [
+        {
+          "task": "W1",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 68040,
+          "seconds": 286
+        },
+        {
+          "task": "W1",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 436106,
+          "seconds": 240
+        },
+        {
+          "task": "W2",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 60009,
+          "seconds": 132
+        },
+        {
+          "task": "W2",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 157944,
+          "seconds": 83
+        },
+        {
+          "task": "W3",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 148872,
+          "seconds": 340
+        },
+        {
+          "task": "W3",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 254529,
+          "seconds": 97
+        },
+        {
+          "task": "W4",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 86199,
+          "seconds": 100
+        },
+        {
+          "task": "W4",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 196152,
+          "seconds": 81
+        },
+        {
+          "task": "W5",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 91218,
+          "seconds": 76
+        },
+        {
+          "task": "W5",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 77368,
+          "seconds": 37
+        },
+        {
+          "task": "W6",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 85847,
+          "seconds": 90
+        },
+        {
+          "task": "W6",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 152676,
+          "seconds": 61
+        },
+        {
+          "task": "W7",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 74192,
+          "seconds": 112
+        },
+        {
+          "task": "W7",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 125037,
+          "seconds": 49
+        },
+        {
+          "task": "W8",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 76719,
+          "seconds": 66
+        },
+        {
+          "task": "W8",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 103297,
+          "seconds": 35
+        },
+        {
+          "task": "W9",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 146062,
+          "seconds": 716
+        },
+        {
+          "task": "W9",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 124119,
+          "seconds": 46
+        },
+        {
+          "task": "W10",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 73051,
+          "seconds": 68
+        },
+        {
+          "task": "W10",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 84709,
+          "seconds": 32
+        },
+        {
+          "task": "W11",
+          "arm": "A",
+          "attempt": 1,
+          "weighted_tokens": 81960,
+          "seconds": 158
+        },
+        {
+          "task": "W11",
+          "arm": "B",
+          "attempt": 1,
+          "weighted_tokens": 107781,
+          "seconds": 48
+        }
+      ]
     }
   ]
 }

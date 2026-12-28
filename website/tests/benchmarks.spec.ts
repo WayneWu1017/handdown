@@ -57,21 +57,21 @@ test.describe('benchmarks index — data checks', () => {
     await expect(main).toContainText('無法估算節省率');
   });
 
-  test('six cloud comparisons render JSON pair and multi-arm data', async ({ page }) => {
+  test('eight cloud comparisons render JSON pair and multi-arm data', async ({ page }) => {
     await page.goto(EN_INDEX);
     const rows = page.locator('.bm-row');
-    await expect(rows).toHaveCount(6);
+    await expect(rows).toHaveCount(8);
     const pairRows = page.locator('.bm-row:not(.bm-row--multi)');
     expect(await rows.evaluateAll((items) => items.map((item) => item.getAttribute('data-experiment')))).toEqual([
-      'mistral', 'two-models', 'paired', 'pilot', 'rerun', 'initial',
+      'private-projects-sonnet-5-5', 'private-projects-sonnet-5-6', 'mistral', 'two-models', 'paired', 'pilot', 'rerun', 'initial',
     ]);
     expect(await pairRows.locator('.bm-row__pct').allTextContents()).toEqual([
-      '−27.2%', '−50.1%', '−33.6%', '−29.0%',
+      '−45.5%', '−7.0%', '−27.2%', '−50.1%', '−33.6%', '−29.0%',
     ]);
     expect(await pairRows.locator('.bm-row__time').allTextContents()).toEqual([
-      '2.7×', '2.3×', '2.5×', '4.5×',
+      '2.7×', '3.0×', '2.7×', '2.3×', '2.5×', '4.5×',
     ]);
-    await expect(page.locator('main')).toContainText('6 CLOUD COMPARISONS');
+    await expect(page.locator('main')).toContainText('8 CLOUD COMPARISONS');
 
     const mistral = page.locator('[data-experiment="mistral"] [data-model="mistral-5-nano-preview-mxfp4"]');
     await expect(mistral).toContainText('Mistral');
@@ -95,18 +95,18 @@ test.describe('benchmarks index — data checks', () => {
   test('multi-arm metrics stay localized and pair lead uses pair-only ratios', async ({ page }) => {
     await page.goto(EN_INDEX);
     await expect(page.locator('.bm-cloud__lede')).toContainText(
-      'Delegation took longer in all 4 pair comparisons: 2.3 to 4.5 times as long as cloud only.',
+      'Delegation took longer in all 6 pair comparisons: 2.3 to 4.5 times as long as cloud only.',
     );
     await page.goto(ZH_INDEX);
     const rows = page.locator('.bm-row');
-    await expect(rows).toHaveCount(6);
+    await expect(rows).toHaveCount(8);
     await expect(page.locator('[data-experiment="initial"] time')).toHaveText('2026-12-15');
     await expect(page.locator('[data-experiment="two-models"] time')).toHaveText('2026-12-23');
     await expect(page.locator('[data-experiment="two-models"] [data-model="muse-glimmer-nvfp4"] .bm-row__pct')).toHaveText('−65.0%');
     await expect(page.locator('[data-experiment="two-models"] [data-model="muse-glimmer-nvfp4"] .bm-row__time')).toHaveText('2.3 倍');
     await expect(page.locator('[data-experiment="two-models"] [data-model="qwen4-nvfp4"] .bm-row__pct')).toHaveText('−66.5%');
     await expect(page.locator('[data-experiment="two-models"] [data-model="qwen4-nvfp4"] .bm-row__time')).toHaveText('2.7 倍');
-    await expect(page.locator('.bm-cloud__lede')).toContainText('4 組雙組對照的委派耗時都比純雲端長，是 2.3 到 4.5 倍。');
+    await expect(page.locator('.bm-cloud__lede')).toContainText('6 組雙組對照的委派耗時都比純雲端長，是 2.3 到 4.5 倍。');
   });
 
   test('row sources link to GitHub, paired row links internally', async ({ page }) => {
@@ -114,33 +114,41 @@ test.describe('benchmarks index — data checks', () => {
     const rows = page.locator('.bm-row__link');
     await expect(rows.nth(0)).toHaveAttribute(
       'href',
-      REPO + '/blob/main/docs/reports/en/ab-experiment/2026-12-23-mistral-5-nano.md',
+      REPO + '/blob/main/docs/reports/en/ab-experiment/2026-12-28-private-projects-sonnet-5-5.md',
     );
     await expect(rows.nth(1)).toHaveAttribute(
       'href',
+      REPO + '/blob/main/docs/reports/en/ab-experiment/2026-12-27-private-projects-sonnet-5-6.md',
+    );
+    await expect(rows.nth(2)).toHaveAttribute(
+      'href',
+      REPO + '/blob/main/docs/reports/en/ab-experiment/2026-12-23-mistral-5-nano.md',
+    );
+    await expect(rows.nth(3)).toHaveAttribute(
+      'href',
       REPO + '/blob/main/docs/reports/en/ab-experiment/2026-12-23-cloud-vs-muse-vs-qwen4.md',
     );
-    await expect(rows.nth(2)).toHaveAttribute('href', EN_PAIRED);
-    await expect(rows.nth(3)).toHaveAttribute(
+    await expect(rows.nth(4)).toHaveAttribute('href', EN_PAIRED);
+    await expect(rows.nth(5)).toHaveAttribute(
       'href',
       REPO + '/blob/main/docs/reports/en/ab-experiment/2026-12-18-pilot-private-projects.md',
     );
-    await expect(rows.nth(4)).toHaveAttribute(
+    await expect(rows.nth(6)).toHaveAttribute(
       'href',
       REPO + '/blob/main/docs/reports/en/ab-experiment/2026-12-15-rerun-v0.11.1.md',
     );
-    await expect(rows.nth(5)).toHaveAttribute(
+    await expect(rows.nth(7)).toHaveAttribute(
       'href',
       REPO + '/blob/main/docs/reports/en/ab-experiment/2026-12-15-delegation-vs-cloud-only.md',
     );
-    for (const i of [0, 1, 3, 4, 5]) {
+    for (const i of [0, 1, 2, 3, 5, 6, 7]) {
       await expect(rows.nth(i)).toHaveAttribute('target', '_blank');
     }
-    await expect(rows.nth(2)).not.toHaveAttribute('target');
+    await expect(rows.nth(4)).not.toHaveAttribute('target');
 
     await page.goto(ZH_INDEX);
-    await expect(rows.nth(2)).toHaveAttribute('href', ZH_PAIRED);
-    for (const i of [0, 1, 3, 4, 5]) {
+    await expect(rows.nth(4)).toHaveAttribute('href', ZH_PAIRED);
+    for (const i of [0, 1, 2, 3, 5, 6, 7]) {
       await expect(rows.nth(i)).toHaveAttribute('href', /^https:\/\/github\.com\/WayneWu1017\/handdown\/blob\/main\/docs\/reports\/ab-experiment\//);
     }
   });

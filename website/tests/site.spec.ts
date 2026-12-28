@@ -268,15 +268,15 @@ test.describe('navigation', () => {
 
   test('benchmark summary counts derive from public data', async ({ page }) => {
     await page.goto('/');
-    // field-tests.json: 35 batches, 188 tasks; both experiment JSON files: 6 comparisons
+    // field-tests.json: 35 batches, 188 tasks; both experiment JSON files: 8 comparisons
     await expect(page.locator('main')).toContainText('188');
-    await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('6');
+    await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('8');
     await expect(page.locator('main')).toContainText('186 of 188');
     await expect(page.locator('main')).toContainText('the cloud agent helped with 78 of the 92 delivered tasks');
     await page.goto('/zh-tw/');
     await expect(page.locator('main')).toContainText('188 項任務');
     await expect(page.locator('main')).toContainText('186 項');
-    await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('6');
+    await expect(page.locator('.bench__stat--cloud .bench__stat-value')).toHaveText('8');
     await expect(page.locator('main')).toContainText('92 項交付中，有 78 項經過雲端助理');
   });
 
@@ -785,9 +785,9 @@ test.describe('token savings guide', () => {
       await expect(main.locator('[data-guide-section="latest"]')).toContainText('2026-12-23');
       await expect(main.locator('[data-guide-section="latest"]')).not.toContainText('Dec 18 paired batch');
       const experimentRows = main.locator('[data-guide-section="experiments"] tbody tr');
-      await expect(experimentRows).toHaveCount(7);
+      await expect(experimentRows).toHaveCount(9);
       expect(await experimentRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-experiment')))).toEqual([
-        'mistral', 'two-models', 'two-models', 'paired', 'pilot', 'rerun', 'initial',
+        'private-projects-sonnet-5-5', 'private-projects-sonnet-5-6', 'mistral', 'two-models', 'two-models', 'paired', 'pilot', 'rerun', 'initial',
       ]);
       for (const id of ['initial', 'rerun', 'pilot', 'paired', 'two-models', 'mistral']) {
         await expect(main.locator(`[data-guide-section="experiments"] [data-experiment="${id}"]`)).toHaveCount(id === 'two-models' ? 2 : 1);
