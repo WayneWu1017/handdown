@@ -230,6 +230,8 @@ class ExportTests(unittest.TestCase):
             "rerun": (1776, 702),
             "paired": (1658, 617),
             "pilot": (1887, 827),
+            "private-projects-sonnet-5-6": (3008, 1008),
+            "private-projects-sonnet-5-5": (2144, 809),
         })
 
     def test_rerun_paired_pilot(self):

@@ -6,6 +6,10 @@
 
 The biggest win was a multi-file Python API. Delegating it saved 67.4% of cloud usage. A TypeScript API client went the other way, using 12.0% more and taking almost twice as long.
 
+## The cloud model matters
+
+In the latest runs, the same 11 private-project tasks, handdown build and local model saved **45.5%** of price-weighted cloud usage with Claude Sonnet 5.5 and **7.0%** with Sonnet 5.6, which read much more and rewrote more of the local work. Delegating took 2.7× and 3.0× as long. Nobody measured whether the extra review produced better code. [Details](../reports/en/ab-experiment/2026-12-28-private-projects-sonnet-5-5.md).
+
 ## Which tasks benefited?
 
 On December 18, 2026, we ran each task twice per workflow, pairing delegated and cloud-only runs close together in time. Each row totals both attempts per workflow. The time column shows **delegated / cloud-only** seconds. Both usage columns count weighted cloud tokens, including cloud review and fixes.
@@ -35,7 +39,7 @@ The table uses the integers in the [run-by-run appendix](../reports/en/ab-experi
 
 This measures cloud usage. Subscription limits, local electricity costs and the value of waiting time are outside the calculation. Two runs per task give limited evidence about any single task. We have not measured savings from automatic delegation, Codex, Antigravity or other local models.
 
-## Four comparisons at a glance
+## Six comparisons at a glance
 
 | Comparison | Total savings | What changed |
 | --- | ---: | --- |
@@ -43,6 +47,8 @@ This measures cloud usage. Subscription limits, local electricity costs and the 
 | [0.11.1 rerun](../reports/en/ab-experiment/2026-12-15-rerun-v0.11.1.md) | 33.6% | We repeated only the 16 runs that requested delegation. This figure uses the original cloud-only baseline and applies the same one-hour cache rate to both workflows. |
 | [0.12.1 local build](../reports/en/ab-experiment/2026-12-18-rerun-adjacent-ab.md) | 27.2% | Seven tasks, twice per workflow. We reran both workflows and kept each pair close together in time. |
 | [Two private projects](../reports/en/ab-experiment/2026-12-18-pilot-private-projects.md) | 50.1% | Same 0.12.1 local build, Claude Code 2.1.352. Eleven hand-picked, generally larger tasks, once per workflow. Two tasks tested only authorization rules. |
+| [Same 11 tasks, Sonnet 5.6](../reports/en/ab-experiment/2026-12-27-private-projects-sonnet-5-6.md) | 7.0% | handdown 0.21.2, Claude Code 2.1.358. The cloud agent changed code itself on 10 of 11 tasks. |
+| [Same 11 tasks, Sonnet 5.5](../reports/en/ab-experiment/2026-12-28-private-projects-sonnet-5-5.md) | 45.5% | handdown 0.21.2, Claude Code 2.1.358, a day later. The cloud agent changed code on 6 of 11 tasks. |
 
 The first report lists T8 in its summary but omits its four individual runs from the appendix. The 29.0% figure uses the published totals of 1,158,330 delegated and 1,631,829 cloud-only weighted tokens. The seven-task table above uses a separate, complete set of runs.
 

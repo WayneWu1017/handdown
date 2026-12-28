@@ -246,7 +246,7 @@ function modelLabel(model: string): string {
 export function latestExperimentBreakdown(): LatestExperimentBreakdown {
   const all = cloudExperiments();
   // A follow-up only adds columns to the experiment whose cloud-only runs it reuses.
-  const experiment = all.find((item) => !(item.kind === 'multi' && item.baselineId));
+  const experiment = all.find((item) => item.kind === 'multi' && !item.baselineId);
   if (!experiment) throw new Error('No cloud experiment is available');
   const followUps = all.flatMap((item) =>
     item.kind === 'multi' && item.baselineId === experiment.id ? [item] : [],
