@@ -143,6 +143,15 @@ class AggregateTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "nested.json"):
                     load(path)
 
+    def test_a_contributed_file_may_not_claim_to_be_a_field_report(self):
+        # A contributed file (any name without the YYYY-MM-DD- prefix) has no source or report;
+        # a report-named file still may.
+        with tempfile.TemporaryDirectory() as tmp:
+            for key in ("source", "report"):
+                with self.assertRaisesRegex(ValueError, "octocat.json"):
+                    load(write(Path(tmp), "octocat.json", sub(**{key: "x"})))
+            self.assertEqual(load(write(Path(tmp), "2026-01-02-v0.9.0-x.json", field()))["source"], "field_report")
+
     def test_a_format_other_than_two_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = write(Path(tmp), "format.json", {**sub(), "format": 1})
@@ -206,49 +215,71 @@ class AggregateTests(unittest.TestCase):
 
 
 class RepositoryTests(unittest.TestCase):
-    def test_every_submission_loads_and_the_tasks_sum_to_188(self):
+    def test_every_submission_loads_and_the_field_reports_sum_to_188(self):
         root = REPO_ROOT
         aliases = json.loads((root / "data/models/aliases.json").read_text(encoding="utf-8"))
         submissions = [load(path) for path in sorted((root / "data/models/submissions").glob("*.json"))]
         db, _ = aggregate(submissions, aliases)
-        self.assertEqual(sum(r["tasks"] + r["cancelled"] for r in db["results"]), 188)
         known = set(aliases)
         for row in db["results"] + db["setups"]:
             self.assertNotIn(row["model"], known)
+        # Only the converted field reports are pinned at 188 tasks; a contributed
+        # submission may change that total at any time.
+        reports = [s for s in submissions if s.get("source") == "field_report"]
+        reports, _ = aggregate(reports, aliases)
+        self.assertEqual(sum(r["tasks"] + r["cancelled"] for r in reports["results"]), 188)
 
 
 class MainTests(unittest.TestCase):
-    def test_check_and_write(self):
+    def setUp(self):
+        """A temporary repository root (one submission, empty aliases) installed as
+        aggregate_models.REPO_ROOT; `models` is its data/models directory."""
         import aggregate_models
-        root = Path(tempfile.mkdtemp(prefix="aggregate-test-"))
-        try:
-            models = root / "data/models"
-            (models / "submissions").mkdir(parents=True)
-            (models / "submissions/a.json").write_text(json.dumps(sub(note="本機測試")), encoding="utf-8")
-            (models / "aliases.json").write_text("{}", encoding="utf-8")
-            saved = aggregate_models.REPO_ROOT
-            aggregate_models.REPO_ROOT = root
-            try:
-                with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(aggregate_models.main(["aggregate_models.py", "--check"]), 1)
-                self.assertIn("missing", err.getvalue())
-                with contextlib.redirect_stdout(io.StringIO()) as out:
-                    self.assertEqual(aggregate_models.main(["aggregate_models.py"]), 0)
-                self.assertIn("skipped 0 groups", out.getvalue())
-                with contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(aggregate_models.main(["aggregate_models.py", "--check"]), 0)
-                (models / "database.json").write_text("{}", encoding="utf-8")
-                with contextlib.redirect_stderr(io.StringIO()):
-                    self.assertEqual(aggregate_models.main(["aggregate_models.py", "--check"]), 1)
-                # A broken submission fails with its file name, not a traceback.
-                (models / "submissions/b.json").write_text(json.dumps({**sub(), "project": "x"}), encoding="utf-8")
-                with contextlib.redirect_stderr(io.StringIO()) as err:
-                    self.assertEqual(aggregate_models.main(["aggregate_models.py"]), 1)
-                self.assertIn("b.json", err.getvalue())
-            finally:
-                aggregate_models.REPO_ROOT = saved
-        finally:
-            shutil.rmtree(root, ignore_errors=True)
+        self.aggregate_models = aggregate_models
+        self.root = Path(tempfile.mkdtemp(prefix="aggregate-test-"))
+        self.models = self.root / "data/models"
+        (self.models / "submissions").mkdir(parents=True)
+        (self.models / "submissions/a.json").write_text(json.dumps(sub(note="本機測試")), encoding="utf-8")
+        (self.models / "aliases.json").write_text("{}", encoding="utf-8")
+        self.saved = aggregate_models.REPO_ROOT
+        aggregate_models.REPO_ROOT = self.root
+
+    def tearDown(self):
+        self.aggregate_models.REPO_ROOT = self.saved
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_check_and_write(self):
+        models = self.models
+        main = self.aggregate_models.main
+        with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["aggregate_models.py", "--check"]), 1)
+        self.assertIn("missing", err.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["aggregate_models.py"]), 0)
+        self.assertIn("skipped 0 groups", out.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["aggregate_models.py", "--check"]), 0)
+        (models / "database.json").write_text("{}", encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["aggregate_models.py", "--check"]), 1)
+        # A broken submission fails with its file name, not a traceback.
+        (models / "submissions/b.json").write_text(json.dumps({**sub(), "project": "x"}), encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(main(["aggregate_models.py"]), 1)
+        self.assertIn("b.json", err.getvalue())
+
+    def test_validate_ignores_the_database_on_disk(self):
+        models = self.models
+        main = self.aggregate_models.main
+        (models / "database.json").write_text("{}", encoding="utf-8")   # stale
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["aggregate_models.py", "--validate"]), 0)
+        self.assertIn("skipped 0 groups", out.getvalue())
+        self.assertEqual((models / "database.json").read_text(encoding="utf-8"), "{}")
+        (models / "submissions/b.json").write_text(json.dumps({**sub(), "project": "x"}), encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(main(["aggregate_models.py", "--validate"]), 1)   # stderr names b.json
+        self.assertIn("b.json", err.getvalue())
 
 
 if __name__ == "__main__":

@@ -173,6 +173,17 @@ Each model gets one block: one entry per task type with a `public` line (submiss
 
 `handdown_status` appends a short block for the configured model on this GPU: one line per task type with `public` and `local` delivered/rated counts, then `details: handdown models`. Unreadable local records never fail the call.
 
+### Share your records
+
+The `public` records come from what others submitted. To add your own computer:
+
+1. Set your hardware first with `handdown config --gpu "..." --vram-gb ... --ram-gb ...`. Records without a GPU are never matched by `handdown models`.
+2. Run `handdown stats --export` without `--last`: the file holds everything this computer has recorded.
+3. Read the file before you send it. It has grouped counts and medians per setup, the hardware, and the `server` and `model` names from your own configuration. It has no project names or paths, task text, task ids or times; a `model` name that looks like a path is reduced to its last component (see the [`stats --export` reference](reference.md)).
+4. Either open the ["Share model records" issue form](https://github.com/WayneWu1017/handdown/issues/new/choose) and paste the JSON, or open a pull request that adds only `data/models/submissions/<login>.json` (`<login>` is your GitHub account in lower case; a second computer is `<login>-2.json`). No script to run.
+5. Sending the same computer again replaces its earlier file under the same name, so the older records are not counted twice.
+6. Records from versions before 0.20.0 are skipped; your data reaches `handdown models` with the next release.
+
 ## Tips for saving quota
 
 - After planning (brainstorming, writing a plan), execute it in a fresh conversation. The cloud model re-reads the whole conversation every turn, so dropping the context from 180k to 30–50k cuts the cost per turn by 3 to 4 times.
