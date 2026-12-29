@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.21.7 - 2026-12-29
+
 ### Added
 
 - You can share your records with the public model database: send `handdown stats --export` through the "Share model records" issue form or a pull request. `handdown models` includes the first shared export.
