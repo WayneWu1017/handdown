@@ -2,7 +2,7 @@
 """Aggregate the model database submissions under data/models/submissions into
 data/models/database.json.
 
-usage: aggregate_models.py [--check]
+usage: aggregate_models.py [--check | --validate]
 
 Each submission is a `stats --export` format 2 JSON (plus the optional top-level
 `source` and `report` keys of a converted field report). Groups of export
@@ -11,10 +11,14 @@ version below 0.20.0 are skipped and counted; converted field reports are kept
 whatever their versions are. Model codes are replaced through
 data/models/aliases.json; unknown names are kept as they are. `--check`
 compares the rendered database with data/models/database.json on disk and fails
-on drift or a missing file.
+on drift or a missing file. `--validate` only loads and aggregates every
+submission (exit 0 or 1), writes nothing and never reads database.json; a file
+whose name does not start with `YYYY-MM-DD-` is a contributed `stats --export`
+file and may not carry `source` or `report`.
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -64,6 +68,10 @@ COUNT_KEYS = {
 }
 MEDIAN_KEYS = ("secs", "turns", "tool_calls", "max_tool_calls", "peak_context",
                "completion_tokens", "files", "lines")
+
+# A converted field report is named after its report; any other file is a contributed
+# export and may not claim to be one (its pre-v0.20 groups would then be kept).
+REPORT_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-")
 
 # `results` is keyed by (gpu, vram_gb, model, task_type, size); `setups` additionally
 # by (ram_gb, server, reasoning, context_window). Nulls sort first.
@@ -160,9 +168,14 @@ def load(path: Path) -> dict:
         _reject(name, "format", f"must be 2, got {data.get('format')!r}")
     if not isinstance(data.get("note", ""), str):
         _reject(name, "note", f"must be a string, got {data['note']!r}")
+    contributed = not REPORT_NAME.match(name)
     for key in ("source", "report"):
-        if key in data and not isinstance(data[key], str):
+        if key not in data:
+            continue
+        if not isinstance(data[key], str):
             _reject(name, key, f"must be a string, got {data[key]!r}")
+        if contributed:
+            _reject(name, key, "belongs to a converted field report only (named YYYY-MM-DD-<name>.json)")
     groups = data.get("groups")
     if not isinstance(groups, list):
         _reject(name, "groups", f"must be a list, got {type(groups).__name__}")
@@ -241,7 +254,10 @@ def aggregate(submissions: list[dict], aliases: dict[str, str]) -> tuple[dict, i
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="aggregate the model database submissions")
-    parser.add_argument("--check", action="store_true", help="fail on drift from the file on disk")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--check", action="store_true", help="fail on drift from the file on disk")
+    group.add_argument("--validate", action="store_true",
+                       help="only load and aggregate every submission; write nothing, ignore database.json")
     args = parser.parse_args(argv[1:])
     root = REPO_ROOT
     try:
@@ -258,6 +274,8 @@ def main(argv: list[str]) -> int:
         return 1
     text = dump(database)
     print(f"aggregated {len(paths)} submissions; skipped {skipped} groups")
+    if args.validate:
+        return 0
     if args.check:
         path = root / DATABASE_PATH
         try:
