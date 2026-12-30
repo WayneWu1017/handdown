@@ -180,7 +180,7 @@ The `public` records come from what others submitted. To add your own computer:
 1. Set your hardware first with `handdown config --gpu "..." --vram-gb ... --ram-gb ...`. Records without a GPU are never matched by `handdown models`.
 2. Run `handdown stats --export` without `--last`: the file holds everything this computer has recorded.
 3. Read the file before you send it. It has grouped counts and medians per setup, the hardware, and the `server` and `model` names from your own configuration. It has no project names or paths, task text, task ids or times; a `model` name that looks like a path is reduced to its last component (see the [`stats --export` reference](reference.md)).
-4. Either open the ["Share model records" issue form](https://github.com/WayneWu1017/handdown/issues/new/choose) and paste the JSON, or open a pull request that adds only `data/models/submissions/<login>.json` (`<login>` is your GitHub account in lower case; a second computer is `<login>-2.json`). No script to run.
+4. Either open the ["Share model records" issue form](https://github.com/WayneWu1017/handdown/issues/new/choose) and paste the JSON, or open a pull request that adds only `data/models/submissions/<login>.json` (`<login>` is your GitHub account in lower case; a second computer is `<login>-2.json`). No script to run. An issue holds at most 65,536 characters, so a larger file has to go in a pull request.
 5. Sending the same computer again replaces its earlier file under the same name, so the older records are not counted twice.
 6. Records from versions before 0.20.0 are skipped; your data reaches `handdown models` with the next release.
 

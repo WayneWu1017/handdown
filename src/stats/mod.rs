@@ -12,7 +12,7 @@ pub mod task_kind;
 pub use correction::{
     Correction, Judgement, append_correction, apply, corrections_path, load_corrections,
 };
-pub use export::{Export, Group, export, render_export};
+pub use export::{Export, Group, export, export_json, render_export};
 pub(crate) use failure::classify;
 pub use failure::{FailureKind, failure_line};
 pub use mark::{latest, mark};

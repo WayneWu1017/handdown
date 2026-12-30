@@ -482,8 +482,8 @@ fn run_stats(
                 return;
             }
             let output_path = export_path.unwrap_or_else(|| PathBuf::from("handdown-export.json"));
-            let json = serde_json::to_string_pretty(&exported).unwrap_or_default();
-            if let Err(e) = std::fs::write(&output_path, json + "\n") {
+            let json = handdown::stats::export_json(&exported);
+            if let Err(e) = std::fs::write(&output_path, json) {
                 eprintln!("handdown stats --export: {e}");
                 std::process::exit(1);
             }

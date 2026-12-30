@@ -180,7 +180,7 @@ handdown models --by-size  # 每個任務類型再照大小分列
 1. 先用 `handdown config --gpu "..." --vram-gb ... --ram-gb ...` 設定硬體。沒有 GPU 的紀錄永遠不會被 `handdown models` 比對到。
 2. 執行 `handdown stats --export`，不要加 `--last`：檔案裡是這台電腦的全部累積紀錄。
 3. 送出之前先看過檔案。裡面是按設定分組的次數和中位數、硬體，以及你自己設定裡的 `server` 和 `model` 名稱；不包含專案名稱與路徑、任務文字、task id 和時間（見[參考資料的 `stats --export`](reference.zh-TW.md)）。`model` 名稱外觀像路徑時，只會留下最後一個元件。
-4. 兩種方式選一種：開[「Share model records」issue 表單](https://github.com/WayneWu1017/handdown/issues/new/choose)貼上 JSON，或開一個 pull request，只加 `data/models/submissions/<帳號>.json`（`<帳號>` 是你的 GitHub 帳號、小寫；第二台電腦是 `<帳號>-2.json`）。不用跑任何腳本。
+4. 兩種方式選一種：開[「Share model records」issue 表單](https://github.com/WayneWu1017/handdown/issues/new/choose)貼上 JSON，或開一個 pull request，只加 `data/models/submissions/<帳號>.json`（`<帳號>` 是你的 GitHub 帳號、小寫；第二台電腦是 `<帳號>-2.json`）。不用跑任何腳本。issue 最多 65,536 個字元，超過的檔案要改用 pull request。
 5. 同一台電腦再投稿一次，會用同一個檔名覆蓋原本的檔案，舊紀錄不會被算兩次。
 6. 0.20.0 以前版本的紀錄會被略過；你的資料會在下一個版本進入 `handdown models`。
 

@@ -431,6 +431,22 @@ fn task_values(runs: &[RunRecord], last: &RunRecord) -> TaskValues {
     }
 }
 
+/// The text of the export file: compact, one group per line. A GitHub issue body holds 65,536
+/// characters, and a pull request still shows which group changed.
+pub fn export_json(export: &Export) -> String {
+    let groups: Vec<String> = export
+        .groups
+        .iter()
+        .map(|group| serde_json::to_string(group).unwrap_or_default())
+        .collect();
+    format!(
+        "{{\"format\":{},\"note\":{},\"groups\":[\n{}\n]}}\n",
+        export.format,
+        serde_json::Value::from(export.note.as_str()),
+        groups.join(",\n")
+    )
+}
+
 /// Render the groups as a terminal table. Only identifying values and counts are shown; the
 /// detailed medians stay in the JSON file, and no percentages are printed.
 pub fn render_export(export: &Export) -> String {
@@ -627,6 +643,20 @@ mod tests {
         assert_eq!(result.groups[0].tasks, 1);
         assert_eq!(result.skipped, 1);
         assert!(!serde_json::to_string(&result).unwrap().contains("skipped"));
+    }
+
+    #[test]
+    fn the_file_holds_one_group_per_line() {
+        let mut other = rec("b", 1, 100, 1000, TaskStatus::Success);
+        other.model = "another-model".into();
+        let result = exported(&[rec("a", 1, 100, 1000, TaskStatus::Success), other]);
+        assert_eq!(result.groups.len(), 2);
+        let text = export_json(&result);
+        let read: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(read, serde_json::to_value(&result).unwrap());
+        // The opening line, one line per group, the closing line.
+        assert_eq!(text.lines().count(), 4, "{text}");
+        assert!(text.ends_with("]}\n"), "{text}");
     }
 
     #[test]

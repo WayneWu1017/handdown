@@ -6,9 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you. How to prepare the file (set your hardware first, export without `--last`, read what it holds) is in [Share your records](https://github.com/WayneWu1017/handdown/blob/main/docs/usage.md#share-your-records); you can also open a pull request with only `data/models/submissions/<login>.json` instead of this issue.
+        Thank you. How to prepare the file (set your hardware first, export without `--last`, read what it holds) is in [Share your records](https://github.com/WayneWu1017/handdown/blob/main/docs/usage.md#share-your-records); you can also open a pull request with only `data/models/submissions/<login>.json` instead of this issue. A file over 65,536 characters does not fit here: use the pull request.
 
-        謝謝。準備檔案的方式請見[分享你的紀錄](https://github.com/WayneWu1017/handdown/blob/main/docs/usage.zh-TW.md#分享你的紀錄)，也可以改用 pull request 只加 `data/models/submissions/<帳號>.json`。
+        謝謝。準備檔案的方式請見[分享你的紀錄](https://github.com/WayneWu1017/handdown/blob/main/docs/usage.zh-TW.md#分享你的紀錄)，也可以改用 pull request 只加 `data/models/submissions/<帳號>.json`。超過 65,536 字元的檔案這裡貼不下，請改用 pull request。
   - type: textarea
     id: export
     attributes:
