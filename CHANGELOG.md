@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.21.8 - 2026-12-30
+
 ### Changed
 
 - `handdown stats --export` writes a compact file, one group per line, so larger records still fit in the "Share model records" issue form.
