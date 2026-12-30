@@ -5,6 +5,10 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Changed
+
+- `handdown stats --export` writes a compact file, one group per line, so larger records still fit in the "Share model records" issue form.
+
 ### Fixed
 
 - `handdown models` no longer counts six small test tasks that were in the first shared export.
