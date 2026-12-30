@@ -514,58 +514,6 @@
         "files": 2,
         "lines": 494
       }
-    },
-    {
-      "server": "basalt",
-      "gpu": "NVIDIA GeForce RTX 5090",
-      "vram_gb": 32,
-      "ram_gb": 63,
-      "model": "Muse-Glimmer-1.5-30B-NVFP4",
-      "reasoning": "medium",
-      "context_window": 262144,
-      "task_type": "single_file",
-      "size": "small",
-      "language": "python",
-      "handdown_versions": [
-        "0.21.0"
-      ],
-      "tasks": 6,
-      "continued": 2,
-      "verify": {
-        "success": 5,
-        "verify_failed": 1
-      },
-      "delivery": {
-        "independent": 2,
-        "assisted": 0,
-        "partial": 1,
-        "failed": 3,
-        "unconfirmed": 0
-      },
-      "shortfall_cause": {
-        "unclear_task": 2,
-        "model_limit": 1,
-        "task_too_large": 0,
-        "verify_or_env": 1,
-        "other": 0,
-        "unreported": 2
-      },
-      "delegate_again": {
-        "yes": 6,
-        "split": 0,
-        "no": 0,
-        "unreported": 0
-      },
-      "median": {
-        "secs": 10,
-        "turns": 8,
-        "tool_calls": 17,
-        "max_tool_calls": 160,
-        "peak_context": 6613,
-        "completion_tokens": 2495,
-        "files": 1,
-        "lines": 7
-      }
     }
   ]
 }

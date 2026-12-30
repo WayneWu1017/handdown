@@ -5,6 +5,10 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+### Fixed
+
+- `handdown models` no longer counts six small test tasks that were in the first shared export.
+
 ## v0.21.7 - 2026-12-29
 
 ### Added
