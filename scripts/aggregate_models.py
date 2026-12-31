@@ -22,7 +22,7 @@ import re
 import sys
 from pathlib import Path
 
-from export_benchmarks import REPO_ROOT, dump
+from export_benchmarks import REPO_ROOT
 
 SUBMISSION_DIR = Path("data/models/submissions")
 ALIASES_PATH = Path("data/models/aliases.json")
@@ -252,6 +252,16 @@ def aggregate(submissions: list[dict], aliases: dict[str, str]) -> tuple[dict, i
     }, skipped
 
 
+def render(database: dict) -> str:
+    """The text of database.json: one record per line, so a diff shows which record changed."""
+    def compact(value):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+    lists = ",\n".join(
+        f'"{key}":[\n' + ",\n".join(map(compact, database[key])) + "\n]" for key in ("results", "setups"))
+    return f'{{"format":{database["format"]},\n{lists}\n}}\n'
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="aggregate the model database submissions")
     group = parser.add_mutually_exclusive_group()
@@ -272,7 +282,7 @@ def main(argv: list[str]) -> int:
     except (OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    text = dump(database)
+    text = render(database)
     print(f"aggregated {len(paths)} submissions; skipped {skipped} groups")
     if args.validate:
         return 0
