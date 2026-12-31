@@ -268,6 +268,16 @@ class MainTests(unittest.TestCase):
             self.assertEqual(main(["aggregate_models.py"]), 1)
         self.assertIn("b.json", err.getvalue())
 
+    def test_the_database_holds_one_record_per_line(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.aggregate_models.main(["aggregate_models.py"]), 0)
+        text = (self.models / "database.json").read_text(encoding="utf-8")
+        database = json.loads(text)
+        records = database["results"] + database["setups"]
+        lines = [json.loads(line.rstrip(",")) for line in text.splitlines() if line.startswith('{"gpu"')]
+        self.assertEqual(lines, records)
+        self.assertGreater(len(records), 0)
+
     def test_validate_ignores_the_database_on_disk(self):
         models = self.models
         main = self.aggregate_models.main
