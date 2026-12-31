@@ -29,6 +29,8 @@ const t = zh
       lead: '用 Claude Code、Codex 或 Antigravity 把可由測試驗證的程式改動交給地端模型，減少雲端用量，並在原本的對話審查結果。',
       getStarted: '快速安裝',
       howLink: '運作方式',
+      demoPlay: '播放動畫',
+      demoStop: '停止動畫',
       demoAlt: '一次實際執行的重播：雲端交辦任務、地端讀檔改碼、測試通過、雲端審查 diff。',
       worksWith: '支援',
       quickEyebrow: '快速上手',
@@ -78,6 +80,8 @@ const t = zh
       lead: 'Use Claude Code, Codex or Antigravity to hand testable changes to a local model, reduce cloud usage, and review verified results in the same chat.',
       getStarted: 'Get started',
       howLink: 'How it works',
+      demoPlay: 'Play animation',
+      demoStop: 'Stop animation',
       demoAlt: 'Replay of a real run: the cloud agent delegates a task, the local model reads and edits the files, the tests pass, and the cloud agent reviews the diff.',
       worksWith: 'Works with',
       quickEyebrow: 'QUICK START',
@@ -166,8 +170,20 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
         <source media="(prefers-reduced-motion: reduce)" srcset={`/demo/demo-poster${zh ? '.zh-TW' : ''}.png`} />
         <img class="demo__image" src={`/demo/demo${zh ? '.zh-TW' : ''}.gif`} width="960" height="530" loading="lazy" alt={t.demoAlt} />
       </picture>
+      <button class="btn btn--secondary demo__toggle" type="button" data-play={t.demoPlay} data-stop={t.demoStop}>{t.demoPlay}</button>
     </div>
   </section>
+  <script>
+    // Shown only with reduced motion on: the visitor may still choose to play the GIF.
+    const button = document.querySelector<HTMLButtonElement>('.demo__toggle');
+    const still = document.querySelector<HTMLSourceElement>('.demo source');
+    button?.addEventListener('click', () => {
+      if (!still) return;
+      const play = still.media !== 'not all';
+      still.media = play ? 'not all' : '(prefers-reduced-motion: reduce)';
+      button.textContent = (play ? button.dataset.stop : button.dataset.play) ?? '';
+    });
+  </script>
 
   <!-- 2. Quick start -->
   <section class="quick">
