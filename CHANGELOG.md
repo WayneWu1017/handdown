@@ -5,6 +5,8 @@ entries for those versions use the names of that time.
 
 ## Unreleased
 
+## v0.21.9 - 2026-12-31
+
 ### Added
 
 - `handdown models` now includes reviewed benchmark records for Muse-Glimmer 30B and Qwen4-35B-A3B on an RTX 5090.
