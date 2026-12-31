@@ -883,3 +883,18 @@ test.describe('layout', () => {
     });
   }
 });
+
+test.describe('demo', () => {
+  for (const [path, suffix] of [['/', ''], ['/zh-tw/', '.zh-TW']]) {
+    test(`${path} shows the demo, and a still image for reduced motion`, async ({ page }) => {
+      const demo = page.locator(`img[src="/demo/demo${suffix}.gif"]`);
+      await page.goto(path);
+      await expect(demo).toHaveAttribute('alt', /\S/);
+      await demo.scrollIntoViewIfNeeded();
+      const shown = () => demo.evaluate((img: HTMLImageElement) => new URL(img.currentSrc).pathname);
+      await expect.poll(shown).toBe(`/demo/demo${suffix}.gif`);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect.poll(shown).toBe(`/demo/demo-poster${suffix}.png`);
+    });
+  }
+});

@@ -232,3 +232,17 @@ pre,
     padding-block: 96px;
   }
 }
+
+.demo {
+  padding: 0 0 56px;
+}
+
+.demo__image {
+  display: block;
+  width: 100%;
+  max-width: 960px;
+  height: auto;
+  margin: 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}

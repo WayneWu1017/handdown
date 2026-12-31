@@ -29,6 +29,7 @@ const t = zh
       lead: '用 Claude Code、Codex 或 Antigravity 把可由測試驗證的程式改動交給地端模型，減少雲端用量，並在原本的對話審查結果。',
       getStarted: '快速安裝',
       howLink: '運作方式',
+      demoAlt: '一次實際執行的重播：雲端交辦任務、地端讀檔改碼、測試通過、雲端審查 diff。',
       worksWith: '支援',
       quickEyebrow: '快速上手',
       quickTitle: '用一句話委派任務',
@@ -77,6 +78,7 @@ const t = zh
       lead: 'Use Claude Code, Codex or Antigravity to hand testable changes to a local model, reduce cloud usage, and review verified results in the same chat.',
       getStarted: 'Get started',
       howLink: 'How it works',
+      demoAlt: 'Replay of a real run: the cloud agent delegates a task, the local model reads and edits the files, the tests pass, and the cloud agent reviews the diff.',
       worksWith: 'Works with',
       quickEyebrow: 'QUICK START',
       quickTitle: 'Delegate from your chat.',
@@ -154,6 +156,16 @@ const agents = ['Claude Code', 'Codex', 'Antigravity'];
       <div class="hero__media">
         <img src="/hero.svg" width="620" height="530" alt="" />
       </div>
+    </div>
+  </section>
+
+  <!-- Demo: a replay of one real run, drawn by scripts/demo/render.py -->
+  <section class="demo">
+    <div class="wrap">
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset={`/demo/demo-poster${zh ? '.zh-TW' : ''}.png`} />
+        <img class="demo__image" src={`/demo/demo${zh ? '.zh-TW' : ''}.gif`} width="960" height="530" loading="lazy" alt={t.demoAlt} />
+      </picture>
     </div>
   </section>
 
