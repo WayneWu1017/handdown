@@ -35,6 +35,10 @@ All eight configurations passed all six web runs. The differences in pass rate c
 
 A [December 22 study](../reports/en/model-comparison/2026-12-22-muse-vs-qwen4-tool-limits.md) used six tasks from a different project on an RTX 5090, so its numbers do not belong in the table above. With the default 120 tool calls, Muse-Glimmer 30B passed 6/6 and Qwen4-35B-A3B NVFP4 passed 2/6. The four Qwen4 failures passed when redone with higher limits, using 171 to 317 tool calls. Passing acceptance did not mean the code was right: on six behavior tests added afterwards, the original implementation passed all, Muse 2 and Qwen4 3. Each cell ran once.
 
+## Passing tests is not the same as usable
+
+A [December 31 study](../reports/en/model-comparison/2026-12-31-muse-vs-qwen4-reviewed.md) ran 18 tasks from five private projects on an RTX 5090 with handdown 0.21.6, once per model, then had a cloud model review each diff. These tasks and this machine differ from the tables above. Muse-Glimmer 30B passed verification on 18 of 18, with 7 usable as is. Qwen4-35B-A3B NVFP4 passed 15 of 18, with 4 usable as is and 4 unfinished or unusable.
+
 ## Why a high cache hit rate can still mean a long wait
 
 On the December 7 Rust tasks, Flash-Next had a 90–95% prompt cache hit rate but generated 34.3k tokens on average. Qwen4 had a 78–96% hit rate and generated 6.7k. Prompt reuse helps with the input side of a turn. The model still has to generate the output.
