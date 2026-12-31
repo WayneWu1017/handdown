@@ -1,0 +1,74 @@
+{
+ "total_seconds": 21,
+ "attempts": 1,
+ "cloud_model": "claude-sonnet-5-6",
+ "local_model": "Qwen4-35B-A3B-NVFP4",
+ "events": [
+  {
+   "actor": "user",
+   "kind": "prompt",
+   "text": "Make all tests in tests/ pass. Delegate the work to the local model with handdown, then review the diff.",
+   "ok": null
+  },
+  {
+   "actor": "cloud",
+   "kind": "delegate",
+   "text": "delegate_task",
+   "ok": null
+  },
+  {
+   "actor": "local",
+   "kind": "tool",
+   "text": "list_dir .",
+   "ok": null
+  },
+  {
+   "actor": "local",
+   "kind": "tool",
+   "text": "read_file tests/test_duration.py",
+   "ok": null
+  },
+  {
+   "actor": "local",
+   "kind": "tool",
+   "text": "read_file duration.py",
+   "ok": null
+  },
+  {
+   "actor": "local",
+   "kind": "tool",
+   "text": "read_file cli.py",
+   "ok": null
+  },
+  {
+   "actor": "local",
+   "kind": "tool",
+   "text": "edit_file duration.py",
+   "ok": null
+  },
+  {
+   "actor": "local",
+   "kind": "tool",
+   "text": "edit_file cli.py",
+   "ok": null
+  },
+  {
+   "actor": "local",
+   "kind": "tool",
+   "text": "run_check",
+   "ok": null
+  },
+  {
+   "actor": "local",
+   "kind": "verify",
+   "text": "python -m pytest -q",
+   "ok": true
+  },
+  {
+   "actor": "cloud",
+   "kind": "review",
+   "text": "",
+   "ok": null
+  }
+ ]
+}

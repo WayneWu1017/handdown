@@ -2,6 +2,7 @@
 import unittest
 
 from demo.events import cloud_events, collapse, local_events, merge, scrub
+from demo.record import accept
 
 
 def ev(actor, kind, text="", ok=None):
@@ -50,6 +51,16 @@ class Events(unittest.TestCase):
         self.assertIn(bad, out)
         self.assertEqual(len(out), 9)
         self.assertEqual([e["text"] for e in out if e["kind"] == "more"], ["… 13 more"])
+
+
+class Record(unittest.TestCase):
+    def test_accept(self):
+        ok = "status: success\nverify: `python -m pytest -q` passed"
+        edit = [{"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": "Edit", "input": {}}]}}]
+        self.assertTrue(accept([], ok))
+        self.assertFalse(accept(edit, ok))
+        self.assertFalse(accept([], "status: verify_failed"))
 
 
 if __name__ == "__main__":
