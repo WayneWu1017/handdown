@@ -246,3 +246,14 @@ pre,
   border: 1px solid var(--border);
   border-radius: 12px;
 }
+
+.demo__toggle {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo__toggle {
+    display: flex;
+    margin: 16px auto 0;
+  }
+}

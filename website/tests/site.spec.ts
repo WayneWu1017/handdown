@@ -895,6 +895,16 @@ test.describe('demo', () => {
       await expect.poll(shown).toBe(`/demo/demo${suffix}.gif`);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await expect.poll(shown).toBe(`/demo/demo-poster${suffix}.png`);
+
+      // Reduced motion: the visitor can still start it, and stop it again.
+      const button = page.locator('.demo__toggle');
+      await button.click();
+      await expect.poll(shown).toBe(`/demo/demo${suffix}.gif`);
+      await button.click();
+      await expect.poll(shown).toBe(`/demo/demo-poster${suffix}.png`);
+
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await expect(button).toBeHidden();
     });
   }
 });
