@@ -14,7 +14,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from demo.events import cloud_events, collapse, event, local_events, merge, scrub  # noqa: E402
+from demo.events import (check_private, cloud_events, collapse, event,  # noqa: E402
+                         local_events, merge, scrub)
 
 PROMPT = ("Make all tests in tests/ pass. Delegate the work to the local model with handdown, "
           "then review the diff.")
@@ -29,11 +30,16 @@ PASSED = re.compile(r"^verify: `(.+?)` passed", re.MULTILINE)
 
 
 def accept(stream, report):
-    """True when the run can be shown: the local work passed and the cloud changed nothing."""
-    edited = any(block.get("type") == "tool_use" and block.get("name") in EDITS
-                 for item in stream if item.get("type") == "assistant"
-                 for block in item["message"]["content"])
-    return "status: success" in report and bool(PASSED.search(report)) and not edited
+    """True when the run is what the replay draws: one delegation that passed, then the cloud
+    reporting it independent, with no edit, correction round or revert."""
+    calls = [block for item in stream if item.get("type") == "assistant"
+             for block in item["message"]["content"] if block.get("type") == "tool_use"]
+    names = [c["name"].removeprefix("mcp__handdown__") for c in calls]
+    outcomes = [c["input"].get("delivery") for c, name in zip(calls, names)
+                if name == "report_outcome"]
+    return ("status: success" in report and bool(PASSED.search(report))
+            and names.count("delegate_task") == 1 and outcomes == ["independent"]
+            and not EDITS.union({"continue_task", "revert_task"}).intersection(names))
 
 
 def run(command, cwd):
@@ -76,6 +82,7 @@ def build(stream, messages, report, work):
     events = collapse(merge(cloud, local))
     for e in events:
         e["text"] = scrub(e["text"], str(work))
+    check_private(events, [Path.home().name])
     return events
 
 

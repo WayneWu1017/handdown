@@ -3,8 +3,12 @@ import json
 import re
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-# A drive or home path; the last part is what the screen keeps.
-ABSOLUTE = re.compile(r"(?:\b[A-Za-z]:[\\/]|(?<![\w.])/(?:home|Users|tmp)/)[^\s\"'`]*")
+# A home folder in any spelling (Windows, Git Bash, WSL, Linux); the user name may hold spaces.
+HOME = re.compile(r"(?<![\w.])(?:[A-Za-z]:|/mnt/[a-z]|/[a-z])?[\\/](?:Users|home)[\\/]+"
+                  r"[^\\/\"'`\r\n]+((?:[\\/]+[^\\/\s\"'`]+)*)[\\/]*", re.IGNORECASE)
+# Any other drive, share or temporary path.
+ABSOLUTE = re.compile(r"(?:\b[A-Za-z]:[\\/]|\\\\[^\\/\s]+\\|(?<![\w.])/tmp/)[^\s\"'`]*")
+PRIVATE_PATH = re.compile(r"\b[A-Za-z]:[\\/]|\\\\[\w.-]+\\")
 VERIFY_FAILED = re.compile(r"^Verification `(.+?)` failed")
 DETAIL_KEYS = ("path", "pattern", "command", "from", "name")
 
@@ -17,8 +21,21 @@ def scrub(text, project_root):
     """`text` without the project's location, other absolute paths or addresses."""
     parts = [re.escape(p) for p in re.split(r"[\\/]+", project_root.rstrip("\\/"))]
     text = re.sub(r"[\\/]+".join(parts) + r"[\\/]*", "", text, flags=re.IGNORECASE)
-    text = ABSOLUTE.sub(lambda m: re.split(r"[\\/]+", m[0].rstrip("\\/"))[-1], text)
+    text = HOME.sub(lambda m: last_part(m[1]) or "~", text)
+    text = ABSOLUTE.sub(lambda m: last_part(m[0]), text)
     return EMAIL.sub("<email>", text)
+
+
+def last_part(path):
+    return re.split(r"[\\/]+", path.rstrip("\\/"))[-1]
+
+
+def check_private(events, names):
+    """Raise ValueError when an event still shows a drive or share path, or one of `names`."""
+    for e in events:
+        text = e["text"]
+        if PRIVATE_PATH.search(text) or any(n.lower() in text.lower() for n in names):
+            raise ValueError(f"private text left in an event: {text!r}")
 
 
 def local_events(messages):
